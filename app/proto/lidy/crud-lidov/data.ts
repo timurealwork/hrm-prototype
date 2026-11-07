@@ -1,0 +1,23 @@
+export type Lead = { id: number; candidateId?: number; confirmedFields?: string[]; process: string; name: string; phone: string; email: string; telegram: string; stage: string; owner: string; source: Source | ''; city: string; tags: string[]; created: string; archived: boolean; technical: boolean; previous: string; reason: string;
+  archiveFields?: { id: string; label: string; value: unknown; previous?: {value: unknown; date: string}[] }[];
+  dynamicFields?: { id: string; label: string; type: string; options?: readonly string[]; required: boolean; value: unknown; readOnly: boolean }[];
+  dynamicValues?: Record<string, unknown>;
+  birthDate?: string; gender?: string; max?: string; region?: string; directions?: string[]; comment?: string; candidateType?: string; hrTag?: string; lastActivity?: string;
+  utmSource?: string; utmMedium?: string; utmCampaign?: string; utmContent?: string; utmTerm?: string;
+  // Поля проекции таблицы. Источник этих значений — EmploymentData, в основной лид не сохраняются.
+  age?: number; documentState?: string; transferStatus?: string; excluded?: boolean; exclusionReason?: string; exclusionType?: string;
+};
+export const processes = ['Массовый подбор', 'Офисная команда', 'Новый проект', 'Трудоустройство РФ'];
+export const stages = ['Новый', 'Первый контакт', 'Собеседование', 'Оффер'];
+export const owners = ['Анна Смирнова', 'Дмитрий Волков', 'Мария Соколова'];
+export const sources = ['Лендинг', 'hh.ru', 'Telegram', 'Рекомендация', 'Авито', 'ВКонтакте'] as const;
+export type Source = typeof sources[number];
+export const tags = ['Приоритет', 'Повторный контакт', 'Есть опыт'];
+export const columns = ['name', 'stage', 'owner', 'phone', 'source', 'city', 'tags', 'created', 'email', 'id'] as const;
+export type Column = typeof columns[number] | 'age' | 'birthDate' | 'hrTag' | 'directions' | 'comment' | 'candidateType' | 'telegram' | 'max' | 'region' | 'lastActivity' | 'excluded' | 'exclusionReason' | 'exclusionType' | 'utmSource' | 'utmMedium' | 'utmCampaign' | 'utmContent' | 'utmTerm' | 'documentState' | 'transferStatus';
+export const labels: Record<Column, string> = { name: 'Кандидат', stage: 'Этап', owner: 'Ответственный', phone: 'Телефон', source: 'Источник', city: 'Город', tags: 'Теги', created: 'Добавлен', email: 'Email', id: 'ID', age: 'Возраст', birthDate: 'Дата рождения', hrTag: 'HR-метка', directions: 'Направления', comment: 'Комментарий', candidateType: 'Тип кандидата', telegram: 'Telegram', max: 'MAX', region: 'Регион', lastActivity: 'Последняя активность', excluded: 'Исключён из ТУ', exclusionReason: 'Причина исключения', exclusionType: 'Тип исключения', utmSource: 'UTM Source', utmMedium: 'UTM Medium', utmCampaign: 'UTM Campaign', utmContent: 'UTM Content', utmTerm: 'UTM Term', documentState: 'Документы', transferStatus: 'Передача в 1С' };
+export const required: Column[] = ['name', 'stage', 'owner'];
+export const initialColumns: Column[] = ['name', 'stage', 'owner', 'phone', 'source', 'city', 'lastActivity'];
+const names = ['Александр Морозов', 'Екатерина Белова', 'Михаил Лебедев', 'Ольга Кузнецова', 'Сергей Ковалёв', 'Анастасия Орлова', 'Андрей Попов', 'Ирина Новикова', 'Павел Соколов', 'Татьяна Алексеева', 'Никита Васильев', 'Юлия Фёдорова'];
+/** variant — номер пространства (0 — первое): у каждого свой набор лидов, чтобы переключение программы было видно. */
+export function makeLeads(variant = 0): Lead[] { return Array.from({ length: Math.max(24, 84 - variant * 8) }, (_, i) => ({ id: 1041 + variant * 1000 + i, process: i < 72 ? processes[0] : processes[1], name: names[(i + variant * 5) % names.length] + (i >= 12 ? ` ${String.fromCharCode(1040 + Math.floor(i / 12))}.` : ''), phone: i % 9 === 0 ? '' : `+7 900 ${String(1200000 + i * 103).slice(0, 3)}-${String(i + 10)}-${String(i + 11)}`, email: i % 6 ? `candidate${i + 1}@example.ru` : '', telegram: `@candidate${i + 1}`, stage: i % 11 === 0 ? 'Архив' : stages[i % stages.length], owner: i % 4 === 0 ? '' : owners[(i + variant) % 3], source: i % 5 === 0 ? '' : sources[i % sources.length], city: ['Москва', 'Казань', 'Тверь'][i % 3], tags: i % 3 ? [tags[i % 3]] : [], created: `2026-10-${String(19 - i % 18).padStart(2, '0')}`, archived: i % 11 === 0, technical: i === 0, previous: stages[i % 4], reason: i === 0 ? 'Технический архив: дубликат' : i % 11 === 0 ? 'Отказ кандидата' : '', birthDate: `199${i % 9}-05-12`, gender: i % 2 ? 'Женский' : 'Мужской', region: ['Москва', 'Татарстан', 'Тверская область'][i % 3], directions: ['Склад'], candidateType: 'Внешний', hrTag: '', comment: '', lastActivity: `2026-10-${String(20 - i % 5).padStart(2, '0')}`, max: '', utmSource: i % 2 ? 'hh' : 'landing', utmMedium: 'recruitment', utmCampaign: 'autumn', utmContent: '', utmTerm: '' })); }

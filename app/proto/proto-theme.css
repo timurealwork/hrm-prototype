@@ -1,0 +1,6 @@
+/**
+ * /proto: только анимации shadcn (animate-in/out, tw-animate-css).
+ * Цвета, скругления и шрифт прототипов HRM — тема `.hrm`: пресет со страницы /design-system (app/hrm-theme.css)
+ * и токены в app/global.css. Прежний набор --color-* здесь не действовал (утилиты смотрят на --color-fd-*) — удалён (T-39).
+ */
+@import 'tw-animate-css';

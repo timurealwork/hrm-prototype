@@ -1,0 +1,130 @@
+import type { HrmState, StageDefinition } from '../../lib/hrm/model.ts';
+import type { Lead } from '../../app/proto/lidy/crud-lidov/data.ts';
+import type { Condition } from '../../app/proto/lidy/crud-lidov/conditions.ts';
+import { conditionError, findFilterField, matchFilterCondition, type FilterField } from '../../app/proto/lidy/crud-lidov/filter-model.ts';
+import { projectLead } from '../../lib/hrm/selectors.ts';
+import { addEvent, importProjection } from '../../lib/hrm/commands.ts';
+import { prepareLeadStageChange } from '../../app/proto/lidy/crud-lidov/lead-actions.ts';
+import { eventFromLeadChange } from '../../app/proto/lidy/istoriya-lida/model.ts';
+import { leadActivityTime, matchesActivity, type ActivityFilter } from '../../lib/hrm/activity.ts';
+import { normalizePhone, normalizeTelegram } from '../../lib/hrm/contacts.ts';
+
+export type Preset = { id: string; name: string; conditions: Condition[]; includeArchive: boolean };
+export const nameColumnLabels = { name: 'ФИО' };
+export const isLegacyNameColumn = (id: string) => ['lastName', 'firstName', 'middleName'].includes(id);
+export function leadNameParts(name: string) {
+  const [lastName = '', firstName = '', ...middleName] = name.trim().split(/\s+/);
+  return { lastName, firstName, middleName: middleName.join(' ') };
+}
+export function migrateNameColumns(columns: string[]) {
+  return [...new Set(columns.map(id => isLegacyNameColumn(id) ? 'name' : id))];
+}
+export type Workspace = { presets: Preset[]; hiddenPresetIds?: string[]; stagePresetsInitialized?: true; stagePresetChipsHidden?: true; active: string | null; stage: string; activity: ActivityFilter; columns: string[]; query: string; owner: string; sorting: { id: string; desc: boolean }[] };
+export const initialWorkspace = (): Workspace => ({
+  presets: [], active: null, stage: '', activity: { mode: 'all' },
+  columns: ['name', 'owner', 'phone', 'source', 'city', 'lastActivity'], query: '', owner: '', sorting: [],
+});
+const isStagePreset = (id: string) => id.startsWith('initial-preset:');
+function hideStagePresetChips(workspace: Workspace): Workspace {
+  if (workspace.stagePresetChipsHidden) return workspace;
+  const autoIds = workspace.presets.filter(preset => isStagePreset(preset.id)).map(preset => preset.id);
+  return {
+    ...workspace,
+    hiddenPresetIds: [...new Set([...(workspace.hiddenPresetIds ?? []), ...autoIds])],
+    active: workspace.active && autoIds.includes(workspace.active) ? null : workspace.active,
+    stagePresetChipsHidden: true,
+  };
+}
+export function initializeStagePresets(workspace: Workspace, stages: readonly StageDefinition[]): Workspace {
+  if (workspace.stagePresetsInitialized) return hideStagePresetChips(workspace);
+  const defaults: Preset[] = [
+    { id: 'initial-preset:work', name: 'В работе', conditions: [], includeArchive: false },
+    ...stages.slice().sort((a, b) => a.order - b.order).map<Preset>(stage => ({
+      id: `initial-preset:stage:${stage.id}`, name: stage.title,
+      conditions: [{ field: 'stage', op: 'equal', value: stage.title }], includeArchive: false,
+    })),
+    { id: 'initial-preset:archive', name: 'Архив', conditions: [{ field: 'stage', op: 'equal', value: 'Архив' }], includeArchive: true },
+  ];
+  const existingNames = new Set(workspace.presets.map(preset => preset.name.trim().toLocaleLowerCase('ru-RU')));
+  const missing = defaults.filter(preset => {
+    const key = preset.name.trim().toLocaleLowerCase('ru-RU');
+    if (existingNames.has(key)) return false;
+    existingNames.add(key);
+    return true;
+  });
+  return hideStagePresetChips({ ...workspace, presets: [...missing, ...workspace.presets], stagePresetsInitialized: true });
+}
+export function presetError(preset: Preset, fields: FilterField[]) {
+  if (!preset.name.trim()) return 'Укажите название фильтра.';
+  if (preset.name.trim().length > 100) return 'Название — не более 100 символов.';
+  return preset.conditions.map(c => conditionError(c, findFilterField(fields, c.field))).find(Boolean);
+}
+export function presetIncludesArchive(preset: Preset | undefined, fields: FilterField[]) {
+  return !!preset && (preset.includeArchive || preset.conditions.some(condition => {
+    if (findFilterField(fields, condition.field)?.key !== 'stage') return false;
+    const archive = (value: string) => value.trim().toLocaleLowerCase('ru-RU') === 'архив';
+    return condition.op === 'equal' && archive(condition.value ?? '')
+      || condition.op === 'in' && !!condition.values?.some(archive);
+  }));
+}
+export function matchesPreset(lead: Lead, preset: Preset | undefined, fields: FilterField[], archiveOnly = false) {
+  if (archiveOnly ? !lead.archived : lead.archived && !presetIncludesArchive(preset, fields)) return false;
+  return !preset || preset.conditions.every(c => matchFilterCondition(lead, c, fields));
+}
+export function matchesLeadSearch(lead: Lead, input: string) {
+  const query = input.trim().toLocaleLowerCase();
+  if (query.length < 2) return true;
+  if (/^#\d+$/.test(query)) return lead.id === Number(query.slice(1));
+  const normalizeName = (value: string) => value.toLocaleLowerCase('ru-RU').replace(/ё/g, 'е');
+  const name = normalizeName(lead.name);
+  if (normalizeName(query).split(/\s+/).every(part => name.includes(part))) return true;
+  if ([lead.id, lead.name, lead.phone, lead.email, lead.telegram, lead.city].some(value => String(value ?? '').toLocaleLowerCase().includes(query))) return true;
+  if (/^[+\d\s().-]+$/.test(query)) {
+    const digits = query.replace(/\D/g, '');
+    if (digits.length >= 2 && (normalizePhone(lead.phone) ?? lead.phone.replace(/\D/g, '')).includes(normalizePhone(query) ?? digits)) return true;
+  }
+  const telegram = query.replace(/^(?:https?:\/\/)?(?:www\.)?t\.me\//, '').replace(/^@/, '').replace(/\/$/, '');
+  const handle = normalizeTelegram(lead.telegram);
+  return telegram.length >= 2 && /^[a-z0-9_]+$/.test(telegram) && !!handle && handle.includes(telegram);
+}
+export function visibleLeads(state: HrmState, leads: Lead[], workspace: Workspace, fields: FilterField[]) {
+  const preset = workspace.presets.find(p => p.id === workspace.active);
+  return leads.filter(lead => matchesPreset(lead, preset, fields, workspace.stage === 'archive')
+    && (!workspace.stage || workspace.stage === 'archive' || lead.stage === workspace.stage)
+    && (!workspace.owner || (workspace.owner === '__unassigned' ? !lead.owner : lead.owner === workspace.owner))
+    && matchesLeadSearch(lead, workspace.query)
+    && matchesActivity(leadActivityTime(state, lead.id), workspace.activity));
+}
+
+export type LeadAction = 'owner' | 'stage' | 'archive' | 'restore';
+export const archiveReasons = ['Отказ кандидата', 'Не подходит по требованиям', 'Не выходит на связь', 'Другое'];
+export type ActionInput = { kind: LeadAction; ids: number[]; value: string; comment: string };
+/** One shared-store transaction; invalid rows are reported without blocking valid rows. */
+export function applyLeadAction(state: HrmState, input: ActionInput) {
+  if (!input.ids.length) throw new Error('Выберите лидов.');
+  if (input.kind === 'stage' && !input.value) throw new Error('Выберите этап.');
+  if (input.comment.length > 512) throw new Error('Комментарий — не более 512 символов.');
+  if (input.kind === 'archive' && !input.value) throw new Error('Выберите причину архивирования.');
+  if (input.kind === 'archive' && input.value === 'Другое' && !input.comment.trim()) throw new Error('Добавьте комментарий к причине «Другое».');
+  const done: number[] = [], failures: string[] = [];
+  for (const id of [...new Set(input.ids)]) {
+    const record = state.leads[id];
+    const before = record && projectLead(state, record);
+    const blocked = !record ? 'Лид не найден.' : record.technical ? 'Технический архив доступен только для просмотра.' : record.closureReason === 'transferred' ? 'Участие завершено переводом.' : input.kind !== 'restore' && record.archived ? 'Сначала восстановите лида из архива.' : input.kind === 'restore' && !record.archived ? 'Лид уже в работе.' : null;
+    if (blocked || !before) { failures.push(`${before?.name ?? id}: ${blocked}`); continue; }
+    let after = { ...before };
+    if (input.kind === 'stage' || input.kind === 'restore') {
+      const funnel = state.funnels.find(f => f.id === record.funnelId)!;
+      const result = prepareLeadStageChange(state, before, input.kind === 'restore' ? before.previous || funnel.stages[0].title : input.value);
+      if (result.error) { failures.push(`${before.name}: ${result.error}`); continue; }
+      after = result.lead;
+    } else if (input.kind === 'owner') after.owner = input.value;
+    else after = { ...before, archived: true, stage: 'Архив', previous: before.stage, reason: input.value + (input.comment.trim() ? ' · ' + input.comment.trim() : '') };
+    // Changes and event go through the same domain functions as the original screen.
+    importProjection(state, after as unknown as Record<string, unknown>);
+    const event = eventFromLeadChange(before, after, input.kind === 'archive' ? 'exclude' : input.kind, input.comment.trim());
+    if (event) addEvent(state, event, id);
+    done.push(id);
+  }
+  return { done, failures };
+}

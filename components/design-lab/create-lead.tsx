@@ -1,0 +1,114 @@
+'use client';
+import { undoableTransaction, type UndoAction } from './undo-action';
+import { useState } from 'react';
+import { Alert, Button, CheckBox, Color, Input, InputPhone, Modal, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { useHrm } from '@/components/hrm/hrm-prototype-provider';
+import { emptyDraft } from '@/lib/hrm/drafts';
+import { normalizePhone, normalizeTelegram } from '@/lib/hrm/contacts';
+import { findMatches } from '@/lib/hrm/matches';
+import { activeLead, valueOf } from '@/lib/hrm/selectors';
+import { addCandidateToFunnel, applyCandidateDraft, createCandidateLead, draftKeys, validateDraft, unsafeLeadReason } from '@/lib/hrm/transfer';
+import { idForKey } from '@/lib/hrm/field-registry';
+import type { Draft } from '@/lib/hrm/model';
+import { sources } from '@/app/proto/lidy/crud-lidov/data';
+import { Choice } from './kit-field';
+
+const fieldLabels: Record<keyof Draft, string> = { name: 'ФИО', phone: 'Телефон', telegram: 'Telegram', email: 'Email', city: 'Город', source: 'Источник' };
+type NameParts = { lastName: string; firstName: string; middleName: string };
+type CreationDraft = Draft & { nameParts?: NameParts };
+export function CreateLead({ funnelId, onClose, onCreated, onOpen }: { funnelId: string; onClose: () => void; onCreated: (id: number, undo?: UndoAction) => void; onOpen: (id: number) => void }) {
+  const { state, transact, getState } = useHrm();
+  const draft: CreationDraft = { ...(state.drafts[funnelId] ?? emptyDraft()), email: '', city: '' };
+  const [nameParts, setNameParts] = useState(() => {
+    if (draft.nameParts) return draft.nameParts;
+    const [lastName = '', firstName = '', ...middleName] = draft.name.trim().split(/\s+/);
+    return { lastName, firstName, middleName: middleName.join(' ') };
+  });
+  const matches = findMatches(state, draft.phone, draft.telegram);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [carry, setCarry] = useState<string[]>([]);
+  const [discard, setDiscard] = useState(false);
+  const [separate, setSeparate] = useState(false);
+  const [error, setError] = useState('');
+  const [contactsChecked, setContactsChecked] = useState(false);
+  const contactsMissing = contactsChecked && !draft.phone.trim() && !draft.telegram.trim();
+  const contactHint = 'Укажите телефон или Telegram.';
+  const candidate = selected === null ? undefined : state.candidates[selected];
+  const current = selected === null ? undefined : activeLead(state, selected);
+  const different = current && current.funnelId !== funnelId;
+  const unsafe = current && unsafeLeadReason(state, current);
+  const equivalent = (key: string, a: string, b: string) => key === 'phone' ? normalizePhone(a) === normalizePhone(b) : key === 'telegram' ? normalizeTelegram(a) === normalizeTelegram(b) : a.trim() === b.trim();
+  const differences = candidate ? draftKeys.filter(key => draft[key].trim() && !equivalent(key, draft[key], String(valueOf(candidate, key) ?? ''))) : [];
+  function update(key: keyof Draft, value: string, parts?: NameParts) {
+    try {
+      transact(s => {
+        const next: CreationDraft = { ...(s.drafts[funnelId] ?? emptyDraft()), [key]: value, ...(parts ? { nameParts: parts } : {}) };
+        s.drafts[funnelId] = next;
+      });
+      if (key === 'phone' || key === 'telegram') { setSeparate(false); setSelected(null); setCarry([]); setDiscard(false); }
+      setError('');
+    } catch (cause) { setError((cause as Error).message); }
+  }
+  function submit() {
+    try {
+      const latest = { ...(getState().drafts[funnelId] ?? emptyDraft()), email: '', city: '' };
+      if (selected !== null) {
+        if (differences.length && !carry.length && !discard) throw new Error('Выберите данные для переноса или оставьте существующие.');
+        let id = 0;
+        transact(s => {
+          const existing = s.candidates[selected];
+          if (!existing) throw new Error('Кандидат больше недоступен.');
+          applyCandidateDraft(s, existing, latest, carry);
+          id = addCandidateToFunnel(s, selected, funnelId, different ? { confirmed: true, expectedSourceLeadId: current.id, expectedSourceStageId: current.stageId } : false);
+          delete s.drafts[funnelId];
+        });
+        onClose(); onOpen(id); return;
+      }
+      setContactsChecked(true);
+      if (!latest.phone.trim() && !latest.telegram.trim()) {
+        setError('');
+        return;
+      }
+      const failure = validateDraft(latest); if (failure) throw new Error(failure);
+      let id = 0;
+      const undo = undoableTransaction(getState, transact, s => { id = createCandidateLead(s, funnelId, latest, separate).leadId; });
+      onCreated(id, undo);
+    } catch (cause) { setError((cause as Error).message); }
+  }
+  const title = candidate ? different ? 'Передать кандидата' : 'Использовать существующего кандидата' : 'Новый лид';
+  return <Modal open {...{ ariaLabel: title }} title={<Text variant="h4" weight="bold">{title}</Text>}
+    subtitle={state.funnels.find(f => f.id === funnelId)?.title} onOpenChange={open => { if (!open) onClose(); }}
+    bottomSlot={<div className="lab-create-actions"><Button size={Size.Sm} type={Type.Flat} color={Color.Secondary} onClick={onClose}>Отмена</Button><Button size={Size.Sm} htmlType="submit" form="lab-create-lead" disabled={!!unsafe || (!candidate && matches.length > 0 && !separate)}>{candidate ? different ? 'Подтвердить передачу' : current ? 'Открыть существующего лида' : 'Добавить в воронку' : 'Создать лида'}</Button></div>}>
+    <form id="lab-create-lead" className="lab-stack" onSubmit={e => { e.preventDefault(); submit(); }}>
+      {error && <Alert className="lab-inline-alert" type={Color.Danger} title={error} role="alert" />}
+      {candidate ? <>
+        <Text>{String(valueOf(candidate, 'name'))} · ID {candidate.id}</Text>
+        {different && <Alert className="lab-inline-alert" type={Color.Warning} title="Передача между воронками" description={`Из «${state.funnels.find(f => f.id === current.funnelId)?.title}» в «${state.funnels.find(f => f.id === funnelId)?.title}». Предыдущее участие завершится; данные и история сохранятся. Процессные поля не переносятся.`} />}
+        {unsafe && <Alert className="lab-inline-alert" type={Color.Danger} title={unsafe} />}
+        {differences.length > 0 && <Text>Выберите данные из формы для переноса в карточку кандидата:</Text>}
+        {differences.map(key => {
+          const locked = !!candidate.values[idForKey(key)]?.confirmed;
+          return <CheckBox key={key} disabled={locked || discard} label={`${fieldLabels[key]}: ${String(valueOf(candidate, key) ?? '—')} → ${draft[key]}${locked ? ' (подтверждено)' : ''}`} checked={carry.includes(key)} onChange={e => setCarry(e.target.checked ? [...carry, key] : carry.filter(k => k !== key))} />;
+        })}
+        {!!differences.length && <CheckBox label="Оставить существующие данные" checked={discard} onChange={e => { setDiscard(e.target.checked); setCarry([]); }} />}
+        <Button type={Type.Outline} onClick={() => { setSelected(null); setCarry([]); setDiscard(false); setError(''); }}>Назад к форме</Button>
+      </> : <>
+        <div className="lab-stack">
+          {([['lastName', 'Фамилия'], ['firstName', 'Имя'], ['middleName', 'Отчество']] as const).map(([key, label]) => <Input key={key} label={label} autoFocus={key === 'lastName'} value={nameParts[key]} maxLength={100} onChange={e => {
+            const next = { ...nameParts, [key]: e.target.value };
+            setNameParts(next);
+            update('name', [next.lastName, next.firstName, next.middleName].map(value => value.trim()).filter(Boolean).join(' '), next);
+          }} />)}
+          <InputPhone label={fieldLabels.phone} value={draft.phone} defaultCountry="RU" error={contactsMissing} hintError={contactsMissing ? contactHint : undefined} onValueChange={value => update('phone', value)} />
+          <Input label={fieldLabels.telegram} value={draft.telegram} maxLength={254} error={contactsMissing} hintError={contactsMissing ? contactHint : undefined} onChange={e => update('telegram', e.target.value)} />
+          <Choice label={fieldLabels.source} value={draft.source} options={[{ value: '', label: 'Не указан' }, ...sources.map(value => ({ value, label: value }))]} onChange={value => update('source', value)} />
+        </div>
+        {matches.length > 0 && <>
+          <Alert className="lab-inline-alert" type={Color.Warning} title={`Найдены совпадения: ${matches.length}`} description="Используйте существующего кандидата или подтвердите создание отдельного." />
+          {matches.map(match => <Button key={match.candidate.id} type={Type.Outline} onClick={() => { setSelected(match.candidate.id); setSeparate(false); }}>{String(valueOf(match.candidate, 'name'))} · {match.reasons.join(', ')}</Button>)}
+          <CheckBox label="Создать отдельного кандидата, несмотря на совпадения" checked={separate} onChange={e => setSeparate(e.target.checked)} />
+        </>}
+      </>}
+    </form>
+  </Modal>;
+}

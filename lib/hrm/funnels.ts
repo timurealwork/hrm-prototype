@@ -1,0 +1,75 @@
+import type { FunnelConfig, HrmState } from './model.ts';
+import { isEmploymentFunnel } from './funnel-kind.ts';
+import { HRM_PROGRAMS } from './programs.ts';
+import { ensureProgramFunnels, programFunnelConfigs } from './seed.ts';
+
+export const funnelStatuses = { draft: 'Черновик', active: 'Активная', archived: 'Архивная' } as const;
+export type FunnelStatus = keyof typeof funnelStatuses;
+export const funnelStatus = (funnel: FunnelConfig): FunnelStatus => funnel.archived ? 'archived' : funnel.draft ? 'draft' : 'active';
+
+export function funnelCatalog(state: HrmState) {
+  return [...state.funnels, ...HRM_PROGRAMS.flatMap(({ id }) =>
+    state.funnels.some(funnel => funnel.programId === id) ? [] : programFunnelConfigs(state, id))];
+}
+
+export type FunnelDetails = { title: string; description: string; status?: FunnelStatus };
+export const FUNNEL_TITLE_LIMIT = 100;
+export const FUNNEL_DESCRIPTION_LIMIT = 512;
+
+export function funnelTitleError(value: string) {
+  if (!value.trim()) return 'Введите название воронки.';
+  if (value.trim().length > FUNNEL_TITLE_LIMIT) return 'Сократите название до 100 символов.';
+  return '';
+}
+
+export function saveFunnel(state: HrmState, details: FunnelDetails, programId: string, id?: string) {
+  const titleError = funnelTitleError(details.title);
+  if (titleError) throw new Error(titleError);
+  const description = details.description.trim();
+  if (description.length > FUNNEL_DESCRIPTION_LIMIT) throw new Error('Сократите описание до 512 символов.');
+  const title = details.title.trim();
+  const updatedAt = new Date().toISOString();
+  if (id) {
+    const funnel = funnelCatalog(state).find(item => item.id === id);
+    if (!funnel) throw new Error('Воронка не найдена.');
+    ensureProgramFunnels(state, funnel.programId);
+    if (details.status === 'draft' && !funnel.draft && Object.values(state.leads).some(lead => lead.funnelId === id)) {
+      throw new Error('Воронку с лидами можно сделать активной или архивной.');
+    }
+    Object.assign(state.funnels.find(item => item.id === id)!, { title, description, updatedAt });
+    if (details.status) Object.assign(state.funnels.find(item => item.id === id)!, {
+      draft: details.status === 'draft', archived: details.status === 'archived',
+    });
+    return;
+  }
+  ensureProgramFunnels(state, programId);
+  const cards = state.templates.filter(card => card.programId === programId);
+  const template = cards.find(card => card.active) ?? cards[0];
+  if (!template) throw new Error('Для проекта нужна карточка кандидата.');
+  const newId = crypto.randomUUID();
+  const startStageId = newId + ':0';
+  state.funnels.push({
+    id: newId, title, description, programId, templateId: template.id,
+    createdAt: updatedAt, updatedAt, draft: true,
+    startStageId, stages: [{ id: startStageId, title: 'Новый', order: 0 }], bindings: [],
+  });
+}
+
+export function duplicateFunnel(state: HrmState, sourceId: string) {
+  const source = funnelCatalog(state).find(funnel => funnel.id === sourceId);
+  if (!source) throw new Error('Воронка не найдена.');
+  ensureProgramFunnels(state, source.programId);
+  const id = crypto.randomUUID();
+  const stageIds = new Map(source.stages.map((stage, index) => [stage.id, id + ':' + index]));
+  const now = new Date().toISOString();
+  const suffix = ' (копия)';
+  state.funnels.push({
+    ...structuredClone(source), id,
+    title: source.title.slice(0, FUNNEL_TITLE_LIMIT - suffix.length).trimEnd() + suffix,
+    createdAt: now, updatedAt: now, draft: true, archived: false,
+    kind: isEmploymentFunnel(source) ? 'employment' : undefined,
+    startStageId: stageIds.get(source.startStageId)!,
+    stages: source.stages.map(stage => ({ ...stage, id: stageIds.get(stage.id)! })),
+    bindings: source.bindings.map(binding => ({ ...binding, fromStageId: stageIds.get(binding.fromStageId) ?? binding.fromStageId })),
+  });
+}

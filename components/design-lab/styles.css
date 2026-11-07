@@ -1,0 +1,219 @@
+.alabuga-lab {
+  position: relative;
+  isolation: isolate;
+  color-scheme: inherit;
+  font-family: var(--font-lab, sans-serif);
+  --font-family-roboto-flex: var(--font-lab, sans-serif);
+  --font-family-sans: var(--font-lab, sans-serif);
+  color: var(--text-basic-primary);
+}
+.alabuga-lab .lab-stack { display: flex; flex-direction: column; gap: 20px; }
+.alabuga-lab .lab-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.alabuga-lab .lab-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.alabuga-lab .lab-actions > :first-child { margin-inline-end: auto; }
+.alabuga-lab .lab-create-actions { display: flex; justify-content: flex-end; gap: 12px; width: 100%; }
+.alabuga-lab .lab-action-notice { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 60; width: min(480px, calc(100vw - 48px)); }
+.alabuga-lab .lab-condition { display: flex; flex-direction: column; gap: 16px; padding: 16px; border: 1px solid var(--border-basic-generic, currentColor); border-radius: 16px; }
+.alabuga-lab .lab-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; width: 100%; }
+.alabuga-lab .lab-select { width: 230px; max-width: 100%; }
+.alabuga-lab .lab-header-selects { display: flex; align-items: center; gap: 16px; min-width: 0; flex: 1; }
+.alabuga-lab .lab-empty { padding: 24px; }
+.alabuga-lab .lab-inline-alert { position: relative; inset: auto; z-index: auto; width: 100%; max-width: none; }
+/* Layout only: the UI kit owns the appearance of every control and the table. */
+.alabuga-lab .lab-workspace { display: flex; flex-direction: column; gap: var(--spacing-5, 12px); min-height: 0; height: 100%; }
+.alabuga-lab .lab-page-header { flex-shrink: 0; }
+.alabuga-lab .lab-workspace-toolbar { display: flex; flex-direction: column; flex-shrink: 0; }
+.alabuga-lab .lab-leads-toolbar { background: var(--background-basic-generic); border-bottom: 1px solid var(--line-basic-generic); }
+.alabuga-lab :is(.lab-leads-toolbar-main, .lab-leads-toolbar-presets, .lab-leads-toolbar-search, .lab-leads-toolbar-actions, .lab-preset-chips) {
+  display: flex;
+  align-items: center;
+  gap: var(--generic-spacing-4);
+}
+.alabuga-lab .lab-leads-toolbar-main { justify-content: space-between; padding: var(--generic-spacing-5) var(--generic-spacing-7); }
+.alabuga-lab .lab-leads-toolbar-search { flex: 1; min-inline-size: 0; }
+.alabuga-lab .lab-funnels-toolbar-main { flex-wrap: wrap; }
+.alabuga-lab .lab-funnels-toolbar-main .lab-leads-toolbar-search { min-inline-size: min(200px, 100%); }
+.alabuga-lab .lab-search { flex: 0 1 400px; min-inline-size: 0; }
+.alabuga-lab .lab-search-input { --size-input-xs-height: var(--component-sm-height); }
+.alabuga-lab .lab-split-button { display: inline-flex; flex-shrink: 0; }
+.alabuga-lab .lab-split-button > button:first-child { border-start-end-radius: 0; border-end-end-radius: 0; }
+.alabuga-lab .lab-split-button > button + button { border-start-start-radius: 0; border-end-start-radius: 0; }
+.alabuga-lab .lab-split-button > button + button::before {
+  content: '';
+  position: absolute;
+  inset-block: var(--generic-spacing-3);
+  inset-inline-start: 0;
+  border-inline-start: 1px solid var(--line-basic-generic-disabled);
+  pointer-events: none;
+}
+.alabuga-lab .lab-split-button > button:focus-visible { z-index: 1; }
+.alabuga-lab .lab-leads-toolbar-actions { flex-shrink: 0; }
+.alabuga-lab .lab-leads-toolbar-presets { padding: 0 var(--generic-spacing-7) var(--generic-spacing-5); }
+.alabuga-lab .lab-preset-chips { min-inline-size: 0; overflow-x: auto; scrollbar-width: thin; }
+.alabuga-lab :is(.lab-preset-chips, .lab-leads-toolbar-presets) > button { flex-shrink: 0; }
+.alabuga-lab .lab-preset-chips > button { white-space: nowrap; }
+.alabuga-lab .lab-preset-counter {
+  height: var(--generic-spacing-11);
+  min-width: var(--generic-spacing-11);
+  padding-block: var(--generic-spacing-2);
+  font-size: calc(var(--typography-body-b3-font-size) * 1px);
+  line-height: 7px;
+  letter-spacing: 0.01em;
+  background-color: var(--background-basic-generic-medium);
+}
+.alabuga-lab .lab-preset-counter > span { translate: none; }
+.alabuga-lab .lab-feedback { display: grid; gap: 8px; padding: 0 16px; }
+.alabuga-lab .lab-feedback:empty { display: none; }
+.alabuga-lab .lab-filter-panel {
+  z-index: 40;
+  inline-size: 380px;
+  max-inline-size: var(--radix-popover-content-available-width);
+  max-block-size: var(--radix-popover-content-available-height);
+  overflow-y: auto;
+  border: 1px solid var(--line-basic-generic);
+  border-radius: var(--radius-scale-3xl);
+  background: var(--background-basic-generic);
+  box-shadow: var(--shadow-popover);
+}
+.alabuga-lab .lab-filter-fields { display: grid; gap: var(--generic-spacing-5); padding: var(--generic-spacing-7); }
+.alabuga-lab .lab-filter-employee { display: inline-flex; align-items: center; gap: var(--generic-spacing-3); }
+.alabuga-lab .lab-filter-manage-row { display: flex; align-items: center; gap: var(--generic-spacing-3); }
+.alabuga-lab .lab-filter-manage-row > :first-child { flex: 1; min-inline-size: 0; }
+.alabuga-lab .lab-filter-manage-row svg { color: var(--text-basic-complementary); }
+.alabuga-lab .lab-filter-form { display: flex; flex-direction: column; gap: var(--generic-spacing-7); }
+.alabuga-lab .lab-filter-conditions { display: flex; flex-direction: column; gap: var(--generic-spacing-5); }
+.alabuga-lab .lab-filter-condition { display: flex; flex-direction: column; gap: var(--generic-spacing-3); }
+.alabuga-lab .lab-filter-condition-header { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; gap: var(--generic-spacing-3); }
+.alabuga-lab .lab-filter-condition-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--generic-spacing-4); }
+.alabuga-lab .lab-filter-tags { position: relative; display: block; inline-size: 100%; min-inline-size: 0; overflow: hidden; }
+.alabuga-lab :is(.lab-filter-tags-line, .lab-filter-tags-measure) { display: flex; align-items: center; gap: var(--generic-spacing-2); white-space: nowrap; }
+.alabuga-lab :is(.lab-filter-tags-line, .lab-filter-tags-measure) > * { flex-shrink: 0; }
+.alabuga-lab .lab-filter-tags-measure { position: absolute; inset-block-start: 0; inline-size: max-content; visibility: hidden; pointer-events: none; }
+.alabuga-lab .lab-filter-options { padding: 0; }
+.alabuga-lab .lab-filter-options-list { padding: var(--generic-spacing-2); }
+.alabuga-lab .lab-select-popover { width: var(--radix-popover-trigger-width); max-width: var(--radix-popover-content-available-width); }
+.alabuga-lab .lab-select-popover[data-width="condition"] { width: calc(var(--generic-spacing-20) * 3 + var(--generic-spacing-17)); }
+.alabuga-lab .lab-filter-badge { position: absolute; top: 6px; right: 6px; pointer-events: none; }
+.alabuga-lab .lab-filter-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--generic-spacing-3);
+  border-top: 1px solid var(--line-basic-generic);
+  padding: var(--generic-spacing-5) var(--generic-spacing-7);
+}
+.alabuga-lab .lab-bulk-popover {
+  position: absolute;
+  inset-inline: 0;
+  max-inline-size: calc(100% - var(--generic-spacing-7) * 2);
+  padding: var(--generic-spacing-3) var(--generic-spacing-7);
+  gap: var(--generic-spacing-5);
+}
+.alabuga-lab .lab-bulk-popover > div { gap: var(--generic-spacing-5); }
+.alabuga-lab .lab-bulk-popover > div > span { white-space: nowrap; }
+.alabuga-lab .lab-bulk-popover > button {
+  inline-size: var(--component-sm-height);
+  block-size: var(--component-sm-height);
+  border-radius: var(--br-component-md);
+  background: var(--background-basic-generic-medium);
+}
+.alabuga-lab .lab-bulk-popover > button .close-circle { fill: none; }
+.alabuga-lab .lab-bulk-popover > button .close-cross { fill: var(--text-basic-primary); scale: 1.5; transform-origin: center; }
+.alabuga-lab .lab-bulk-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, calc(var(--generic-spacing-20) * 3 + var(--generic-spacing-1)))) auto;
+  align-items: center;
+  gap: var(--generic-spacing-5);
+}
+.alabuga-lab .lab-bulk-controls > button > span { min-inline-size: 0; }
+.alabuga-lab .lab-bulk-action-menu > div { display: flex; flex-direction: column; }
+.alabuga-lab .lab-contact-chip:not(:hover):not(:focus-visible) { background: transparent; }
+.alabuga-lab .lab-leads-table tr[data-table-row-id] > td:has(.lab-contact-chip) { padding-block: var(--generic-spacing-05); }
+/* Popover menu items: regular labels and secondary icons; keep kit states and avatars. */
+.alabuga-lab [data-radix-popper-content-wrapper] button.group {
+  font-weight: var(--typography-body-b2-font-weight-regular);
+}
+.alabuga-lab [data-radix-popper-content-wrapper] button.group:not(:disabled):not([aria-disabled="true"]) > div > svg {
+  color: var(--text-basic-complementary);
+}
+.alabuga-lab .lab-empty-actions { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 24px; }
+/* Explicit table/profile changes requested by the author; kit components stay intact. */
+.alabuga-lab .lab-leads-table :is(th, td) { border-left-width: 0; border-right-width: 0; box-shadow: none; }
+@layer utilities {
+  /* Match the cascade layer of the kit's important service-cell heights. */
+  .alabuga-lab .lab-leads-table :is(thead th, tr[data-table-row-id] > td) {
+    height: var(--generic-spacing-17) !important;
+    min-height: var(--generic-spacing-17) !important;
+  }
+}
+.alabuga-lab .lab-leads-table tr[data-table-row-id] > td {
+  padding-block: var(--generic-spacing-1);
+  color: var(--text-basic-complementary);
+  font-weight: var(--typography-body-b2-font-weight-regular);
+}
+.alabuga-lab .lab-leads-table :is(th > div > div, td > div):has(input[type='checkbox']),
+.alabuga-lab .lab-leads-table [data-row-action-trigger] {
+  height: var(--generic-spacing-15);
+  vertical-align: middle;
+}
+.alabuga-lab .lab-responsible-profile { display: inline-flex; align-items: center; gap: var(--generic-spacing-3); min-width: 0; white-space: normal; text-align: start; }
+.alabuga-lab .lab-responsible-trigger { align-self: start; max-inline-size: 100%; }
+.alabuga-lab .lab-responsible-trigger > span { min-inline-size: 0; }
+.alabuga-lab .lab-stage-trigger { display: inline-block; max-inline-size: 100%; vertical-align: middle; }
+.alabuga-lab .lab-stage-trigger > button { font-size: calc(var(--typography-body-b2-font-size) * 1px); }
+.alabuga-lab .lab-stage-trigger > button > span { min-inline-size: 0; max-inline-size: 100%; }
+.alabuga-lab .lab-stage-button { max-inline-size: 100%; }
+.alabuga-lab .lab-stage-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alabuga-lab .lab-stage-popover {
+  inline-size: calc(var(--generic-spacing-20) * 4);
+  max-inline-size: calc(100vw - var(--generic-spacing-7) * 2);
+}
+.alabuga-lab .lab-candidate-link {
+  display: block;
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-basic-complementary);
+  text-decoration: none;
+}
+.alabuga-lab .lab-candidate-link:hover { color: var(--text-basic-primary); }
+.alabuga-lab .lab-candidate-link:focus-visible { outline: var(--generic-spacing-05) solid var(--text-brand-heavy); outline-offset: var(--generic-spacing-05); }
+.alabuga-lab .lab-responsible-name {
+  font-size: calc(var(--typography-body-b2-font-size) * 1px);
+  line-height: calc(var(--typography-body-b2-line-height) * 1px);
+  font-weight: var(--typography-body-b2-font-weight-regular);
+  letter-spacing: calc(var(--typography-body-b2-letter-spacing) * 1px);
+  overflow-wrap: anywhere;
+}
+.alabuga-lab .lab-leads-table .lab-responsible-profile { max-inline-size: 100%; white-space: nowrap; }
+.alabuga-lab .lab-leads-table .lab-responsible-name { font: inherit; letter-spacing: inherit; color: var(--text-basic-complementary); overflow: hidden; text-overflow: ellipsis; }
+/* Clickable values use the same brand token as the candidate link. */
+.alabuga-lab .lab-leads-table .lab-contact-chip,
+.alabuga-lab .lab-leads-table .lab-contact-chip * { color: var(--text-brand-heavy); }
+.alabuga-lab .lab-leads-table tbody,
+.alabuga-lab .lab-leads-table tbody * { font-weight: var(--typography-body-b2-font-weight-regular); }
+.alabuga-lab .lab-responsible-field { display: flex; flex-direction: column; gap: var(--generic-spacing-1); min-width: 0; }
+.alabuga-lab .lab-responsible-popover { inline-size: calc(var(--generic-spacing-20) * 5); max-inline-size: calc(100vw - var(--generic-spacing-7) * 2); }
+.alabuga-lab .lab-responsible-options { max-block-size: calc(var(--generic-spacing-20) * 4); overflow-y: auto; overscroll-behavior: contain; }
+@media (max-width: 700px) {
+  .alabuga-lab .lab-bulk-popover > div { flex-direction: column; align-items: start; }
+  .alabuga-lab .lab-bulk-controls { grid-template-columns: minmax(0, calc(var(--generic-spacing-20) * 2.5)); }
+  .alabuga-lab .lab-grid { grid-template-columns: minmax(0, 1fr); }
+  .alabuga-lab .lab-select { width: 100%; }
+  .alabuga-lab .lab-toolbar { align-items: stretch; }
+  .alabuga-lab .lab-table-toolbar > :nth-child(2) { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .alabuga-lab .lab-leads-toolbar-main { align-items: stretch; flex-direction: column; }
+  .alabuga-lab .lab-leads-toolbar-actions { justify-content: end; }
+}
+
+.alabuga-lab .lab-column-settings { display: grid; gap: 8px; }
+.alabuga-lab .lab-column-option { display: grid; grid-template-columns: var(--component-sm-height) minmax(0, 1fr) var(--component-sm-height) var(--component-sm-height); align-items: center; gap: var(--generic-spacing-1); }
+.alabuga-lab .lab-column-option[draggable] { position: relative; cursor: grab; }
+.alabuga-lab .lab-column-toggle { display: grid; }
+.alabuga-lab .lab-column-chevron svg { color: var(--text-basic-secondary); }
+.alabuga-lab .lab-column-actions { display: flex; justify-content: flex-end; gap: var(--generic-spacing-3); width: 100%; }
+.alabuga-lab .lab-column-grip { display: flex; align-items: center; justify-content: center; color: var(--text-basic-secondary); }
+.alabuga-lab .lab-column-option[data-dragging] { opacity: 0.5; }
+.alabuga-lab .lab-column-option[data-drop-edge]::after { content: ''; position: absolute; inset-inline: 0; height: var(--generic-spacing-05); background: var(--text-brand-heavy); border-radius: var(--br-circle-radius); pointer-events: none; }
+.alabuga-lab .lab-column-option[data-drop-edge='before']::after { top: -4px; }
+.alabuga-lab .lab-column-option[data-drop-edge='after']::after { bottom: -4px; }

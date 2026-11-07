@@ -1,0 +1,187 @@
+/* Спокойный motion бесшовного контура (AppShellKit → Лиды / КК).
+   Оболочка статична; анимируется контент, оверлеи и лёгкий press. */
+
+@keyframes hrm-page-in {
+  from {
+    opacity: 0;
+    scale: 0.995;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes hrm-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes hrm-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes hrm-modal-in {
+  from {
+    opacity: 0;
+    translate: -50% calc(-50% + 16px);
+    scale: 0.97;
+  }
+  to {
+    opacity: 1;
+    translate: -50% -50%;
+    scale: 1;
+  }
+}
+
+@keyframes hrm-modal-out {
+  from {
+    opacity: 1;
+    translate: -50% -50%;
+    scale: 1;
+  }
+  to {
+    opacity: 0;
+    translate: -50% calc(-50% + 8px);
+    scale: 0.98;
+  }
+}
+
+@keyframes hrm-sheet-in {
+  from {
+    opacity: 0;
+    translate: 12px 0;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes hrm-menu-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+/* Вход контента при смене раздела / экрана */
+.hrm-motion [data-hrm-page] {
+  animation: hrm-page-in 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Смена вида в меню аккаунта */
+.hrm-motion [data-hrm-menu] {
+  animation: hrm-menu-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Лёгкий press на кнопках оболочки (не трогаем DnD/FLIP) */
+.hrm-motion button:not([disabled]):not([data-flip]):not([data-no-press]),
+.hrm-motion [role='button']:not([aria-disabled='true']):not([data-flip]):not([data-no-press]) {
+  transition:
+    transform 160ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 160ms ease,
+    background-color 200ms ease,
+    color 200ms ease,
+    box-shadow 200ms ease;
+}
+
+.hrm-motion button:not([disabled]):not([data-flip]):not([data-no-press]):active,
+.hrm-motion [role='button']:not([aria-disabled='true']):not([data-flip]):not([data-no-press]):active {
+  transform: scale(0.98);
+}
+
+/* Окна (Radix / shadcn slot) — как у КК, общий язык */
+.hrm-motion [data-slot='dialog-overlay'][data-state='open'],
+.hrm-motion [data-slot='alert-dialog-overlay'][data-state='open'] {
+  animation: hrm-fade-in 280ms ease-out both;
+}
+
+.hrm-motion [data-slot='dialog-overlay'][data-state='closed'],
+.hrm-motion [data-slot='alert-dialog-overlay'][data-state='closed'] {
+  animation: hrm-fade-out 180ms ease-in both;
+}
+
+.hrm-motion [data-slot='dialog-content'][data-state='open'],
+.hrm-motion [data-slot='alert-dialog-content'][data-state='open'] {
+  animation: hrm-modal-in 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.hrm-motion [data-slot='dialog-content'][data-state='closed'],
+.hrm-motion [data-slot='alert-dialog-content'][data-state='closed'] {
+  animation: hrm-modal-out 180ms ease-in both;
+}
+
+.hrm-motion [data-slot='popover-content'],
+.hrm-motion [data-slot='dropdown-menu-content'],
+.hrm-motion [data-slot='select-content'] {
+  animation-duration: 220ms;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Sheet / боковая панель внутри контура */
+.hrm-motion [data-hrm-sheet][data-state='open'] {
+  animation: hrm-sheet-in 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Появление панелей фильтров лидов и всплывашек lab */
+.hrm-motion .lab-filter-panel,
+.hrm-motion .lab-responsible-popover {
+  animation: hrm-menu-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Мягкий hover строк таблицы лидов (kit Table) */
+.hrm-motion .lab-workspace tbody tr {
+  transition: background-color 160ms ease;
+}
+
+/* Алиас старого класса КК */
+.kk-motion [data-hrm-page] {
+  animation: hrm-page-in 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hrm-motion [data-hrm-page],
+  .hrm-motion [data-hrm-menu],
+  .hrm-motion [data-hrm-sheet],
+  .hrm-motion .lab-filter-panel,
+  .hrm-motion .lab-responsible-popover,
+  .hrm-motion [data-slot='dialog-overlay'],
+  .hrm-motion [data-slot='alert-dialog-overlay'],
+  .hrm-motion [data-slot='dialog-content'],
+  .hrm-motion [data-slot='alert-dialog-content'],
+  .hrm-motion [data-slot='popover-content'],
+  .hrm-motion [data-slot='dropdown-menu-content'],
+  .hrm-motion [data-slot='select-content'],
+  .kk-motion [data-hrm-page] {
+    animation: none !important;
+  }
+
+  .hrm-motion button:not([disabled]):not([data-flip]):not([data-no-press]),
+  .hrm-motion [role='button']:not([aria-disabled='true']):not([data-flip]):not([data-no-press]) {
+    transition: none;
+  }
+
+  .hrm-motion button:not([disabled]):not([data-flip]):not([data-no-press]):active,
+  .hrm-motion [role='button']:not([aria-disabled='true']):not([data-flip]):not([data-no-press]):active {
+    transform: none;
+  }
+}
+
+/* IceBox kit: h-[calc(100vh-48px)] выше оверлея с py-11 и рамки прототипа — панель уезжает вниз. */
+[data-ui-modal] .fixed.flex.justify-end.pl-0 > .relative {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
+}
+[data-ui-modal] .fixed.flex.justify-end.pl-0 [role='dialog'] {
+  height: 100% !important;
+  max-height: 100% !important;
+}

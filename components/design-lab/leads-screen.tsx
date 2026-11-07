@@ -1,0 +1,278 @@
+'use client';
+import { undoableTransaction, type UndoAction } from './undo-action';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { Alert, Button, Chips, Color, Counter, CounterVariant, DateRange, Modal, ModalType, SearchAutocomplete, Size, Table, Text, Type, type ColumnDef, type DateRangeDateInput } from '@games-alabuga/ui-kit-dev-redesign';
+import { format, parseISO } from 'date-fns';
+import { Popover } from 'radix-ui';
+import { PanelsTopLeft, Plus } from 'lucide-react';
+import { useHrm } from '@/components/hrm/hrm-prototype-provider';
+import { useHrmProgram } from '@/components/hrm/hr-program';
+import { ensureProgramWorkspace } from '@/lib/hrm/seed';
+import { projectLeads } from '@/lib/hrm/selectors';
+import { leadActivityTime } from '@/lib/hrm/activity';
+import { columns as baseColumns, labels, owners, type Column, type Lead } from '@/app/proto/lidy/crud-lidov/data';
+import { isEmploymentFunnel } from '@/lib/hrm/funnel-kind';
+import { filterFields, conditionError, findFilterField } from '@/app/proto/lidy/crud-lidov/filter-model';
+import { ActionDialog } from './action-dialog';
+import { CreateLead } from './create-lead';
+import { FiltersPanel } from './filter-editor';
+import { applyLeadAction, initializeStagePresets, initialWorkspace, nameColumnLabels, presetIncludesArchive, visibleLeads, type LeadAction, type Workspace } from './lead-model';
+import { readWorkspaces, WORKSPACE_KEY } from './workspace-storage';
+import { LAB_LEADS } from './navigation';
+import { LeadOwnerCell } from './lead-cell-editors';
+import { BulkLeadActions } from './bulk-lead-actions';
+import { FilterSelect } from './filter-select';
+import { ResponsibleProfile } from './responsible-picker';
+import { StageLabel } from './stage-label';
+import { leadDisplayName } from './lead-display-name';
+import { ColumnSettings } from './column-settings';
+import { ContactChip } from './contact-chip';
+
+type QuickFilters = Pick<Workspace, 'owner' | 'stage' | 'activity'>;
+const defaultFilters: QuickFilters = { owner: '', stage: '', activity: { mode: 'all' } };
+
+function dateKey(value?: DateRangeDateInput) {
+  return value ? format(value instanceof Date ? value : value.toDate(), 'yyyy-MM-dd') : '';
+}
+
+export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: string; initialLead?: number }) {
+  const { state, transact, getState } = useHrm();
+  const router = useRouter();
+  const [program] = useHrmProgram();
+  const requested = state.funnels.find(f => f.id === initialFunnel);
+  const [chosen, setChosen] = useState(initialFunnel ?? '');
+  const programId = program;
+  useEffect(() => { if (!state.funnels.some(f => f.programId === programId)) transact(s => ensureProgramWorkspace(s, programId)); }, [programId, state.funnels, transact]);
+  const funnels = state.funnels.filter(f => f.programId === programId && !f.archived);
+  const funnel = funnels.find(f => f.id === chosen && !isEmploymentFunnel(f) && !f.draft) ?? funnels.find(f => !isEmploymentFunnel(f) && !f.draft);
+  const [settings, setSettings] = useState<Record<string, Workspace>>({});
+  const [ready, setReady] = useState(false);
+  const [storageError, setStorageError] = useState(false);
+  useEffect(() => { try { setSettings(readWorkspaces(localStorage.getItem(WORKSPACE_KEY))); } catch { setStorageError(true); } setReady(true); }, []);
+  useEffect(() => { if (ready) { try { localStorage.setItem(WORKSPACE_KEY, JSON.stringify(settings)); } catch { setStorageError(true); } } }, [settings, ready]);
+  const funnelId = funnel?.id;
+  const funnelStages = funnel?.stages;
+  const storedConfig = funnelId ? settings[funnelId] : undefined;
+  const config = useMemo(() => funnelStages ? initializeStagePresets(storedConfig ?? initialWorkspace(), funnelStages) : initialWorkspace(), [storedConfig, funnelStages]);
+  useEffect(() => {
+    if (!ready || !funnelId || !funnelStages) return;
+    setSettings(previous => {
+      const saved = previous[funnelId];
+      const initialized = initializeStagePresets(saved ?? initialWorkspace(), funnelStages);
+      return saved === initialized ? previous : { ...previous, [funnelId]: initialized };
+    });
+  }, [ready, funnelId, funnelStages]);
+  const [selection, setSelection] = useState<Record<string, boolean>>({});
+  const update = (patch: Partial<Workspace>) => {
+    if (funnel) setSettings(previous => ({ ...previous, [funnel.id]: { ...initializeStagePresets(previous[funnel.id] ?? initialWorkspace(), funnel.stages), ...patch } }));
+    if (['query', 'owner', 'active', 'stage', 'activity', 'presets'].some(key => key in patch)) setSelection({});
+  };
+  const [filterDraft, setFilterDraft] = useState<QuickFilters | null>(null);
+  const filterTrigger = useRef<HTMLButtonElement>(null);
+  const openFilters = () => setFilterDraft({ owner: config.owner, stage: config.stage, activity: config.activity });
+  const [createOpen, setCreateOpen] = useState(false);
+  const [viewed, setViewed] = useState<number | null>(initialLead ?? null);
+  const [dialog, setDialog] = useState<{ kind: LeadAction; ids: number[]; initialValue?: string } | null>(null);
+  const [filtersPanelOpen, setFiltersPanelOpen] = useState(false);
+  const [filterToEdit, setFilterToEdit] = useState<string>();
+  const createPreset = () => { setFilterToEdit(undefined); setFiltersPanelOpen(true); };
+  const [columnsOpen, setColumnsOpen] = useState(false);
+  const [notice, setNotice] = useState<{ text: string; error?: boolean; createdId?: number; undo?: UndoAction } | null>(null);
+  useEffect(() => {
+    const chosenProgram = state.funnels.find(f => f.id === chosen)?.programId;
+    if (chosen && chosenProgram && chosenProgram !== program) {
+      setChosen('');
+      setViewed(null);
+      setFilterDraft(null);
+      router.replace(LAB_LEADS);
+    }
+  }, [program, chosen, state.funnels, router]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 10000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+  const fields = useMemo(() => filterFields(state, funnel?.id ?? ''), [state, funnel?.id]);
+  const leads = useMemo(() => projectLeads(state).filter(l => state.leads[l.id].funnelId === funnel?.id)
+    .map(lead => ({ ...lead, name: leadDisplayName(lead) })), [state, funnel?.id]);
+  const visible = visibleLeads(state, leads, config, fields);
+  const visibleIds = new Set(visible.map(l => String(l.id)));
+  const activePreset = config.presets.find(p => p.id === config.active);
+  const invalidPreset = activePreset?.conditions.some(c => conditionError(c, findFilterField(fields, c.field)));
+  const invalidActivity = (activity: Workspace['activity']) => activity.mode === 'range' && conditionError(
+    { field: 'lastActivity', op: 'between', from: activity.from, to: activity.to }, fields.find(f => f.key === 'lastActivity'),
+  );
+  const activityError = invalidActivity(config.activity);
+  const draftActivityError = filterDraft && invalidActivity(filterDraft.activity);
+  const filtered = !!(config.query || activePreset || config.owner || config.stage || config.activity.mode !== 'all');
+  const reset = () => update({ ...defaultFilters, query: '', active: null });
+  const quickFilterCount = Number(!!config.owner) + Number(!!config.stage) + Number(config.activity.mode !== 'all');
+  const stages = funnel?.stages.slice().sort((a, b) => a.order - b.order).map(s => s.title) ?? [];
+  function finishAction(result: ReturnType<typeof applyLeadAction>, undo?: UndoAction) {
+    setNotice({ text: `Обновлено: ${result.done.length}.` + (result.failures.length ? ` Пропущено: ${result.failures.length}. ${result.failures.join(' ')}` : ''), error: !!result.failures.length, undo });
+    setSelection(previous => Object.fromEntries(Object.entries(previous).filter(([id]) => !result.done.includes(Number(id)))));
+    setDialog(null);
+  }
+  const openAction = (kind: LeadAction, ids: number[]) => { if (ids.length) setDialog({ kind, ids }); };
+  const allColumns = useMemo<ColumnDef<Lead>[]>(() => [...new Set([...Object.keys(nameColumnLabels), 'owner', 'phone', 'lastActivity', ...baseColumns.filter(key => key !== 'name' && key !== 'stage'), 'telegram'])].map(key => ({
+    id: key, header: nameColumnLabels[key as keyof typeof nameColumnLabels] ?? labels[key as Column], size: key === 'name' ? 280 : key === 'owner' ? 240 : 175,
+    accessorFn: lead => key in nameColumnLabels ? lead.name : key === 'lastActivity' ? leadActivityTime(getState(), lead.id) ?? 0 : lead[key as keyof Lead],
+    cell: ({ row }) => {
+      const lead = row.original;
+      if (key in nameColumnLabels) return <a className="lab-candidate-link" title={lead.name || undefined} href={`${LAB_LEADS}?funnel=${encodeURIComponent(getState().leads[lead.id]?.funnelId ?? '')}&lead=${lead.id}`} onClick={event => {
+        event.stopPropagation();
+        if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault(); setViewed(lead.id);
+      }}>{lead.name}</a>;
+      if (key === 'owner') return <LeadOwnerCell lead={lead} onSaved={(text, undo) => setNotice({ text, undo })} />;
+      if (key === 'phone' || key === 'telegram') {
+        const contact = String(lead[key] ?? '').trim();
+        if (!contact) return null;
+        return <ContactChip value={contact} label={key === 'phone' ? 'телефон' : 'Telegram'} />;
+      }
+      if (key === 'lastActivity') { const time = row.getValue<number>('lastActivity'); return time === 0 ? null : new Date(time).toLocaleDateString('ru-RU', { timeZone: 'Europe/Moscow' }); }
+      const value = lead[key as keyof Lead];
+      return Array.isArray(value) ? value.join(', ') : String(value ?? '');
+    },
+  })), [getState]);
+  useEffect(() => { setSelection({}); setNotice(null); }, [funnel?.id]);
+  const rowActions = (lead: Lead) => [
+    { value: 'open', label: 'Открыть лида', onClick: () => setViewed(lead.id) },
+    ...(lead.technical || state.leads[lead.id]?.closureReason === 'transferred' ? [] : lead.archived
+      ? [
+        { value: 'restore', label: 'Восстановить', onClick: () => openAction('restore', [lead.id]) },
+      ]
+      : [{ value: 'owner', label: 'Назначить ответственного', onClick: () => openAction('owner', [lead.id]) }, { value: 'stage', label: 'Изменить этап', onClick: () => openAction('stage', [lead.id]) }, { value: 'archive', label: 'В архив', onClick: () => openAction('archive', [lead.id]) }]),
+  ];
+  const quickFilters = <Popover.Root open={!!filterDraft} onOpenChange={open => open ? openFilters() : setFilterDraft(null)}>
+    <Popover.Trigger asChild>
+      <Button ref={filterTrigger} size={Size.Sm} type={Type.Flat} color={Color.Inverse} scaling={false}
+        aria-label="Фильтр" aria-description={quickFilterCount ? `Включено условий: ${quickFilterCount}` : 'Условия не заданы'}>
+        Фильтр{quickFilterCount > 0 && <Counter empty count={0} size={Size.Sm} variant={CounterVariant.Accent}
+          className="lab-filter-badge" aria-hidden="true" />}</Button>
+    </Popover.Trigger>
+    {filterDraft && <Popover.Portal container={filterTrigger.current?.closest('.alabuga-lab')}>
+      <Popover.Content align="start" sideOffset={6} aria-label="Фильтры лидов" className="lab-filter-panel">
+        <div className="lab-filter-fields">
+        <FilterSelect size={Size.Xs} label="Ответственный" value={filterDraft.owner || '__all'} options={[
+          { value: '__all', label: 'Все ответственные', content: 'Все ответственные' },
+          { value: '__unassigned', label: 'Не назначен', content: <ResponsibleProfile name="" /> },
+          ...Array.from(new Set([...owners, ...leads.map(l => l.owner)])).filter(Boolean)
+            .map(name => ({ value: name, label: name, content: <ResponsibleProfile name={name} /> })),
+        ]} onChange={owner => setFilterDraft({ ...filterDraft, owner: owner === '__all' ? '' : owner })} />
+        <FilterSelect size={Size.Xs} label="Этап" textValue value={filterDraft.stage || '__work'} options={[
+          { value: '__work', label: presetIncludesArchive(activePreset, fields) ? 'Все лиды' : 'В работе' },
+          ...stages.map(stage => ({ value: stage, label: stage })),
+          { value: 'archive', label: 'Архив' },
+        ].map(option => ({
+          ...option,
+          content: <span><StageLabel stage={option.label} /></span>,
+        }))} onChange={stage => setFilterDraft({ ...filterDraft, stage: stage === '__work' ? '' : stage })} />
+        <FilterSelect size={Size.Xs} label="Период активности" value={filterDraft.activity.mode === 'recent' ? String(filterDraft.activity.days) : filterDraft.activity.mode} options={[{ value: 'all', label: 'За всё время' }, ...[7, 14, 30].map(n => ({ value: String(n), label: `За ${n} дней` })), { value: 'range', label: 'Диапазон дат' }].map(option => ({ ...option, content: option.label }))} onChange={value => setFilterDraft({ ...filterDraft, activity: value === 'all' ? { mode: 'all' } : value === 'range' ? { mode: 'range', from: '', to: '' } : { mode: 'recent', days: Number(value) as 7 | 14 | 30 } })} />
+        {filterDraft.activity.mode === 'range' && <DateRange size={Size.Xs} placeholderStart="Дата с" placeholderEnd="Дата по"
+          hint={draftActivityError ? 'Укажите корректные границы периода активности.' : 'Календарные даты по Москве'}
+          error={!!draftActivityError}
+          value={{ start: parseISO(filterDraft.activity.from), end: parseISO(filterDraft.activity.to) }}
+          onChange={({ start, end }) => setFilterDraft({ ...filterDraft, activity: {
+            mode: 'range', from: dateKey(start), to: dateKey(end),
+          } })} />}
+        </div>
+        <div className="lab-filter-actions">
+          <Button size={Size.Sm} type={Type.Flat} color={Color.Inverse} onClick={() => setFilterDraft(defaultFilters)}>Сбросить</Button>
+          <Button size={Size.Sm} disabled={!!draftActivityError} onClick={() => { update(filterDraft); setFilterDraft(null); }}>Применить</Button>
+        </div>
+      </Popover.Content>
+    </Popover.Portal>}
+  </Popover.Root>;
+  // Оболочка — AppShellKit снаружи (screen.tsx): тот же Header/Sidebar, что у шаблона КК.
+  if (!funnel || !ready) return <Text>Загружаем воронки…</Text>;
+  return (
+    <div className="lab-workspace">
+      <Table toolbarSlot={<div className="lab-workspace-toolbar">
+      <div className="lab-leads-toolbar" role="region" aria-label="Панель лидов">
+        <div className="lab-leads-toolbar-main">
+          <div className="lab-leads-toolbar-search">
+            <div className="lab-search"><SearchAutocomplete className="lab-search-input" aria-label="Поиск лидов" placeholder="Телефон, Telegram, ФИО или ID" value={config.query} onValueChange={query => update({ query })} /></div>
+            {quickFilters}
+          </div>
+          <div className="lab-leads-toolbar-actions">
+            <Button size={Size.Sm} type={Type.Flat} color={Color.Inverse} iconOnly={PanelsTopLeft} aria-label="Столбцы" onClick={() => setColumnsOpen(true)} />
+            <Button size={Size.Sm} type={Type.Fill} color={Color.Brand} onClick={() => setCreateOpen(true)}>Создать лида</Button>
+          </div>
+        </div>
+        <div className="lab-leads-toolbar-presets">
+          <div className="lab-preset-chips" role="group" aria-label="Сохранённые фильтры">
+            <Chips type={Type.Fill} size={Size.Sm} aria-label="Все" selected={!activePreset} onClick={() => update({ active: null })}>Все{activityError ? <Text as="span" aria-hidden="true">—</Text> : <Counter className="lab-preset-counter" count={visibleLeads(state, leads, { ...config, active: null }, fields).length} size={Size.Sm} variant={CounterVariant.Neutral} />}</Chips>
+            {config.presets.filter(preset => !config.hiddenPresetIds?.includes(preset.id)).map(preset => {
+              const count = activityError || preset.conditions.some(c => conditionError(c, findFilterField(fields, c.field)))
+                ? undefined : visibleLeads(state, leads, { ...config, active: preset.id }, fields).length;
+              return <Chips key={preset.id} type={Type.Fill} size={Size.Sm} aria-label={preset.name}
+                aria-description={count === undefined ? 'Количество недоступно' : `Лидов: ${count}`}
+                selected={activePreset?.id === preset.id} onClick={() => update({ active: preset.id })}>
+                {preset.name}{count === undefined
+                  ? <Text as="span" aria-hidden="true">—</Text>
+                  : <Counter className="lab-preset-counter" count={count} size={Size.Sm} variant={CounterVariant.Neutral} />}
+              </Chips>;
+            })}
+          </div>
+          <Button size={Size.Sm} type={Type.Flat} color={Color.Inverse} iconOnly={Plus} aria-label="Новый фильтр" onClick={createPreset} />
+        </div>
+      </div>
+      <div className="lab-feedback">
+        {notice && <div className="lab-action-notice"><Alert className="lab-inline-alert" title={notice.text} type={notice.error ? Color.Warning : Color.Positive} closable onClose={() => setNotice(null)} actions={notice.undo ? <Button size={Size.Sm} type={Type.Flat} color={Color.Secondary} onClick={() => {
+          try { notice.undo?.(); setNotice({ text: 'Действие отменено.' }); }
+          catch (cause) { setNotice({ text: (cause as Error).message, error: true }); }
+        }}>Отменить</Button> : undefined} role="status" /></div>}
+        {notice?.createdId && !visibleIds.has(String(notice.createdId)) && <div className="lab-actions"><Text>Созданный лид скрыт текущими условиями списка.</Text><Button type={Type.Outline} onClick={() => { update({ query: `#${notice.createdId}`, owner: '', active: null, stage: '', activity: { mode: 'all' } }); setNotice(null); }}>Показать созданного лида</Button></div>}
+        {storageError && <Alert className="lab-inline-alert" title="Настройки доступны до закрытия страницы: браузер не разрешает их сохранить." type={Color.Warning} />}
+        {initialFunnel && !requested && <Alert className="lab-inline-alert" title="Воронка из ссылки не найдена. Открыта доступная воронка." type={Color.Warning} />}
+        {invalidPreset && <Alert className="lab-inline-alert" title="В фильтре есть недоступное поле или невалидное условие. Отредактируйте фильтр." type={Color.Warning} />}
+        {invalidPreset && activePreset && <Button type={Type.Outline} onClick={() => { setFilterToEdit(activePreset.id); setFiltersPanelOpen(true); }}>Исправить фильтр</Button>}
+        {activityError && !filterDraft && <div className="lab-actions"><Text role="status">Период активности задан некорректно.</Text><Button type={Type.Outline} onClick={openFilters}>Исправить период</Button></div>}
+      </div>
+      </div>} className="lab-leads-table" data={activityError || invalidPreset ? [] : visible} columns={[...new Set(config.columns)].flatMap(id => allColumns.filter(column => column.id === id))} getRowId={lead => String(lead.id)} striped
+        enableRowSelection={row => !row.original.technical && state.leads[row.original.id]?.closureReason !== 'transferred'} rowSelection={selection} onRowSelectionChange={setSelection}
+        popoverAction={{
+          className: 'lab-bulk-popover',
+          selectedLabel: count => <Text variant="b2">Выбрано: {count}</Text>,
+          closeAriaLabel: 'Снять выбор',
+          onClose: () => setSelection({}),
+          children: ({ selectedRows }) => {
+            const active = selectedRows.filter(row => !row.original.archived).map(row => row.original.id);
+            const archived = selectedRows.filter(row => row.original.archived).map(row => row.original.id);
+            return <BulkLeadActions key={[...active, ...archived].sort().join(',')}
+              hasActive={active.length > 0} hasArchived={archived.length > 0} stages={stages}
+              owners={[...owners, ...Object.values(state.leads).map(lead => lead.owner)]}
+              onApply={(kind, value) => {
+                const ids = kind === 'restore' ? archived : active;
+                if (kind === 'restore' || kind === 'archive' || (kind === 'stage' && value === 'Оффер')) {
+                  setDialog({ kind, ids, initialValue: value });
+                  return;
+                }
+                try {
+                  let result: ReturnType<typeof applyLeadAction> | undefined;
+                  const undo = undoableTransaction(getState, transact, next => { result = applyLeadAction(next, { kind, ids, value, comment: '' }); });
+                  if (result) finishAction(result, result.done.length ? undo : undefined);
+                } catch (cause) { setNotice({ text: (cause as Error).message, error: true }); }
+              }} />;
+          },
+        }}
+        sorting={config.sorting} onSortingChange={next => update({ sorting: typeof next === 'function' ? next(config.sorting) : next })}
+        enableColumnFilters={false} enableGlobalFilter={false} stickyHeader onRowClick={row => setViewed(row.original.id)} rowActions={row => rowActions(row.original)}
+        emptyState={<div className="lab-empty-actions"><Text>{activityError || invalidPreset ? 'Проверьте условия фильтра' : filtered ? 'Лиды не найдены. Измените поиск или условия фильтра.' : 'Здесь пока нет лидов'}</Text>{filtered ? <Button type={Type.Outline} onClick={reset}>Показать всех лидов</Button> : <Button iconLeft={Plus} onClick={() => setCreateOpen(true)}>Создать первого лида</Button>}</div>} />
+      {columnsOpen && <ColumnSettings key={funnel.id} options={allColumns.map(column => ({ id: String(column.id), label: String(column.header) }))}
+        value={config.columns} onClose={() => setColumnsOpen(false)}
+        onApply={columns => { update({ columns }); setColumnsOpen(false); }} />}
+      {createOpen && <CreateLead funnelId={funnel.id} onClose={() => setCreateOpen(false)} onCreated={(id, undo) => { setCreateOpen(false); setNotice({ text: `Лид №${id} создан.`, createdId: id, undo }); }} onOpen={setViewed} />}
+      {dialog && <ActionDialog key={dialog.kind + dialog.ids.join(',')} {...dialog} stages={stages} onClose={() => setDialog(null)} onDone={finishAction} />}
+      {filtersPanelOpen && <FiltersPanel key={funnel.id} initialEditId={filterToEdit} presets={config.presets} hiddenPresetIds={config.hiddenPresetIds} active={config.active}
+        fields={fields} onUpdate={update} onClose={() => setFiltersPanelOpen(false)} />}
+      {viewed !== null && <Modal open type={ModalType.dialog} size={Size.Md} showCloseButton={false}
+        aria-label={state.leads[viewed] ? "Открылась карточка лида" : "Лид не найден"}
+        title={state.leads[viewed] ? 'Открылась карточка лида' : 'Лид не найден'}
+        onOpenChange={open => { if (!open) setViewed(null); }}
+        bottomSlot={<div className="lab-create-actions"><Button size={Size.Sm} onClick={() => setViewed(null)}>Закрыть</Button></div>} />}
+    </div>
+  );
+}
