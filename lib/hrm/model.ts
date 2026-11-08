@@ -6,12 +6,16 @@ export type FieldDefinition = { id: string; key: string; label: string; type: Fi
 export type FieldValue = { value: unknown; confirmed?: boolean; origin?: string; previous?: { value: unknown; confirmed?: boolean; origin?: string; date: string }[] };
 export type Candidate = { id: number; accountId?: string; mergedInto?: number; values: Record<string, FieldValue> };
 export type LeadRecord = { id: number; candidateId: number; funnelId: string; stageId: string; owner: string; created: string; lastActivity?: string; active: boolean; archived: boolean; technical: boolean; previous: string; reason: string; closureReason?: 'transferred'; closedAt?: string; transferredToLeadId?: number; values: Record<string, FieldValue>; snapshot?: { candidateValues?: Record<string, FieldValue>; definitions: FieldDefinition[]; bindings: FieldBinding[] } };
-export type StageDefinition = { id: string; title: string; order: number; transferEntry?: boolean };
+export type StageDefinition = { id: string; title: string; order: number; transferEntry?: boolean; color?: string };
+export type ProcessNode = { id: string; kind: 'stage'; stageId: string; x: number; y: number };
+export type ProcessEdge = { id: string; source: string; target: string; title: string };
+export type ProcessGraph = { nodes: ProcessNode[]; edges: ProcessEdge[]; viewport: { x: number; y: number; zoom: number } };
 export type FieldBinding = { fieldId: string; fromStageId: string; required: boolean; enabled: boolean; hrOnly?: boolean };
 export type FunnelConfig = {
   id: string; title: string; description?: string; programId: string; templateId: string;
   createdAt?: string; updatedAt?: string; draft?: boolean; archived?: boolean; kind?: 'employment';
   startStageId: string; stages: StageDefinition[]; bindings: FieldBinding[];
+  graph?: ProcessGraph;
   canTransferOut?: boolean; canReceive?: boolean;
 };
 export type MatchStatus = 'Не проверено' | 'Отложено' | 'Не дубликат' | 'Объединено';

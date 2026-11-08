@@ -78,6 +78,11 @@ export function duplicateFunnel(state: HrmState, sourceId: string) {
     kind: isEmploymentFunnel(source) ? 'employment' : undefined,
     startStageId: stageIds.get(source.startStageId)!,
     stages: source.stages.map(stage => ({ ...stage, id: stageIds.get(stage.id)! })),
+    graph: source.graph ? {
+      ...structuredClone(source.graph),
+      nodes: source.graph.nodes.map(node => ({ ...node, id: id + ':' + node.id, stageId: stageIds.get(node.stageId)! })),
+      edges: source.graph.edges.map(edge => ({ ...edge, id: id + ':' + edge.id, source: id + ':' + edge.source, target: id + ':' + edge.target })),
+    } : undefined,
     bindings: source.bindings.map(binding => ({ ...binding, fromStageId: stageIds.get(binding.fromStageId) ?? binding.fromStageId })),
   });
 }

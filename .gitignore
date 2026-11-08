@@ -2,4 +2,7 @@ node_modules/
 .next/
 next-env.d.ts
 *.tsbuildinfo
+.dev-server.pid
+.dev-server.lock
+dev-server.log
 
