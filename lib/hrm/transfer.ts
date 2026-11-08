@@ -39,6 +39,27 @@ export function transferBlocker(s: HrmState, sourceLeadId: number, targetFunnelI
   if (source.funnelId === targetFunnelId || Object.values(s.leads).some(l => l.candidateId === source.candidateId && l.funnelId === targetFunnelId && l.active)) return 'Лид уже находится в этом процессе.';
   return destinationBlocker(transferCatalog(s).find(f => f.id === targetFunnelId), stageId);
 }
+
+export type FunnelTransferPlan = { funnelId: string; leadIds: number[] };
+
+/** Вызывается внутри одной транзакции HRM вместе со сменой статуса, если она нужна. */
+export function transferFunnelLeads(state: HrmState, sourceId: string, plan: FunnelTransferPlan) {
+  const target = transferCatalog(state).find(funnel => funnel.id === plan.funnelId);
+  if (!target) throw new Error('Целевая воронка больше недоступна.');
+  const stageId = target.startStageId;
+  const leads = [...new Set(plan.leadIds)].map(id => {
+    const lead = state.leads[id];
+    if (!lead || lead.funnelId !== sourceId) throw new Error(`Лид №${id} больше не находится в исходной воронке.`);
+    const blocker = transferBlocker(state, id, plan.funnelId, stageId);
+    if (blocker) throw new Error(`Лид №${id}. ${blocker}`);
+    return lead;
+  });
+  for (const lead of leads) {
+    addCandidateToFunnel(state, lead.candidateId, plan.funnelId, {
+      confirmed: true, stageId, expectedSourceLeadId: lead.id, expectedSourceStageId: lead.stageId,
+    });
+  }
+}
 export const draftKeys = ['name', 'phone', 'telegram', 'email', 'city', 'source'] as const;
 export function validateDraft(draft: Draft) {
   if (!draft.name.trim()) return 'Укажите имя кандидата.';

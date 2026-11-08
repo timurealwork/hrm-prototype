@@ -6,6 +6,10 @@ import { ensureProgramFunnels, programFunnelConfigs } from './seed.ts';
 export const funnelStatuses = { draft: 'Черновик', active: 'Активная', archived: 'Архивная' } as const;
 export type FunnelStatus = keyof typeof funnelStatuses;
 export const funnelStatus = (funnel: FunnelConfig): FunnelStatus => funnel.archived ? 'archived' : funnel.draft ? 'draft' : 'active';
+export function funnelStatusOptions(funnel: FunnelConfig) {
+  const statuses: FunnelStatus[] = funnelStatus(funnel) === 'draft' ? ['draft', 'active', 'archived'] : ['active', 'archived'];
+  return statuses.map(value => ({ value, label: funnelStatuses[value] }));
+}
 
 export function funnelCatalog(state: HrmState) {
   return [...state.funnels, ...HRM_PROGRAMS.flatMap(({ id }) =>
@@ -13,6 +17,14 @@ export function funnelCatalog(state: HrmState) {
 }
 
 export type FunnelDetails = { title: string; description: string; status?: FunnelStatus };
+
+export function changeFunnelStatus(funnel: FunnelConfig, status: FunnelStatus) {
+  if (!funnelStatusOptions(funnel).some(option => option.value === status)) {
+    throw new Error('Активную или архивную воронку нельзя вернуть в черновик.');
+  }
+  if (funnelStatus(funnel) === status) return;
+  Object.assign(funnel, { draft: status === 'draft', archived: status === 'archived', updatedAt: new Date().toISOString() });
+}
 export const FUNNEL_TITLE_LIMIT = 100;
 export const FUNNEL_DESCRIPTION_LIMIT = 512;
 
@@ -33,13 +45,9 @@ export function saveFunnel(state: HrmState, details: FunnelDetails, programId: s
     const funnel = funnelCatalog(state).find(item => item.id === id);
     if (!funnel) throw new Error('Воронка не найдена.');
     ensureProgramFunnels(state, funnel.programId);
-    if (details.status === 'draft' && !funnel.draft && Object.values(state.leads).some(lead => lead.funnelId === id)) {
-      throw new Error('Воронку с лидами можно сделать активной или архивной.');
-    }
-    Object.assign(state.funnels.find(item => item.id === id)!, { title, description, updatedAt });
-    if (details.status) Object.assign(state.funnels.find(item => item.id === id)!, {
-      draft: details.status === 'draft', archived: details.status === 'archived',
-    });
+    const saved = state.funnels.find(item => item.id === id)!;
+    if (details.status) changeFunnelStatus(saved, details.status);
+    Object.assign(saved, { title, description, updatedAt });
     return;
   }
   ensureProgramFunnels(state, programId);

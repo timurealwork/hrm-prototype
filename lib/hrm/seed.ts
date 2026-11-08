@@ -11,11 +11,11 @@ function demoDates(index: number) {
   return { createdAt: `2026-10-0${index + 1}T09:00:00Z`, updatedAt: `2026-10-2${index + 1}T09:00:00Z` };
 }
 export function isExtraDemoFunnel(funnel: FunnelConfig) {
-  if (funnel.id === 'mass' || funnel.id === 'demo-internships') return false;
+  if (funnel.id === 'mass' || funnel.id === 'demo-seasonal') return false;
   const index = processes.findIndex((title, i) => title === funnel.title &&
     (funnel.id === funnelId(i) || funnel.id === funnel.programId + ':' + funnelId(i)));
   if (index >= 0) return !funnel.updatedAt || funnel.updatedAt === demoDates(index).updatedAt;
-  return funnel.id === 'demo-seasonal' && funnel.updatedAt === demoDates(5).updatedAt;
+  return funnel.id === 'demo-internships' && funnel.updatedAt === demoDates(4).updatedAt;
 }
 /** Только конфигурации: просмотр программ не создаёт кандидатов или участий. */
 export function programFunnelConfigs(state: HrmState, programId: string): FunnelConfig[] {
@@ -103,12 +103,15 @@ export function createSeed(variant = 0): HrmState {
     { id: 1310, name: 'Дмитрий Никитин', phone: '+7 999 222-44-55', telegram: '@d_nikitin', email: 'nikitin@example.ru', funnel: 0 },
     { id: 1311, name: 'Дмитрий Алексеевич Никитин', phone: '+7 999 222-44-55', telegram: '@d_nikitin', email: '', funnel: 2 },
     { id: 1307, name: 'Ольга Миронова', phone: '+7 905 555-66-77', telegram: '@olga_mironova', email: 'olga@example.ru', funnel: -1 },
+    { id: 1312, name: 'Алина Орлова', email: 'alina.orlova@example.ru', funnel: 'demo-seasonal' },
+    { id: 1313, name: 'Максим Кузнецов', email: 'maxim.kuznetsov@example.ru', funnel: 'demo-seasonal' },
   ];
   for (const example of examples) {
     const values = Object.fromEntries(Object.entries(example).filter(([k]) => !['id', 'funnel'].includes(k)).map(([k, value]) => [idForKey(k), { value, confirmed: k === 'phone' || k === 'telegram', origin: 'Карточка кандидата' }]));
     state.candidates[example.id] = { id: example.id, values, ...([1305, 1306].includes(example.id) ? { accountId: 'account-' + example.id } : {}) };
-    if (example.funnel >= 0) {
-      const f = funnels[example.funnel]; state.leads[example.id] = { id: example.id, candidateId: example.id, funnelId: f.id, stageId: f.startStageId, owner: 'Анна Смирнова', created: '2026-10-24', active: true, archived: false, technical: false, previous: 'Новый', reason: '', values: {} };
+    const f = typeof example.funnel === 'number' ? funnels[example.funnel] : funnels.find(item => item.id === example.funnel);
+    if (f) {
+      state.leads[example.id] = { id: example.id, candidateId: example.id, funnelId: f.id, stageId: f.startStageId, owner: 'Анна Смирнова', created: '2026-10-24', active: true, archived: false, technical: false, previous: 'Новый', reason: '', values: {} };
       state.events.push({ id: 'seed-added-' + example.id, personId: example.id, attemptId: 'participation-' + example.id, process: f.title, type: 'added', categories: ['system'], date: '2026-10-24T09:00:00Z', author: 'Анна Смирнова', title: 'Добавлен в воронку' });
     }
   }

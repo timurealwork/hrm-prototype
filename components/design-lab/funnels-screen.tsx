@@ -8,11 +8,15 @@ import { Plus } from 'lucide-react';
 import { Popover } from 'radix-ui';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { useHrmProgram } from '@/components/hrm/hr-program';
-import { duplicateFunnel, funnelStatus, funnelStatuses, type FunnelStatus } from '@/lib/hrm/funnels';
+import { changeFunnelStatus, duplicateFunnel, funnelStatus, funnelStatuses, type FunnelStatus } from '@/lib/hrm/funnels';
 import type { FunnelConfig } from '@/lib/hrm/model';
 import { isExtraDemoFunnel } from '@/lib/hrm/seed';
+import { transferFunnelLeads, type FunnelTransferPlan } from '@/lib/hrm/transfer';
 import { HRM_PROGRAMS } from '@/lib/hrm/programs';
 import { FunnelDetailsDialog } from './funnel-details-dialog';
+import { FunnelTransferDialog } from './funnel-transfer-dialog';
+import { FunnelStatusCell } from './funnel-status-cell';
+import { FunnelStatusConfirmation } from './funnel-status-confirmation';
 import { FilterSelect } from './filter-select';
 import { funnelEditorHref } from './navigation';
 
@@ -20,7 +24,6 @@ type Filters = { project: string; status: string };
 const defaultFilters: Filters = { project: '', status: '' };
 const projectOptions = HRM_PROGRAMS.map(project => ({ value: project.id, label: project.title }));
 const statusOptions = Object.entries(funnelStatuses).map(([value, label]) => ({ value, label }));
-const statusColors: Record<FunnelStatus, Color> = { draft: Color.Inverse, active: Color.Positive, archived: Color.Danger };
 const collator = new Intl.Collator('ru', { sensitivity: 'base', numeric: true });
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow' });
 const normalize = (value: string) => value.trim().toLocaleLowerCase('ru-RU').replace(/ё/g, 'е');
@@ -36,6 +39,8 @@ export function FunnelsScreen() {
   const filterTrigger = useRef<HTMLButtonElement>(null);
   const [sorting, setSorting] = useState<SortingState>([{ id: 'updatedAt', desc: true }]);
   const [dialog, setDialog] = useState<{ funnel?: FunnelConfig } | null>(null);
+  const [transferSource, setTransferSource] = useState<FunnelConfig | null>(null);
+  const [pendingStatus, setPendingStatus] = useState<{ id: string; status: FunnelStatus } | null>(null);
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
 
   useEffect(() => {
@@ -65,6 +70,17 @@ export function FunnelsScreen() {
     }
   }
 
+  function updateStatus(id: string, status: FunnelStatus, transfer?: FunnelTransferPlan) {
+    transact(next => {
+      const funnel = next.funnels.find(item => item.id === id);
+      if (!funnel) throw new Error('Воронка не найдена.');
+      if (transfer) transferFunnelLeads(next, id, transfer);
+      changeFunnelStatus(funnel, status);
+    });
+    setPendingStatus(null);
+    setNotice({ text: transfer ? `Воронка архивирована. Перенесено лидов: ${transfer.leadIds.length}.` : 'Статус воронки обновлён.' });
+  }
+
   const columns: ColumnDef<FunnelConfig>[] = [
     {
       accessorKey: 'title', header: 'Название', size: 174, sortDescFirst: false,
@@ -77,12 +93,7 @@ export function FunnelsScreen() {
     },
     {
       id: 'status', header: 'Статус', size: 112,
-      cell: ({ row }) => {
-        const status = funnelStatus(row.original);
-        return <Button asChild type={Type.Flat} size={Size.Xs} color={statusColors[status]} scaling={false}>
-          <span>{funnelStatuses[status]}</span>
-        </Button>;
-      },
+      cell: ({ row }) => <FunnelStatusCell funnel={row.original} onChange={status => setPendingStatus({ id: row.original.id, status })} />,
     },
     { id: 'stages', header: 'Этапы', size: 64, cell: ({ row }) => row.original.stages.length },
     { id: 'leads', header: 'Лиды', size: 64, cell: ({ row }) => leadCounts.get(row.original.id) ?? 0 },
@@ -107,6 +118,11 @@ export function FunnelsScreen() {
           contentClassName="data-[state=closed]:animate-none" items={[
           { value: 'open', label: 'Открыть редактор', onClick: () => router.push(funnelEditorHref(row.original.id)) },
           { value: 'edit', label: 'Редактировать', onClick: () => setDialog({ funnel: row.original }) },
+          ...(row.original.archived ? [{
+            value: 'transfer', label: 'Перенести лидов',
+            disabled: !Object.values(state.leads).some(lead => lead.funnelId === row.original.id && lead.active),
+            onClick: () => setTransferSource(row.original),
+          }] : []),
           { value: 'duplicate', label: 'Дублировать', onClick: () => duplicate(row.original.id) },
         ]} />
       </div>,
@@ -181,5 +197,9 @@ export function FunnelsScreen() {
       </div>} />
     {dialog && <FunnelDetailsDialog funnel={dialog.funnel} initialProject={filters.project || program} onClose={() => setDialog(null)}
       onSaved={text => { setDialog(null); setNotice({ text }); }} />}
+    {pendingStatus && <FunnelStatusConfirmation {...pendingStatus} onCancel={() => setPendingStatus(null)}
+      onConfirm={transfer => updateStatus(pendingStatus.id, pendingStatus.status, transfer)} />}
+    {transferSource && <FunnelTransferDialog source={transferSource} onClose={() => setTransferSource(null)}
+      onTransferred={count => { setTransferSource(null); setNotice({ text: `Перенесено лидов: ${count}. Исходные участия сохранены в архиве.` }); }} />}
   </div>;
 }

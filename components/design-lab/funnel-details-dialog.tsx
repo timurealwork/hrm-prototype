@@ -4,38 +4,55 @@ import { useState, type FormEvent } from 'react';
 import { Alert, Button, Color, Input, Modal, Size, Text, TextArea, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { DEFAULT_PROGRAM_ID, HRM_PROGRAMS } from '@/lib/hrm/programs';
-import { FUNNEL_DESCRIPTION_LIMIT, FUNNEL_TITLE_LIMIT, funnelTitleError, saveFunnel, funnelStatus, funnelStatuses, type FunnelStatus } from '@/lib/hrm/funnels';
+import { FUNNEL_DESCRIPTION_LIMIT, FUNNEL_TITLE_LIMIT, funnelTitleError, saveFunnel, funnelStatus, funnelStatusOptions, type FunnelStatus } from '@/lib/hrm/funnels';
 import type { FunnelConfig } from '@/lib/hrm/model';
+import { transferFunnelLeads, type FunnelTransferPlan } from '@/lib/hrm/transfer';
 import { Choice } from './kit-field';
+import { FunnelStatusConfirmation } from './funnel-status-confirmation';
 
 const projectOptions = HRM_PROGRAMS.map(project => ({ value: project.id, label: project.title }));
 
 export function FunnelDetailsDialog({ funnel, initialProject, onClose, onSaved }: {
   funnel?: FunnelConfig; initialProject: string; onClose: () => void; onSaved: (message: string) => void;
 }) {
-  const { state, transact } = useHrm();
+  const { transact } = useHrm();
   const [status, setStatus] = useState<FunnelStatus>(funnel ? funnelStatus(funnel) : 'draft');
-  const hasLeads = funnel && Object.values(state.leads).some(lead => lead.funnelId === funnel.id);
   const [title, setTitle] = useState(funnel?.title ?? '');
   const [description, setDescription] = useState(funnel?.description ?? '');
   const [project, setProject] = useState(projectOptions.some(option => option.value === initialProject) ? initialProject : DEFAULT_PROGRAM_ID);
   const [submitted, setSubmitted] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState('');
   const titleError = submitted ? funnelTitleError(title) : '';
   const heading = funnel ? 'Редактировать воронку' : 'Создать воронку';
+
+  function save(transfer?: FunnelTransferPlan) {
+    const changedStatus = funnel && status !== funnelStatus(funnel) ? status : undefined;
+    transact(state => {
+      if (transfer && funnel) transferFunnelLeads(state, funnel.id, transfer);
+      saveFunnel(state, { title, description, status: changedStatus }, project, funnel?.id);
+    });
+    onSaved(funnel ? 'Изменения сохранены.' : 'Воронка создана.');
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitted(true);
     setError('');
     if (funnelTitleError(title)) return;
+    if (funnel && status !== funnelStatus(funnel)) {
+      setConfirming(true);
+      return;
+    }
     try {
-      transact(state => saveFunnel(state, { title, description, status }, project, funnel?.id));
-      onSaved(funnel ? 'Изменения сохранены.' : 'Воронка создана.');
+      save();
     } catch (cause) {
       setError((cause as Error).message);
     }
   }
+
+  if (confirming && funnel) return <FunnelStatusConfirmation id={funnel.id} status={status}
+    onCancel={() => setConfirming(false)} onConfirm={save} />;
 
   return <Modal open size={Size.Md} {...{ ariaLabel: heading }}
     title={<Text variant="h4" weight="bold">{heading}</Text>}
@@ -52,8 +69,7 @@ export function FunnelDetailsDialog({ funnel, initialProject, onClose, onSaved }
         onChange={event => setDescription(event.target.value)} />
       {!funnel && <Choice label="Проект" value={project} options={projectOptions} onChange={setProject} />}
       {funnel && <Choice label="Статус" value={status} onChange={value => setStatus(value as FunnelStatus)}
-        options={Object.entries(funnelStatuses).filter(([value]) => value !== 'draft' || !hasLeads || status === 'draft')
-          .map(([value, label]) => ({ value, label }))} />}
+        options={funnelStatusOptions(funnel)} />}
     </form>
   </Modal>;
 }
