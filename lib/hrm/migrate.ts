@@ -1,3 +1,4 @@
+import { ensureHiringDemo } from '../automation/hiring-demo.ts';
 import { createSeed, enrichMatchDemo } from './seed.ts';
 import { definitionForLabel } from './field-registry.ts';
 import { normalizeTemplates, addTemplateFields, importTemplates } from './compat.ts';
@@ -9,7 +10,7 @@ export const STORAGE_KEY = 'hrm:workspace:v1';
 export const LEGACY_KEYS = ['hrm:t39:kk:v3', 'hrm:t58:biblioteka:v1', 'hrm:t58:processes:v1'] as const;
 export function migrateLegacy(read: (key: string) => string | null): HrmState {
   const saved = read(STORAGE_KEY);
-  if (saved) { const s = JSON.parse(saved) as HrmState; if (s.version !== 1 || !s.candidates || !s.leads || !s.definitions || !s.funnels || !s.templates) throw new Error('Не удалось прочитать сохранённые данные. Исходные данные в браузере сохранены.'); enrichMatchDemo(s); importMainState(s, read, true); return s; }
+  if (saved) { const s = JSON.parse(saved) as HrmState; if (s.version !== 1 || !s.candidates || !s.leads || !s.definitions || !s.funnels || !s.templates) throw new Error('Не удалось прочитать сохранённые данные. Исходные данные в браузере сохранены.'); enrichMatchDemo(s); importMainState(s, read, true); ensureHiringDemo(s); return s; }
   const state = createSeed();
   for (const key of LEGACY_KEYS) {
     const raw = read(key); if (!raw) continue;
@@ -53,6 +54,7 @@ export function migrateLegacy(read: (key: string) => string | null): HrmState {
     if (!state.definitions[field.fieldId]) state.definitions[field.fieldId] = { id: field.fieldId, key: field.fieldId, label: field.label, type: 'text', scope: 'lead', source: '1c', section: group.title };
   }
   importMainState(state, read, false);
+  ensureHiringDemo(state);
   return state;
 }
 

@@ -1,3 +1,4 @@
+import { ensureHiringDemo } from '../automation/hiring-demo.ts';
 import { makeLeads, processes, stages } from '../../app/proto/lidy/crud-lidov/data.ts';
 import { seedEmployment, employmentStages } from '../../app/proto/lidy/crud-lidov/employment.ts';
 import { seedCards } from '../../app/proto/kartochka-kandidata/crud-kartochki-kandidata/hr/data.ts';
@@ -119,6 +120,7 @@ export function createSeed(variant = 0): HrmState {
   state.leads[1311].values[automationId] = { value: true, origin: 'Внешняя автоматизация' };
   enrichMatchDemo(state);
   state.nextId = 1400;
+  ensureHiringDemo(state);
   return state;
 }
 

@@ -1,5 +1,6 @@
 import type { Card } from '../../app/proto/kartochka-kandidata/crud-kartochki-kandidata/hr/data.ts';
 import type { HistoryEvent, SavedComment } from '../../app/proto/lidy/istoriya-lida/model.ts';
+import type { Automation } from '../automation/model.ts';
 
 export type FieldType = 'text' | 'masked' | 'date' | 'time' | 'datetime' | 'url' | 'enum' | 'choice' | 'boolean' | 'file' | 'comment' | 'repeat' | 'number';
 export type FieldDefinition = { id: string; key: string; label: string; type: FieldType; scope: 'candidate' | 'lead'; source: 'system' | '1c'; section: string; options?: readonly string[]; multiple?: boolean; mask?: string; retired?: boolean };
@@ -16,6 +17,7 @@ export type FunnelConfig = {
   createdAt?: string; updatedAt?: string; draft?: boolean; archived?: boolean; kind?: 'employment';
   startStageId: string; stages: StageDefinition[]; bindings: FieldBinding[];
   graph?: ProcessGraph;
+  automations?: Automation[];
   canTransferOut?: boolean; canReceive?: boolean;
 };
 export type MatchStatus = 'Не проверено' | 'Отложено' | 'Не дубликат' | 'Объединено';

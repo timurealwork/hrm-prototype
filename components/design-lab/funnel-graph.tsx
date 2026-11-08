@@ -13,7 +13,7 @@ import type { ProcessEdge, ProcessGraph, StageDefinition } from '@/lib/hrm/model
 import { Choice } from './kit-field';
 import '@xyflow/react/dist/style.css';
 
-type StageNode = Node<{ stage: StageDefinition; start: boolean; final: boolean }, 'stage'>;
+type StageNode = Node<{ stage: StageDefinition; start: boolean; final: boolean; automationCount?: number }, 'stage'>;
 type ArcEdge = Edge<{ offsetIndex: number; title: string; showLabel: boolean }, 'transition-arc'>;
 type Selection = { kind: 'node' | 'edge'; id: string } | null;
 
@@ -22,6 +22,7 @@ function StageNodeView({ data, selected }: NodeProps<StageNode>) {
     <Handle type="target" id="target" position={Position.Left} isConnectableStart={false} className="fe-flow-port fe-flow-port-target" aria-label={`Вход в этап ${data.stage.title}`} />
     <Handle type="source" id="source" position={Position.Right} className="fe-flow-port fe-flow-port-source" aria-label={`Выход из этапа ${data.stage.title}`} />
     <div className="fe-row"><span className="fe-stage-dot" data-color={data.stage.color ?? 'generic'} /><Text weight="bold">{data.stage.title}</Text></div>
+    {!!data.automationCount && <Text>Автоматизаций: {data.automationCount}</Text>}
     {(data.start || data.final) && <div className="fe-row fe-node-badges">
       {data.start && <Chips asChild size={Size.Sm}><span>Старт</span></Chips>}
       {data.final && <Chips asChild size={Size.Sm}><span>Финал</span></Chips>}
@@ -44,8 +45,8 @@ function TransitionArcEdge({ id, sourceX, sourceY, targetX, targetY, selected, d
     {data?.showLabel && <EdgeLabelRenderer><div className="fe-flow-edge-label" style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}>{data.title}</div></EdgeLabelRenderer>}
   </g>;
 }
-const nodeTypes = { stage: StageNodeView };
-const edgeTypes = { 'transition-arc': TransitionArcEdge };
+export const funnelStageNodeTypes = { stage: StageNodeView };
+export const funnelStageEdgeTypes = { 'transition-arc': TransitionArcEdge };
 
 export function FunnelGraph({ draft, onChange, onEditStage, onPendingChange }: {
   draft: EditorDraft; onChange: (next: EditorDraft) => void; onEditStage: (stage: StageDefinition) => void; onPendingChange: (pending: boolean) => void;
@@ -107,7 +108,7 @@ export function FunnelGraph({ draft, onChange, onEditStage, onPendingChange }: {
       {error && <Alert className="lab-inline-alert" role="alert" type={Color.Danger} title={error} />}
       <div className="fe-canvas fe-flow" ref={surface}>
         {unit && <ReactFlow<StageNode, ArcEdge>
-          nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
+          nodes={nodes} edges={edges} nodeTypes={funnelStageNodeTypes} edgeTypes={funnelStageEdgeTypes}
           defaultViewport={draft.graph.viewport} minZoom={0.1} maxZoom={2.5} panOnDrag={[0, 1]} deleteKeyCode={null}
           onInit={setInstance}
           onNodesChange={changes => {

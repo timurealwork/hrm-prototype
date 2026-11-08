@@ -18,7 +18,7 @@ import { FunnelTransferDialog } from './funnel-transfer-dialog';
 import { FunnelStatusCell } from './funnel-status-cell';
 import { FunnelStatusConfirmation } from './funnel-status-confirmation';
 import { FilterSelect } from './filter-select';
-import { funnelEditorHref } from './navigation';
+import { funnelEditorHref, funnelAutomationsHref } from './navigation';
 
 type Filters = { project: string; status: string };
 const defaultFilters: Filters = { project: '', status: '' };
@@ -117,6 +117,7 @@ export function FunnelsScreen() {
         <ButtonDrop iconOnly size={Size.Xs} color={Color.Secondary} type={Type.Ghost}
           contentClassName="data-[state=closed]:animate-none" items={[
           { value: 'open', label: 'Открыть редактор', onClick: () => router.push(funnelEditorHref(row.original.id)) },
+          { value: 'automations', label: 'Автоматизации', onClick: () => router.push(funnelAutomationsHref(row.original.id)) },
           { value: 'edit', label: 'Редактировать', onClick: () => setDialog({ funnel: row.original }) },
           ...(row.original.archived ? [{
             value: 'transfer', label: 'Перенести лидов',

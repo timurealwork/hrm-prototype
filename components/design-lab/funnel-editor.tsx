@@ -7,7 +7,7 @@ import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { funnelCatalog } from '@/lib/hrm/funnels';
 import { editorDraft, editorFingerprint, graphErrors, graphWarnings, saveEditor, stageColors, syncStages, type EditorDraft } from '@/lib/hrm/funnel-editor';
 import type { FunnelConfig, StageDefinition } from '@/lib/hrm/model';
-import { LAB_FUNNELS } from './navigation';
+import { LAB_FUNNELS, funnelAutomationsHref } from './navigation';
 import { Choice } from './kit-field';
 import { FunnelGraph } from './funnel-graph';
 import './funnel-editor.css';
@@ -32,6 +32,7 @@ function Editor({ funnel }: { funnel: FunnelConfig }) {
   const [deleting, setDeleting] = useState<string | null>(null);
   const [target, setTarget] = useState('');
   const [leaving, setLeaving] = useState(false);
+  const [leaveHref, setLeaveHref] = useState(LAB_FUNNELS);
   const [pendingLink, setPendingLink] = useState(false);
   const dragId = useRef<string | null>(null);
   const dirty = JSON.stringify(draft) !== baseline;
@@ -83,7 +84,7 @@ function Editor({ funnel }: { funnel: FunnelConfig }) {
   const warnings = graphWarnings(draft);
   return <div className="fe-editor">
     <div className="fe-toolbar">
-      <Button asChild type={Type.Ghost} size={Size.Sm}><Link href={LAB_FUNNELS} onClick={event => { if (dirty) { event.preventDefault(); setLeaving(true); } }}>К воронкам</Link></Button>
+      <Button asChild type={Type.Ghost} size={Size.Sm}><Link href={LAB_FUNNELS} onClick={event => { if (dirty) { event.preventDefault(); setLeaveHref(LAB_FUNNELS); setLeaving(true); } }}>К воронкам</Link></Button>
       <Text as="h1" variant="h4" weight="bold">{funnel.title}</Text>
       <Text>{dirty ? 'Есть несохранённые изменения' : 'Сохранено'}</Text>
       <Button size={Size.Sm} type={Type.Ghost} disabled={!history.past.length} onClick={undo}>Отменить</Button>
@@ -92,7 +93,10 @@ function Editor({ funnel }: { funnel: FunnelConfig }) {
     </div>
     <div className="fe-toolbar" role="tablist" aria-label="Режим редактора">
       <Button role="tab" aria-selected={mode === 'stages'} type={mode === 'stages' ? Type.Fill : Type.Ghost} size={Size.Sm} onClick={() => { setMode('stages'); setPendingLink(false); }}>Этапы</Button>
-      <Button role="tab" aria-selected={mode === 'graph'} type={mode === 'graph' ? Type.Fill : Type.Ghost} size={Size.Sm} onClick={() => setMode('graph')}>Бизнес-процесс</Button>
+      <Button role="tab" aria-selected={mode === 'graph'} type={mode === 'graph' ? Type.Fill : Type.Ghost} size={Size.Sm} onClick={() => setMode('graph')}>Переходы</Button>
+      <Button asChild size={Size.Sm} type={Type.Ghost}><Link href={funnelAutomationsHref(funnel.id)} onClick={event => {
+        if (dirty) { event.preventDefault(); setLeaveHref(funnelAutomationsHref(funnel.id)); setLeaving(true); }
+      }}>Автоматизации</Link></Button>
       {mode === 'stages' && <Button size={Size.Sm} type={Type.Outline} onClick={() => add(draft.stages.length)}>Добавить этап</Button>}
     </div>
     {error && <Alert title={error} type={Color.Danger} className="lab-inline-alert" role="alert" />}
@@ -132,7 +136,7 @@ function Editor({ funnel }: { funnel: FunnelConfig }) {
       <div className="fe-stack"><Text>Этап «{draft.stages.find(stage => stage.id === deleting)?.title}» и его связи будут удалены. Выберите этап для переноса связанных лидов и настроек.</Text>
       <Choice label="Перенести в этап" value={target} options={draft.stages.filter(stage => stage.id !== deleting).map(stage => ({ value: stage.id, label: stage.title }))} onChange={setTarget} /></div>
     </Modal>}
-    {leaving && <Modal open size={Size.Md} title="Выйти без сохранения?" onOpenChange={open => { if (!open) setLeaving(false); }} bottomSlot={<div className="fe-row"><Button type={Type.Ghost} onClick={() => setLeaving(false)}>Остаться</Button><Button asChild color={Color.Danger}><Link href={LAB_FUNNELS}>Выйти без сохранения</Link></Button></div>}><Text>Несохранённые изменения редактора будут потеряны.</Text></Modal>}
+    {leaving && <Modal open size={Size.Md} title="Выйти без сохранения?" onOpenChange={open => { if (!open) setLeaving(false); }} bottomSlot={<div className="fe-row"><Button type={Type.Ghost} onClick={() => setLeaving(false)}>Остаться</Button><Button asChild color={Color.Danger}><Link href={leaveHref}>Выйти без сохранения</Link></Button></div>}><Text>Несохранённые изменения редактора будут потеряны.</Text></Modal>}
   </div>;
 }
 function StageDialog({ stage, stages, onClose, onSave }: { stage: StageDefinition; stages: StageDefinition[]; onClose: () => void; onSave: (stage: StageDefinition) => void }) {

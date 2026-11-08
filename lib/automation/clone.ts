@@ -1,0 +1,58 @@
+import type { Automation, ConditionGroup } from './model.ts';
+
+export function cloneAutomation(source: Automation, stageIds?: Map<string, string>): Automation {
+  const copy = structuredClone(source);
+  const ids = new Map(copy.nodes.map((node) => [node.id, crypto.randomUUID()]));
+  copy.id = crypto.randomUUID();
+  if (copy.sourceStageId && stageIds)
+    copy.sourceStageId = stageIds.get(copy.sourceStageId) ?? copy.sourceStageId;
+  function remapGroup(group: ConditionGroup): ConditionGroup {
+    return {
+      ...group,
+      children: group.children.map((child) =>
+        child.type === 'group'
+          ? remapGroup(child)
+          : {
+              ...child,
+              value: child.field === 'stage' ? (stageIds?.get(child.value) ?? child.value) : child.value,
+            },
+      ),
+    };
+  }
+  copy.nodes = copy.nodes.map((node) => ({
+    ...node,
+    id: ids.get(node.id)!,
+    config: {
+      ...node.config,
+      actions: node.config.actions?.map((action) => ({
+        ...action,
+        stageId: action.stageId ? (stageIds?.get(action.stageId) ?? action.stageId) : undefined,
+        value:
+          action.field === 'stage' && action.value
+            ? (stageIds?.get(action.value) ?? action.value)
+            : action.value,
+      })),
+      joinId: node.config.joinId ? ids.get(node.config.joinId) : undefined,
+      stageId:
+        stageIds && node.config.stageId
+          ? (stageIds.get(node.config.stageId) ?? node.config.stageId)
+          : node.config.stageId,
+      value:
+        stageIds && node.config.field === 'stage' && node.config.value
+          ? (stageIds.get(node.config.value) ?? node.config.value)
+          : node.config.value,
+      condition: node.config.condition ? remapGroup(node.config.condition) : undefined,
+      cases: node.config.cases?.map((item) => ({
+        ...item,
+        value: node.config.field === 'stage' ? (stageIds?.get(item.value) ?? item.value) : item.value,
+      })),
+    },
+  }));
+  copy.edges = copy.edges.map((edge) => ({
+    ...edge,
+    id: crypto.randomUUID(),
+    source: ids.get(edge.source)!,
+    target: ids.get(edge.target)!,
+  }));
+  return copy;
+}
