@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@games-alabuga/ui-kit-dev-redesign": "file:vendor/alabuga-ui-kit-0.0.324-hrm-patched.tgz",
+    "@xyflow/react": "^12.12.1",
     "class-variance-authority": "0.7.1",
     "cn": "0.3.3",
     "date-fns": "4.4.0",

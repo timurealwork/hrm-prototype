@@ -14,18 +14,54 @@
 .alabuga-lab .fe-editor [data-color="positive"] { background: var(--background-positive-light-default); }
 .alabuga-lab .fe-editor [data-color="warning"] { background: var(--background-warning-light-default); }
 .alabuga-lab .fe-editor [data-color="danger"] { background: var(--background-danger-light-default); }
-.alabuga-lab .fe-graph-layout { display: flex; flex-wrap: wrap; flex: 1; min-height: calc(var(--generic-spacing-20) * 8); gap: var(--generic-spacing-5); }
-.alabuga-lab .fe-graph-main { display: flex; flex-direction: column; gap: var(--generic-spacing-3); flex: 1; min-width: min(100%, calc(var(--generic-spacing-20) * 6)); }
-.alabuga-lab .fe-canvas { position: relative; flex: 1; min-height: calc(var(--generic-spacing-20) * 7); overflow: hidden; touch-action: none; overscroll-behavior: contain; background: var(--background-basic-background-page); border: var(--generic-spacing-05) solid var(--line-basic-generic); border-radius: var(--radius-scale-3xl); }
-.alabuga-lab .fe-svg { display: block; width: 100%; height: 100%; position: absolute; inset: 0; cursor: grab; color: var(--text-basic-primary); }
-.alabuga-lab .fe-node { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; justify-content: space-between; gap: var(--generic-spacing-3); border: var(--generic-spacing-05) solid var(--line-basic-generic); border-radius: var(--radius-scale-3xl); padding: var(--generic-spacing-5); }
-.alabuga-lab .fe-node-title { cursor: move; user-select: none; min-height: 0; overflow: hidden; }
-.alabuga-lab .fe-node-title > * { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.alabuga-lab .fe-node[data-selected="true"] { border-color: var(--text-brand-heavy); }
-.alabuga-lab .fe-edge { cursor: pointer; color: var(--text-basic-complementary); }
-.alabuga-lab .fe-edge-line { stroke: currentColor; stroke-width: var(--generic-spacing-05); fill: none; pointer-events: none; }
-.alabuga-lab .fe-edge-hit { stroke: transparent; stroke-width: var(--generic-spacing-7); fill: none; }
-.alabuga-lab .fe-edge[data-selected="true"], .alabuga-lab .fe-edge:focus { color: var(--text-brand-heavy); }
-.alabuga-lab .fe-edge text { fill: currentColor; font-family: inherit; font-size: calc(var(--typography-body-b3-font-size) * 1px); }
-.alabuga-lab .fe-panel { display: flex; flex-direction: column; align-items: stretch; gap: var(--generic-spacing-5); inline-size: calc(var(--generic-spacing-20) * 5); max-inline-size: 100%; padding: var(--generic-spacing-7); border: var(--generic-spacing-05) solid var(--line-basic-generic); border-radius: var(--radius-scale-3xl); background: var(--background-basic-generic); }
 
+/* Canvas structure and side-port layout adapted from crm-hr TransitionsEditor. */
+.alabuga-lab .fe-graph-layout { display: flex; flex-wrap: wrap; flex: 1; min-height: calc(var(--generic-spacing-20) * 9); border: var(--generic-spacing-05) solid var(--line-basic-generic); border-radius: var(--radius-scale-3xl); overflow: hidden; }
+.alabuga-lab .fe-graph-main { position: relative; display: flex; flex-direction: column; flex: 1; min-width: min(100%, calc(var(--generic-spacing-20) * 7)); }
+.alabuga-lab .fe-canvas { position: relative; flex: 1; min-height: calc(var(--generic-spacing-20) * 9); overflow: hidden; overscroll-behavior: contain; background: var(--background-basic-background-page); }
+.alabuga-lab .fe-flow .react-flow {
+  position: absolute;
+  inset: 0;
+  --xy-background-color: var(--background-basic-background-page);
+  --xy-background-pattern-color: var(--line-basic-generic);
+  --xy-connectionline-stroke: var(--text-brand-heavy);
+  --xy-connectionline-stroke-width: var(--generic-spacing-05);
+  --xy-edge-stroke: var(--text-basic-complementary);
+  --xy-edge-stroke-selected: var(--text-brand-heavy);
+  --xy-edge-stroke-width: var(--generic-spacing-05);
+  --xy-handle-background-color: var(--background-brand-heavy-default);
+  --xy-handle-border-color: var(--background-basic-generic);
+  --xy-node-color: var(--text-basic-primary);
+  --xy-minimap-background-color: var(--background-basic-generic);
+  --xy-minimap-mask-background-color: var(--background-basic-overlay);
+  --xy-minimap-node-background-color: var(--background-brand-medium-default);
+  --xy-attribution-background-color: var(--background-basic-generic);
+  --xy-selection-background-color: var(--background-brand-light-default);
+  --xy-selection-border: var(--generic-spacing-05) solid var(--line-brand-heavy);
+  --xy-edge-label-background-color: var(--background-basic-generic);
+  --xy-edge-label-color: var(--text-basic-primary);
+}
+.alabuga-lab .fe-flow-node { position: relative; min-inline-size: calc(var(--generic-spacing-20) * 4); max-inline-size: calc(var(--generic-spacing-20) * 5); padding: var(--generic-spacing-7); border: var(--generic-spacing-05) solid var(--line-basic-generic); border-radius: var(--radius-scale-3xl); background: var(--background-basic-generic); color: var(--text-basic-primary); }
+.alabuga-lab .fe-flow-node .fe-row { flex-wrap: nowrap; }
+.alabuga-lab .fe-flow-node .fe-row > :last-child { min-inline-size: 0; overflow-wrap: anywhere; }
+.alabuga-lab .fe-flow-node:hover { border-color: var(--line-brand-medium); }
+.alabuga-lab .fe-flow-node[data-selected="true"], .alabuga-lab .react-flow__node:focus-visible .fe-flow-node { border-color: var(--line-brand-heavy); box-shadow: var(--shadow-popover); }
+.alabuga-lab .fe-node-badges { margin-block-start: var(--generic-spacing-4); }
+.alabuga-lab .fe-stage-dot { display: inline-block; flex-shrink: 0; inline-size: var(--generic-spacing-5); block-size: var(--generic-spacing-5); border-radius: 50%; border: var(--generic-spacing-05) solid var(--line-basic-generic); }
+.alabuga-lab .fe-flow .fe-flow-port { inline-size: var(--generic-spacing-5); block-size: var(--generic-spacing-5); min-inline-size: 0; min-block-size: 0; border: var(--generic-spacing-05) solid var(--background-basic-generic); background: var(--background-brand-heavy-default); border-radius: 50%; top: 50%; }
+.alabuga-lab .fe-flow .fe-flow-port-target { left: 0; }
+.alabuga-lab .fe-flow .fe-flow-port-source { left: auto; right: 0; }
+.alabuga-lab .fe-flow .fe-flow-port:hover, .alabuga-lab .fe-flow .fe-flow-port:focus-visible { outline: var(--generic-spacing-05) solid var(--line-brand-heavy); outline-offset: var(--generic-spacing-05); }
+.alabuga-lab .fe-flow-arc { color: var(--text-basic-complementary); }
+.alabuga-lab .fe-flow-arc-line { stroke: currentColor; stroke-width: var(--generic-spacing-05); fill: none; }
+.alabuga-lab .fe-flow-arc-hit { stroke: transparent; stroke-width: var(--generic-spacing-7); fill: none; }
+.alabuga-lab .fe-flow-arc:hover, .alabuga-lab .fe-flow-arc[data-selected="true"], .alabuga-lab .react-flow__edge:focus-visible .fe-flow-arc { color: var(--text-brand-heavy); }
+.alabuga-lab .fe-flow-edge-label { position: absolute; pointer-events: none; padding: var(--generic-spacing-2) var(--generic-spacing-3); background: var(--background-basic-generic); color: var(--text-basic-secondary); border-radius: var(--radius-scale-3xl); font-size: calc(var(--typography-body-b3-font-size) * 1px); }
+.alabuga-lab .fe-flow-hint { max-inline-size: calc(var(--generic-spacing-20) * 6); padding: var(--generic-spacing-3) var(--generic-spacing-5); background: var(--background-basic-generic); border: var(--generic-spacing-05) solid var(--line-basic-generic); border-radius: var(--radius-scale-3xl); pointer-events: none; }
+.alabuga-lab .fe-flow-tools { display: flex; gap: var(--generic-spacing-2); padding: var(--generic-spacing-2); background: var(--background-basic-generic); border: var(--generic-spacing-05) solid var(--line-basic-generic); border-radius: var(--radius-scale-3xl); }
+.alabuga-lab .fe-flow .react-flow__panel { margin: var(--generic-spacing-7); }
+.alabuga-lab .fe-flow .fe-minimap { inline-size: calc(var(--generic-spacing-20) * 3); block-size: calc(var(--generic-spacing-20) * 2); border: var(--generic-spacing-05) solid var(--line-basic-generic); border-radius: var(--radius-scale-3xl); background: var(--background-basic-generic); overflow: hidden; }
+.alabuga-lab .fe-panel { display: flex; flex-direction: column; align-items: stretch; gap: var(--generic-spacing-7); inline-size: calc(var(--generic-spacing-20) * 5); max-inline-size: 100%; padding: var(--generic-spacing-7); border-inline-start: var(--generic-spacing-05) solid var(--line-basic-generic); background: var(--background-basic-generic); overflow-y: auto; }
+.alabuga-lab .fe-panel-section { display: flex; flex-direction: column; gap: var(--generic-spacing-5); padding-block-start: var(--generic-spacing-7); border-block-start: var(--generic-spacing-05) solid var(--line-basic-generic); }
+.alabuga-lab .fe-panel-empty { display: flex; flex-direction: column; gap: var(--generic-spacing-5); padding: var(--generic-spacing-7); border: var(--generic-spacing-05) dashed var(--line-basic-generic); border-radius: var(--radius-scale-3xl); background: var(--background-basic-generic-medium); }
+.alabuga-lab .fe-panel-empty > svg { inline-size: var(--generic-spacing-11); block-size: var(--generic-spacing-11); color: var(--text-basic-complementary); }
