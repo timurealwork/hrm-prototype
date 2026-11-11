@@ -49,7 +49,8 @@ import {
   type ProcessField,
 } from '@/lib/automation/model';
 import { connectionIssue } from '@/lib/automation/validate';
-import type { Simulation } from '@/lib/automation/runtime';
+import { joinProgress, type Simulation } from '@/lib/automation/runtime';
+import { fieldWaitDescription } from '@/lib/automation/field-wait';
 import type { StageDefinition } from '@/lib/hrm/model';
 import '@xyflow/react/dist/style.css';
 
@@ -71,7 +72,7 @@ export const blockIcons = {
 };
 export type Selected = { kind: 'node' | 'edge'; id: string } | null;
 type FlowNode = Node<
-  { block: AutomationNode; triggers: string[]; actions: string[]; issue: boolean; state: string },
+  { block: AutomationNode; triggers: string[]; actions: string[]; summary: string; issue: boolean; state: string },
   'block'
 >;
 function BlockView({ id, data, selected }: NodeProps<FlowNode>) {
@@ -101,6 +102,7 @@ function BlockView({ id, data, selected }: NodeProps<FlowNode>) {
       {(data.block.kind !== 'automation' || data.block.title !== blockCatalog.automation.title) && (
         <Text className="bp-node-kind">{blockCatalog[data.block.kind].title}</Text>
       )}
+      {data.summary && <Text className="bp-node-kind bp-node-summary">{data.summary}</Text>}
       {data.block.kind === 'automation' && (
         <>
           <Text weight="bold" className="bp-node-kind">
@@ -219,6 +221,13 @@ export function AutomationCanvas({
         selected: selected?.kind === 'node' && selected.id === block.id,
         data: {
           block,
+          summary: block.kind === 'parallel-join'
+            ? `Слияние: ${block.config.joinMode === 'or' ? 'ИЛИ · первая ветка' : 'И · все ветки'}`
+            : block.kind === 'wait-field'
+              ? fieldWaitDescription(block.config, fields.find(field => field.value === block.config.field))
+              : block.kind === 'stage-changed'
+                ? `${block.config.fromStageId ? `Из «${stages.find(stage => stage.id === block.config.fromStageId)?.title ?? 'Удалённый этап'}» → ` : 'При переходе → '}${block.config.stageId ? `«${stages.find(stage => stage.id === block.config.stageId)?.title ?? 'Удалённый этап'}»` : 'любой этап'}`
+                : '',
           triggers: (block.config.triggers ?? []).map((trigger) => {
             const field = fields.find((option) => option.value === trigger.field)?.label ?? trigger.field;
             if (trigger.event === 'field-filled') return field ? `«${field}» заполнено` : 'Выберите поле';
@@ -235,8 +244,10 @@ export function AutomationCanvas({
           ),
           issue: issues.some((issue) => issue.nodeId === block.id),
           state:
-            run?.pending.some((item) => item.nodeId === block.id)
-              ? 'Ожидание'
+            run && block.kind === 'parallel-join' && joinProgress(run, block.id)
+              ? joinProgress(run, block.id)
+              : run?.pending.some((item) => item.nodeId === block.id)
+              ? run.pending.find(item => item.nodeId === block.id)!.message
               : run?.activeNodeId === block.id
                 ? 'Текущий блок'
                 : run?.completedNodes.includes(block.id)

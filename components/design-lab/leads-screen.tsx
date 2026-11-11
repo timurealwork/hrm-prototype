@@ -225,12 +225,12 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
           try { notice.undo?.(); setNotice({ text: 'Действие отменено.' }); }
           catch (cause) { setNotice({ text: (cause as Error).message, error: true }); }
         }}>Отменить</Button> : undefined} role="status" /></div>}
-        {notice?.createdId && !visibleIds.has(String(notice.createdId)) && <div className="lab-actions"><Text>Созданный лид скрыт текущими условиями списка.</Text><Button type={Type.Outline} onClick={() => { update({ query: `#${notice.createdId}`, owner: '', active: null, stage: '', activity: { mode: 'all' } }); setNotice(null); }}>Показать созданного лида</Button></div>}
+        {notice?.createdId && !visibleIds.has(String(notice.createdId)) && <div className="lab-actions"><Text>Созданный лид скрыт текущими условиями списка.</Text><Button type={Type.Flat} onClick={() => { update({ query: `#${notice.createdId}`, owner: '', active: null, stage: '', activity: { mode: 'all' } }); setNotice(null); }}>Показать созданного лида</Button></div>}
         {storageError && <Alert className="lab-inline-alert" title="Настройки доступны до закрытия страницы: браузер не разрешает их сохранить." type={Color.Warning} />}
         {initialFunnel && !requested && <Alert className="lab-inline-alert" title="Воронка из ссылки не найдена. Открыта доступная воронка." type={Color.Warning} />}
         {invalidPreset && <Alert className="lab-inline-alert" title="В фильтре есть недоступное поле или невалидное условие. Отредактируйте фильтр." type={Color.Warning} />}
-        {invalidPreset && activePreset && <Button type={Type.Outline} onClick={() => { setFilterToEdit(activePreset.id); setFiltersPanelOpen(true); }}>Исправить фильтр</Button>}
-        {activityError && !filterDraft && <div className="lab-actions"><Text role="status">Период активности задан некорректно.</Text><Button type={Type.Outline} onClick={openFilters}>Исправить период</Button></div>}
+        {invalidPreset && activePreset && <Button type={Type.Flat} onClick={() => { setFilterToEdit(activePreset.id); setFiltersPanelOpen(true); }}>Исправить фильтр</Button>}
+        {activityError && !filterDraft && <div className="lab-actions"><Text role="status">Период активности задан некорректно.</Text><Button type={Type.Flat} onClick={openFilters}>Исправить период</Button></div>}
       </div>
       </div>;
   return (
@@ -264,7 +264,7 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
         }}
         sorting={config.sorting} onSortingChange={next => update({ sorting: typeof next === 'function' ? next(config.sorting) : next })}
         enableColumnFilters={false} enableGlobalFilter={false} stickyHeader onRowClick={row => setViewed(row.original.id)} rowActions={row => rowActions(row.original)}
-        emptyState={<div className="lab-empty-actions"><Text>{activityError || invalidPreset ? 'Проверьте условия фильтра' : filtered ? 'Лиды не найдены. Измените поиск или условия фильтра.' : 'Здесь пока нет лидов'}</Text>{filtered ? <Button type={Type.Outline} onClick={reset}>Показать всех лидов</Button> : <Button iconLeft={Plus} onClick={() => setCreateOpen(true)}>Создать первого лида</Button>}</div>} />
+        emptyState={<div className="lab-empty-actions"><Text>{activityError || invalidPreset ? 'Проверьте условия фильтра' : filtered ? 'Лиды не найдены. Измените поиск или условия фильтра.' : 'Здесь пока нет лидов'}</Text>{filtered ? <Button type={Type.Flat} onClick={reset}>Показать всех лидов</Button> : <Button iconLeft={Plus} onClick={() => setCreateOpen(true)}>Создать первого лида</Button>}</div>} />
       : <>{toolbar}<LeadKanban leads={visible} stages={funnel.stages} onOpen={setViewed} /></>}
       {columnsOpen && <ColumnSettings key={funnel.id} options={allColumns.map(column => ({ id: String(column.id), label: String(column.header) }))}
         value={config.columns} onClose={() => setColumnsOpen(false)}

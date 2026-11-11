@@ -8,7 +8,7 @@
 import { type Dispatch, type ReactNode, type SetStateAction, useEffect, useState } from 'react';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
-import { HRM_HOME, LAB_AUTOMATIONS, LAB_FUNNELS, LAB_LEADS } from '@/components/design-lab/navigation';
+import { HRM_HOME, LAB_AUTOMATIONS, LAB_FUNNELS, LAB_LEADS, isBuilderRoute } from '@/components/design-lab/navigation';
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -17,7 +17,6 @@ import {
   UserRoundCogIcon,
   UsersIcon,
   HouseIcon,
-  WorkflowIcon,
 } from 'lucide-react';
 import {
   AppLayout,
@@ -169,11 +168,11 @@ export function AppShellKit({
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  const builder = isBuilderRoute(pathname);
   const navigation = [
     { id: HRM_HOME, icon: HouseIcon, label: 'Главная' },
     { id: LAB_LEADS, icon: UsersIcon, label: 'Лиды' },
     { id: LAB_FUNNELS, icon: FunnelIcon, label: 'Воронки' },
-    { id: LAB_AUTOMATIONS, icon: WorkflowIcon, label: 'Автоматизация' },
   ];
   const { device } = useProtoDevice();
   const phone = device === 'mobile';
@@ -203,22 +202,22 @@ export function AppShellKit({
                 showNotification
                 notificationCount={notifications.count}
                 onNotificationClick={notifications.show}
-                showMenuButton
-                menuItems={navigation.map(({ id, label }) => ({ key: id, label, onClick: () => router.push(id) }))}
+                showMenuButton={!builder}
+                menuItems={builder ? undefined : navigation.map(({ id, label }) => ({ key: id, label, onClick: () => router.push(id) }))}
                 accountMenuProps={accountMenuProps}
               />
             }
-            sidebar={
+            sidebar={!builder && (
               <Sidebar
                 items={navigation}
                 activeItemId={pathname === HRM_HOME ? HRM_HOME
-                  : pathname.startsWith(LAB_AUTOMATIONS) || pathname.endsWith('/automations') ? LAB_AUTOMATIONS
+                  : pathname.startsWith(LAB_AUTOMATIONS) || pathname.endsWith('/automations') ? LAB_FUNNELS
                   : pathname.startsWith(LAB_FUNNELS) || pathname.startsWith('/proto/voronki/') ? LAB_FUNNELS
                   : LAB_LEADS}
                 defaultCollapsed={defaultCollapsed}
                 onItemClick={href => router.push(href)}
               />
-            }
+            )}
           >
             <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden pr-[var(--spacing-5)] pb-[var(--spacing-5)]">
               <ProtoPage>{children}</ProtoPage>

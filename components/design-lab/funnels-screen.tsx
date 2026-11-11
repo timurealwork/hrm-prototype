@@ -19,6 +19,7 @@ import { FunnelStatusCell } from './funnel-status-cell';
 import { FunnelStatusConfirmation } from './funnel-status-confirmation';
 import { FilterSelect } from './filter-select';
 import { funnelEditorHref } from './navigation';
+import { FunnelAutomationsDialog } from './automation/automations-screen';
 
 type Filters = { project: string; status: string };
 const defaultFilters: Filters = { project: '', status: '' };
@@ -39,6 +40,7 @@ export function FunnelsScreen() {
   const filterTrigger = useRef<HTMLButtonElement>(null);
   const [sorting, setSorting] = useState<SortingState>([{ id: 'updatedAt', desc: true }]);
   const [dialog, setDialog] = useState<{ funnel?: FunnelConfig } | null>(null);
+  const [automationsFunnelId, setAutomationsFunnelId] = useState<string | null>(null);
   const [transferSource, setTransferSource] = useState<FunnelConfig | null>(null);
   const [pendingStatus, setPendingStatus] = useState<{ id: string; status: FunnelStatus } | null>(null);
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
@@ -88,7 +90,7 @@ export function FunnelsScreen() {
       cell: ({ row }) => <Link className="lab-candidate-link" href={funnelEditorHref(row.original.id)}>{row.original.title}</Link>,
     },
     {
-      id: 'project', header: 'Проект', size: 100,
+      id: 'project', header: 'Процесс', size: 100,
       cell: ({ row }) => projectOptions.find(project => project.value === row.original.programId)?.label ?? row.original.programId,
     },
     {
@@ -116,7 +118,8 @@ export function FunnelsScreen() {
       cell: ({ row }) => <div data-row-action-trigger={row.original.id}>
         <ButtonDrop iconOnly size={Size.Xs} color={Color.Secondary} type={Type.Ghost}
           contentClassName="data-[state=closed]:animate-none" items={[
-          { value: 'open', label: 'Открыть редактор', onClick: () => router.push(funnelEditorHref(row.original.id)) },
+          { value: 'open', label: 'Открыть конструктор', onClick: () => router.push(funnelEditorHref(row.original.id)) },
+          { value: 'automations', label: 'Автоматизации', onClick: () => setAutomationsFunnelId(row.original.id) },
           { value: 'edit', label: 'Редактировать', onClick: () => setDialog({ funnel: row.original }) },
           ...(row.original.archived ? [{
             value: 'transfer', label: 'Перенести лидов',
@@ -155,7 +158,7 @@ export function FunnelsScreen() {
                       <FilterSelect size={Size.Xs} label="Статус" value={filterDraft.status}
                         options={[{ value: '', label: 'Все статусы' }, ...statusOptions]}
                         onChange={status => setFilterDraft({ ...filterDraft, status })} />
-                      <FilterSelect size={Size.Xs} label="Проект" value={filterDraft.project}
+                      <FilterSelect size={Size.Xs} label="Процесс" value={filterDraft.project}
                         options={[{ value: '', label: 'Все проекты' }, ...projectOptions]}
                         onChange={project => setFilterDraft({ ...filterDraft, project })} />
                     </div>
@@ -192,11 +195,12 @@ export function FunnelsScreen() {
       emptyState={<div className="lab-empty-actions">
         <Text>{filtered ? 'Воронки не найдены. Измените поиск или условия фильтра.' : 'Здесь пока нет воронок'}</Text>
         {filtered
-          ? <Button type={Type.Outline} onClick={() => { setQuery(''); setFilters(defaultFilters); }}>Показать все воронки</Button>
+          ? <Button type={Type.Flat} onClick={() => { setQuery(''); setFilters(defaultFilters); }}>Показать все воронки</Button>
           : <Button iconLeft={Plus} onClick={() => setDialog({})}>Создать первую воронку</Button>}
       </div>} />
     {dialog && <FunnelDetailsDialog funnel={dialog.funnel} initialProject={filters.project || program} onClose={() => setDialog(null)}
       onSaved={text => { setDialog(null); setNotice({ text }); }} />}
+    {automationsFunnelId && <FunnelAutomationsDialog funnelId={automationsFunnelId} onClose={() => setAutomationsFunnelId(null)} />}
     {pendingStatus && <FunnelStatusConfirmation {...pendingStatus} onCancel={() => setPendingStatus(null)}
       onConfirm={transfer => updateStatus(pendingStatus.id, pendingStatus.status, transfer)} />}
     {transferSource && <FunnelTransferDialog source={transferSource} onClose={() => setTransferSource(null)}

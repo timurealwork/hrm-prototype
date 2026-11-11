@@ -58,6 +58,7 @@ export type BlockConfig = {
   joinId?: string;
   fromStageId?: string;
   typedValue?: unknown;
+  fieldWaitMode?: 'filled' | 'changed' | 'equals';
   recipient?: string;
   subject?: string;
   creator?: string;
@@ -104,7 +105,12 @@ export type TestLead = {
   tasks: string[];
   notifications: string[];
 };
-export type SimulationEvent = { kind: EventKind; field: string; at: string; fromStageId?: string; toStageId?: string };
+export type SimulationEvent = { kind: EventKind; field: string; at: string; fromStageId?: string; toStageId?: string; source?: 'manual' | 'automation'; sourceRunId?: string; sourceNodeId?: string; oldValue?: unknown; newValue?: unknown };
+export const fieldWaitModes = [
+  { value: 'filled', label: 'Заполнено' },
+  { value: 'changed', label: 'Изменено' },
+  { value: 'equals', label: 'Равно значению' },
+] satisfies { value: NonNullable<BlockConfig['fieldWaitMode']>; label: string }[];
 export const eventOptions: { value: EventKind; label: string }[] = [
   { value: 'lead-created', label: 'Создан лид' },
   { value: 'stage-changed', label: 'Изменён этап' },
@@ -276,6 +282,7 @@ export function executionKind(kind: BlockKind): BlockKind {
   return kind;
 }
 export function operatorsForType(type: ProcessField['type']): Operator[] {
+  if (type === 'stage') return ['filled', 'empty', 'eq', 'neq', 'in'];
   if (['file', 'repeat', 'richtext'].includes(type)) return ['filled', 'empty'];
   if (['number', 'money', 'date', 'datetime', 'time'].includes(type)) return ['filled', 'empty', 'eq', 'neq', 'gt', 'lt'];
   if (['boolean', 'employee', 'entity', 'choice'].includes(type)) return ['filled', 'empty', 'eq', 'neq'];

@@ -19,10 +19,9 @@ export function saveAutomation(
   if (!process.name.trim()) throw new Error('Введите название процесса.');
   ensureProgramFunnels(state, funnel.programId);
   const saved = state.funnels.find((item) => item.id === funnelId)!;
-  saved.automations = [
-    ...(saved.automations ?? []).filter((item) => item.id !== process.id),
-    structuredClone(process),
-  ];
+  saved.automations = current
+    ? (saved.automations ?? []).map(item => item.id === process.id ? structuredClone(process) : item)
+    : [...(saved.automations ?? []), structuredClone(process)];
   saved.updatedAt = new Date().toISOString();
 }
 

@@ -8,6 +8,7 @@ import {
   blockCatalog,
   eventOptions,
   fields,
+  fieldWaitModes,
   newGroup,
   newRule,
   operators,
@@ -25,6 +26,7 @@ import {
 import { FieldValueEditor, employeeOptions, DateTimeField } from '../field-value-editor';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import type { StageDefinition } from '@/lib/hrm/model';
+import { describeFieldValue, fieldWaitDescription } from '@/lib/automation/field-wait';
 import { Choice } from '../kit-field';
 
 export function ConditionEditor({
@@ -32,11 +34,13 @@ export function ConditionEditor({
   onChange,
   depth = 0,
   processFields = fields,
+  stages = [],
 }: {
   group: ConditionGroup;
   onChange: (group: ConditionGroup) => void;
   depth?: number;
   processFields?: ProcessField[];
+  stages?: StageDefinition[];
 }) {
   const { state } = useHrm();
   return (
@@ -56,6 +60,7 @@ export function ConditionEditor({
             <ConditionEditor
               depth={depth + 1}
               processFields={processFields}
+              stages={stages}
               group={child}
               onChange={(next) =>
                 onChange({
@@ -96,7 +101,7 @@ export function ConditionEditor({
                 <FieldValueEditor
                   label="Значение"
                   state={state}
-                  definition={{ ...(processFields.find(field => field.value === child.field)?.definition ?? { id: child.field, key: child.field, label: 'Значение', type: processFields.find(field => field.value === child.field)?.type === 'number' ? 'number' : 'text', scope: 'lead', source: 'system', section: '' }), ...(processFields.find(field => field.value === child.field)?.type === 'money' ? { type: 'number' as const } : {}), required: false, multiple: child.operator === 'in' }}
+                  definition={{ ...(processFields.find(field => field.value === child.field)?.definition ?? { id: child.field, key: child.field, label: 'Значение', type: processFields.find(field => field.value === child.field)?.type === 'number' ? 'number' : 'text', scope: 'lead', source: 'system', section: '' }), ...(processFields.find(field => field.value === child.field)?.type === 'money' ? { type: 'number' as const } : {}), ...(child.field === 'stage' ? { type: 'enum' as const, choices: stages.map(stage => ({ id: stage.id, label: stage.title })) } : {}), required: false, multiple: child.operator === 'in' }}
                   value={child.operator === 'in' ? child.value.split(',').filter(Boolean) : processFields.find(field => field.value === child.field)?.type === 'boolean' ? child.value === 'true' ? true : child.value === 'false' ? false : null : ['number', 'money'].includes(processFields.find(field => field.value === child.field)?.type ?? '') ? child.value === '' ? null : Number(child.value) : child.value}
                   onChange={(value) =>
                     onChange({
@@ -125,7 +130,7 @@ export function ConditionEditor({
       <div className="bp-row">
         <Button
           size={Size.Xs}
-          type={Type.Outline}
+          type={Type.Flat}
           onClick={() => onChange({ ...group, children: [...group.children, newRule()] })}
         >
           + Условие
@@ -166,6 +171,7 @@ export function NodeProperties({
   const patch = (updates: Partial<BlockConfig>) => onChange({ ...node, config: { ...config, ...updates } });
   const stageOptions = stages.map((stage) => ({ value: stage.id, label: stage.title }));
   const action = executionKind(node.kind) === 'action' ? config.action : undefined;
+  const waitField = processFields.find(field => field.value === config.field);
   return (
     <div className="bp-stack">
       <Text as="h2" variant="h4">
@@ -174,8 +180,26 @@ export function NodeProperties({
       <Input label="Название ноды" value={node.title} onChange={event => onChange({ ...node, title: event.target.value })} />
       {node.kind === 'field-changed' && <Choice label="Поле события" value={config.field ?? ''} options={processFields} onChange={field => patch({ field })} />}
       {node.kind === 'stage-changed' && <><Choice label="Исходный этап" value={config.fromStageId ?? ''} options={[{ value: '', label: 'Любой этап' }, ...stageOptions]} onChange={fromStageId => patch({ fromStageId: fromStageId || undefined })} /><Choice label="Целевой этап" value={config.stageId ?? ''} options={[{ value: '', label: 'Любой этап' }, ...stageOptions]} onChange={stageId => patch({ stageId: stageId || undefined })} /></>}
-      {node.kind === 'wait-field' && <Choice label="Ожидать заполнения" value={config.field ?? ''} options={processFields.filter(field => field.value !== 'stage')} onChange={field => patch({ field })} />}
-      {node.kind === 'parallel-join' && <Choice label="Продолжить поток" value={config.joinMode ?? 'and'} options={[{ value: 'and', label: 'И · после всех ветвей' }, { value: 'or', label: 'ИЛИ · после первой ветви' }]} onChange={joinMode => patch({ joinMode: joinMode as 'and' | 'or' })} />}
+      {node.kind === 'wait-field' && <>
+        <Choice label="Поле ожидания" value={config.field ?? ''} options={processFields.filter(field => field.value !== 'stage').map(field => ({ ...field, label: `${field.label} · ${field.definition?.scope === 'candidate' ? 'Кандидат' : 'Текущее участие'}` }))} onChange={field => patch({ field, typedValue: undefined, ...(config.fieldWaitMode === 'equals' && !operatorsForType(processFields.find(item => item.value === field)?.type ?? 'text').includes('eq') ? { fieldWaitMode: 'filled' } : {}) })} />
+        <Choice label="Когда продолжить" value={config.fieldWaitMode ?? 'filled'} options={fieldWaitModes.filter(mode => mode.value !== 'equals' || !!waitField && operatorsForType(waitField.type).includes('eq'))} onChange={fieldWaitMode => patch({ fieldWaitMode: fieldWaitMode as BlockConfig['fieldWaitMode'] })} />
+        {config.fieldWaitMode === 'equals' && waitField && <FieldValueEditor
+          key={waitField.value}
+          label="Ожидаемое значение"
+          state={state}
+          definition={{ ...(waitField.definition ?? { id: waitField.value, key: waitField.value, label: waitField.label, type: waitField.type === 'stage' ? 'text' : waitField.type, scope: 'lead', source: 'system', section: '' }), required: true }}
+          value={config.typedValue}
+          onChange={typedValue => patch({ typedValue })}
+        />}
+        <Text variant="c2">{fieldWaitDescription(config, waitField)}. {config.fieldWaitMode === 'changed' ? 'Запоминаем значение при входе. Продолжаем после реального изменения, в том числе очистки.' : 'Если условие уже выполнено, продолжаем сразу; иначе ждём сохранения поля в карточке.'}</Text>
+        {config.fieldWaitMode === 'equals' && <Text variant="c2">Ожидаемое значение: {describeFieldValue(waitField, config.typedValue)}</Text>}
+        <Text variant="c2">Для решения HR соедините «Ожидание поля → Условие». Ожидание продолжит этот же запуск без отдельной задачи.</Text>
+      </>}
+      {node.kind === 'parallel-join' && <>
+        <Choice label="Продолжить поток" value={config.joinMode ?? 'and'} options={[{ value: 'and', label: 'И · после всех ветвей' }, { value: 'or', label: 'ИЛИ · после первой ветви' }]} onChange={joinMode => patch({ joinMode: joinMode as 'and' | 'or' })} />
+        <Text variant="c2">{config.joinMode === 'or' ? 'Следующий шаг начнётся после первой ветки. Остальные запущенные задачи и действия продолжат выполняться. Поздние ветки не запустят продолжение повторно.' : 'Следующий шаг начнётся после завершения всех запущенных веток.'}</Text>
+      </>}
+      {node.kind === 'condition' && <Text variant="c2">Условие проверяет значение в момент выполнения. Если нужно дождаться решения в карточке, добавьте перед ним «Ожидать заполнения поля».</Text>}
       {['notify', 'task'].includes(node.kind) && <>
         <Input label={node.kind === 'task' ? 'Название задачи' : 'Заголовок уведомления'} value={config.subject ?? ''} onChange={event => patch({ subject: event.target.value })} />
         {node.kind === 'notify' ? <Select label="Получатель" value={config.recipient || null} options={[{ value: '{{owner}}', label: 'Ответственный за лида' }, ...employeeOptions(state)]} onValueChange={recipient => patch({ recipient: recipient ?? '' })} /> : <>
@@ -284,7 +308,7 @@ export function NodeProperties({
         />
       )}
       {node.kind === 'condition' && (
-        <ConditionEditor group={config.condition!} processFields={processFields} onChange={(condition) => patch({ condition })} />
+        <ConditionEditor group={config.condition!} processFields={processFields} stages={stages} onChange={(condition) => patch({ condition })} />
       )}
       {node.kind === 'switch' && (
         <>
@@ -330,7 +354,7 @@ export function NodeProperties({
           ))}
           <Button
             size={Size.Sm}
-            type={Type.Outline}
+            type={Type.Flat}
             onClick={() =>
               patch({
                 cases: [...(config.cases ?? []), { id: crypto.randomUUID(), title: 'Вариант', value: '' }],
@@ -390,5 +414,5 @@ function PortEditor({ node, process, onChange }: { node: AutomationNode; process
   const output = node.kind === 'parallel-split'; const key = output ? 'outputs' : 'inputs'; const list = output ? ports(node) : inputPorts(node);
   const connected = (id: string) => process.edges.filter(edge => output ? edge.source === node.id && edge.branch === id : edge.target === node.id && (edge.targetPort ?? 'input') === id);
   function remove(id: string) { onChange({ ...node, [key]: list.filter(port => port.id !== id) }, process.edges.filter(edge => !connected(id).some(link => link.id === edge.id))); setRemoving(null); }
-  return <div className="bp-stack"><Text weight="bold">{output ? 'Выходы' : 'Входы'}</Text>{list.map(port => <div className="bp-condition-rule" key={port.id}><Input label="Название порта" value={port.title} onChange={event => onChange({ ...node, [key]: list.map(item => item.id === port.id ? { ...item, title: event.target.value } : item) }, process.edges)} /><Button size={Size.Xs} type={Type.Ghost} color={Color.Danger} disabled={list.length <= 2} onClick={() => connected(port.id).length ? setRemoving(port.id) : remove(port.id)}>Удалить порт</Button></div>)}<Button type={Type.Outline} size={Size.Sm} onClick={() => onChange({ ...node, [key]: [...list, { id: crypto.randomUUID(), title: `Ветка ${list.length + 1}` }] }, process.edges)}>+ Добавить {output ? 'выход' : 'вход'}</Button>{removing && <Modal open title="Удалить подключённый порт?" onOpenChange={open => { if (!open) setRemoving(null); }} bottomSlot={<div className="bp-row"><Button type={Type.Ghost} onClick={() => setRemoving(null)}>Отмена</Button><Button color={Color.Danger} onClick={() => remove(removing)}>Удалить порт и связи</Button></div>}><Text>Будут удалены связи: {connected(removing).length}. Проверьте схему перед публикацией.</Text></Modal>}</div>;
+  return <div className="bp-stack"><Text weight="bold">{output ? 'Выходы' : 'Входы'}</Text>{list.map(port => <div className="bp-condition-rule" key={port.id}><Input label="Название порта" value={port.title} onChange={event => onChange({ ...node, [key]: list.map(item => item.id === port.id ? { ...item, title: event.target.value } : item) }, process.edges)} /><Button size={Size.Xs} type={Type.Ghost} color={Color.Danger} disabled={list.length <= 2} onClick={() => connected(port.id).length ? setRemoving(port.id) : remove(port.id)}>Удалить порт</Button></div>)}<Button type={Type.Flat} size={Size.Sm} onClick={() => onChange({ ...node, [key]: [...list, { id: crypto.randomUUID(), title: `Ветка ${list.length + 1}` }] }, process.edges)}>+ Добавить {output ? 'выход' : 'вход'}</Button>{removing && <Modal open title="Удалить подключённый порт?" onOpenChange={open => { if (!open) setRemoving(null); }} bottomSlot={<div className="bp-row"><Button type={Type.Ghost} onClick={() => setRemoving(null)}>Отмена</Button><Button color={Color.Danger} onClick={() => remove(removing)}>Удалить порт и связи</Button></div>}><Text>Будут удалены связи: {connected(removing).length}. Проверьте схему перед публикацией.</Text></Modal>}</div>;
 }

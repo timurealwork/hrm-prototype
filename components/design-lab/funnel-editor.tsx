@@ -1,6 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { ArrowLeft } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, ButtonDrop, Chips, Color, Input, Modal, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
@@ -12,14 +14,15 @@ import { Choice } from './kit-field';
 import { FunnelGraph } from './funnel-graph';
 import './funnel-editor.css';
 
-export function FunnelEditor({ id }: { id: string }) {
+export function FunnelEditor({ id, embedded = false, onDirtyChange }: { id: string; embedded?: boolean; onDirtyChange?: (dirty: boolean) => void }) {
   const { state } = useHrm();
   const funnel = funnelCatalog(state).find(item => item.id === id);
   if (!funnel) return <Alert title="Воронка не найдена" type={Color.Warning} />;
-  return <Editor key={id} funnel={funnel} />;
+  return <Editor key={id} funnel={funnel} embedded={embedded} onDirtyChange={onDirtyChange} />;
 }
 
-function Editor({ funnel }: { funnel: FunnelConfig }) {
+function Editor({ funnel, embedded, onDirtyChange }: { funnel: FunnelConfig; embedded: boolean; onDirtyChange?: (dirty: boolean) => void }) {
+  const router = useRouter();
   const { transact } = useHrm();
   const [history, setHistory] = useState<{ past: EditorDraft[]; present: EditorDraft; future: EditorDraft[] }>(() => ({ past: [], present: editorDraft(funnel), future: [] }));
   const draft = history.present;
@@ -36,6 +39,7 @@ function Editor({ funnel }: { funnel: FunnelConfig }) {
   const [pendingLink, setPendingLink] = useState(false);
   const dragId = useRef<string | null>(null);
   const dirty = JSON.stringify(draft) !== baseline;
+  useEffect(() => { onDirtyChange?.(dirty || pendingLink); }, [dirty, pendingLink, onDirtyChange]);
   useEffect(() => {
     function unload(event: BeforeUnloadEvent) { if (dirty) event.preventDefault(); }
     window.addEventListener('beforeunload', unload);
@@ -84,8 +88,7 @@ function Editor({ funnel }: { funnel: FunnelConfig }) {
   const warnings = graphWarnings(draft);
   return <div className="fe-editor">
     <div className="fe-toolbar">
-      <Button asChild type={Type.Ghost} size={Size.Sm}><Link href={LAB_FUNNELS} onClick={event => { if (dirty) { event.preventDefault(); setLeaveHref(LAB_FUNNELS); setLeaving(true); } }}>К воронкам</Link></Button>
-      <Text as="h1" variant="h4" weight="bold">{funnel.title}</Text>
+      {!embedded && <><Button type={Type.Ghost} size={Size.Sm} iconLeft={ArrowLeft} aria-label="Назад к воронкам" onClick={() => { if (dirty) { setLeaveHref(LAB_FUNNELS); setLeaving(true); } else router.push(LAB_FUNNELS); }}>Назад</Button><Text as="h1" variant="h4" weight="bold">{funnel.title}</Text></>}
       <Text>{dirty ? 'Есть несохранённые изменения' : 'Сохранено'}</Text>
       <Button size={Size.Sm} type={Type.Ghost} disabled={!history.past.length} onClick={undo}>Отменить</Button>
       <Button size={Size.Sm} type={Type.Ghost} disabled={!history.future.length} onClick={redo}>Повторить</Button>
@@ -94,7 +97,7 @@ function Editor({ funnel }: { funnel: FunnelConfig }) {
     <div className="fe-toolbar" role="tablist" aria-label="Режим редактора">
       <Button role="tab" aria-selected={mode === 'stages'} type={mode === 'stages' ? Type.Fill : Type.Ghost} size={Size.Sm} onClick={() => { setMode('stages'); setPendingLink(false); }}>Этапы</Button>
       <Button role="tab" aria-selected={mode === 'graph'} type={mode === 'graph' ? Type.Fill : Type.Ghost} size={Size.Sm} onClick={() => setMode('graph')}>Переходы</Button>
-      {mode === 'stages' && <Button size={Size.Sm} type={Type.Outline} onClick={() => add(draft.stages.length)}>Добавить этап</Button>}
+      {mode === 'stages' && <Button size={Size.Sm} type={Type.Flat} onClick={() => add(draft.stages.length)}>Добавить этап</Button>}
     </div>
     {error && <Alert title={error} type={Color.Danger} className="lab-inline-alert" role="alert" />}
     {message && <Alert title={message} className="lab-inline-alert" role="status" />}

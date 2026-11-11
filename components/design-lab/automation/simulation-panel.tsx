@@ -9,7 +9,7 @@ import {
   type TestLead,
   type Value,
 } from '@/lib/automation/model';
-import { type Simulation } from '@/lib/automation/runtime';
+import { joinProgress, type Simulation } from '@/lib/automation/runtime';
 import type { StageDefinition } from '@/lib/hrm/model';
 import { Choice } from '../kit-field';
 import { FieldValueEditor } from '../field-value-editor';
@@ -127,7 +127,7 @@ export function SimulationPanel({
         >
           {run ? 'Перезапустить' : 'Запустить'}
         </Button>
-        <Button size={Size.Sm} type={Type.Outline} disabled={run?.status !== 'running'} onClick={onStep}>
+        <Button size={Size.Sm} type={Type.Flat} disabled={run?.status !== 'running'} onClick={onStep}>
           Следующий шаг
         </Button>
         <Button size={Size.Sm} type={Type.Ghost} disabled={!active} onClick={() => onPlaying(!playing)}>
@@ -207,6 +207,7 @@ export function SimulationPanel({
               </Button>
             </form>
           )}
+          {run.process.nodes.filter(node => node.kind === 'parallel-join').map(node => { const progress = joinProgress(run, node.id); return progress ? <Text key={node.id}>{node.title} · {progress}</Text> : null; })}
           {run.pending.map((item) => (
             <div className="bp-pending" key={item.id}>
               <Text>{item.message}</Text>
@@ -218,7 +219,7 @@ export function SimulationPanel({
                     </Button>
                     <Button
                       size={Size.Sm}
-                      type={Type.Outline}
+                      type={Type.Flat}
                       color={Color.Danger}
                       onClick={() => onResume(item.id, 'rejected')}
                     >
@@ -226,7 +227,7 @@ export function SimulationPanel({
                     </Button>
                   </>
                 ) : !['automation', 'field'].includes(item.kind) && (
-                  <Button size={Size.Sm} type={Type.Outline} onClick={() => onResume(item.id, 'continue')}>
+                  <Button size={Size.Sm} type={Type.Flat} onClick={() => onResume(item.id, 'continue')}>
                     {item.kind === 'task' ? 'Завершить тестовую задачу' : item.kind === 'duration' ? 'Продвинуть виртуальное время' : 'Отправить тестовое событие'}
                   </Button>
                 )}

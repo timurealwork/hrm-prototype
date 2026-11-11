@@ -6,6 +6,7 @@ import { applyLeadAction } from '../../components/design-lab/lead-model.ts';
 import { entryNodes, executionKind, type Automation, type SimulationEvent, type TestLead } from './model.ts';
 import { resumePending, startSimulation, stepSimulation, updateSimulationField, type RuntimeEffect, type Simulation } from './runtime.ts';
 import { validateAutomation } from './validate.ts';
+import { fieldWaitDescription, sameFieldValue } from './field-wait.ts';
 
 export const runStatuses = { running: 'Выполняется', waiting: 'Ожидает', completed: 'Завершён', error: 'Ошибка', stopped: 'Остановлен' };
 export function unpackRun(record: ProcessRun): Simulation { return { ...structuredClone(record.simulation), fired: new Set(record.simulation.fired) }; }
@@ -14,19 +15,20 @@ function leadContext(state: HrmState, lead: LeadRecord): TestLead {
   return { id: String(lead.id), name: String(readField(state, lead, 'name') ?? ''), stageId: lead.stageId,
     fields: Object.fromEntries(processFields(state, lead.funnelId).map(field => [field.value, readField(state, lead, field.value)])), tasks: [], notifications: [] };
 }
-export function domainChanges(before: HrmState, after: HrmState): { leadId: number; event: SimulationEvent }[] {
+export function domainChanges(before: HrmState, after: HrmState, origin: Pick<SimulationEvent, 'source' | 'sourceRunId' | 'sourceNodeId'> = { source: 'manual' }): { leadId: number; event: SimulationEvent }[] {
   const result: { leadId: number; event: SimulationEvent }[] = [];
   const at = new Date().toISOString();
   for (const lead of Object.values(after.leads)) {
     if (!lead.active || lead.technical) continue;
     const old = before.leads[lead.id];
-    if (!old) { result.push({ leadId: lead.id, event: { kind: 'lead-created', field: '', at } }); continue; }
-    if (old.stageId !== lead.stageId) result.push({ leadId: lead.id, event: { kind: 'stage-changed', field: 'stage', at, fromStageId: old.stageId, toStageId: lead.stageId } });
+    if (!old) { result.push({ leadId: lead.id, event: { kind: 'lead-created', field: '', at, ...origin } }); continue; }
+    if (old.stageId !== lead.stageId) result.push({ leadId: lead.id, event: { kind: 'stage-changed', field: 'stage', at, fromStageId: old.stageId, toStageId: lead.stageId, ...origin } });
     if (!old.active) continue;
     for (const field of processFields(after, lead.funnelId).filter(field => field.value !== 'stage')) {
-      if (JSON.stringify(readField(before, old, field.value)) !== JSON.stringify(readField(after, lead, field.value))) {
-        result.push({ leadId: lead.id, event: { kind: 'field-changed', field: field.value, at } });
-        if (present(readField(after, lead, field.value))) result.push({ leadId: lead.id, event: { kind: 'field-filled', field: field.value, at } });
+      const oldValue = readField(before, old, field.value), newValue = readField(after, lead, field.value);
+      if (!sameFieldValue(oldValue, newValue, field)) {
+        result.push({ leadId: lead.id, event: { kind: 'field-changed', field: field.value, at, oldValue: structuredClone(oldValue), newValue: structuredClone(newValue), ...origin } });
+        if (present(newValue)) result.push({ leadId: lead.id, event: { kind: 'field-filled', field: field.value, at, oldValue: structuredClone(oldValue), newValue: structuredClone(newValue), ...origin } });
       }
     }
   }
@@ -101,6 +103,9 @@ export function reconcileAutomations(before: HrmState, state: HrmState, detectCh
   if (detectChanges) for (const lead of Object.values(state.leads)) if (!before.leads[lead.id]) initializeCustomDefaults(state, lead);
   const events = detectChanges ? domainChanges(before, state) : [];
   let iterations = 0;
+  // One synchronous transaction is one causal chain. Repeating the same trigger
+  // and value in that chain is a cycle, while a later user transaction is a new event.
+  const handledTriggers = new Set<string>();
   let advance = true;
   while ((events.length || advance) && iterations++ < 500) {
     advance = false;
@@ -111,7 +116,17 @@ export function reconcileAutomations(before: HrmState, state: HrmState, detectCh
       if (lead.active && !funnel?.archived) for (const saved of funnel?.automations ?? []) {
         const process = saved.published;
         if (!process || !matches(process, change.event, lead)) continue;
+        const triggerKey = JSON.stringify([lead.id, process.id, change.event.kind, change.event.field, change.event.fromStageId, change.event.toStageId, change.event.newValue]);
+        if (change.event.source === 'automation' && handledTriggers.has(triggerKey)) {
+          const source = state.runs[change.event.sourceRunId ?? ''];
+          if (source) {
+            source.simulation.status = 'error'; source.simulation.queue = []; source.simulation.pending = [];
+            source.simulation.log.push({ step: source.simulation.log.length + 1, nodeId: change.event.sourceNodeId ?? '', message: `Обнаружен цикл автоматизаций: повторный запуск «${process.name}» для того же изменения. Цепочка остановлена.`, time: Date.now(), lead: structuredClone(source.simulation.lead) });
+          }
+          continue;
+        }
         if (entryNodes(process)[0]?.kind === 'automation' && entryNodes(process)[0].config.triggerMode && Object.values(state.runs).some(run => run.leadId === lead.id && run.automationId === process.id && ['running', 'waiting'].includes(run.simulation.status))) continue;
+        handledTriggers.add(triggerKey);
         const id = crypto.randomUUID();
         try {
           const run = startSimulation(process, leadContext(state, lead), change.event, funnel!.stages.map(stage => stage.id), { stages: funnel!.stages, fields: processFields(state, lead.funnelId), required: funnel!.bindings.filter(binding => binding.enabled && binding.required).map(binding => ({ field: state.definitions[binding.fieldId]?.source === 'custom' ? binding.fieldId : state.definitions[binding.fieldId]?.key ?? binding.fieldId, fromStageId: binding.fromStageId })) });
@@ -133,14 +148,21 @@ export function reconcileAutomations(before: HrmState, state: HrmState, detectCh
       try {
         if (!lead?.active || lead.technical) { run.status = 'stopped'; run.queue = []; run.pending = []; run.log.push({ step: run.log.length + 1, nodeId: run.activeNodeId ?? '', message: 'Участие закрыто. Выполнение остановлено.', time: Date.now(), lead: run.lead }); record.simulation = packRun(run); continue; }
         const currentFields = processFields(state, lead.funnelId);
+        run.context.fields = currentFields;
+        run.context.stages = state.funnels.find(item => item.id === lead.funnelId)!.stages;
         const issues = validateAutomation(run.process, state.funnels.find(item => item.id === lead.funnelId)!.stages.map(stage => stage.id), currentFields);
         if (issues.length) throw new Error(issues.map(issue => issue.message).join(' '));
+        for (const pending of run.pending) {
+          const node = run.process.nodes.find(node => node.id === pending.nodeId);
+          if (pending.kind === 'field' && node) pending.message = fieldWaitDescription(node.config, currentFields.find(field => field.value === node.config.field));
+        }
         for (const field of currentFields) if (field.value !== 'stage') run = updateSimulationField(run, field.value, readField(state, lead, field.value));
         run.lead.stageId = lead.stageId;
         for (const pending of [...run.pending]) {
+          const node = run.process.nodes.find(node => node.id === pending.nodeId);
           if (pending.kind === 'task' && state.tasks[`${record.id}:${pending.id}`]?.status === 'completed') run = resumePending(run, pending.id, 'continue');
           if (pending.kind === 'duration' && pending.due! <= Date.now()) run = resumePending(run, pending.id, 'continue');
-          if (pending.kind === 'event' && change?.leadId === lead.id && pending.event === change.event.kind) run = resumePending(run, pending.id, 'continue');
+          if (pending.kind === 'event' && change?.leadId === lead.id && pending.event === change.event.kind && (!node?.config.field || node.config.field === change.event.field)) run = resumePending(run, pending.id, 'continue');
         }
         if (run.status === 'running') {
           const effectCount = run.effects?.length ?? 0;
@@ -151,7 +173,7 @@ export function reconcileAutomations(before: HrmState, state: HrmState, detectCh
             const task = state.tasks[`${record.id}:${effect.id}`];
             const notification = state.notifications[`${record.id}:${effect.id}`];
             if (task || notification) run.log.push({ step: run.log.length + 1, nodeId: effect.nodeId, message: task ? `Задача «${task.title}» сохранена. Исполнитель: ${task.assignee}.` : `Уведомление «${notification!.title}» отправлено ${notification!.recipient}: ${notification!.text}`, time: Date.now(), lead: structuredClone(run.lead) });
-            events.push(...domainChanges(previous, state));
+            events.push(...domainChanges(previous, state, { source: 'automation', sourceRunId: record.id, sourceNodeId: effect.nodeId }));
           }
           advance = true;
         }

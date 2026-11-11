@@ -80,7 +80,7 @@ export function AutomationProperties({
       ))}
       <Button
         size={Size.Sm}
-        type={Type.Outline}
+        type={Type.Flat}
         onClick={() =>
           setTriggers([...triggers, { id: crypto.randomUUID(), event: 'field-filled' }])
         }
@@ -152,7 +152,7 @@ export function AutomationProperties({
       ))}
       <Button
         size={Size.Sm}
-        type={Type.Outline}
+        type={Type.Flat}
         onClick={() =>
           onChange({
             ...config,

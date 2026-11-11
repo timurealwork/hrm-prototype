@@ -14,3 +14,5 @@ Before editing UI, read `docs/design-system/alabuga-ui-kit/skills/alabuga-ui-kit
 its catalog, conventions, and the documentation for the components being used.
 Use the installed `@games-alabuga/ui-kit-dev-redesign` package; its public types
 take precedence over examples. Documentation snapshot: 0.0.324.
+
+Before editing UI, also read `docs/ui-rules.md` for the project's button style rules.

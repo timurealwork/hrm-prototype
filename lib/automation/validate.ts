@@ -15,8 +15,9 @@ import {
   type ProcessField,
 } from './model.ts';
 import { validateFieldValue } from '../hrm/custom-fields.ts';
+import { fieldWaitIssue } from './field-wait.ts';
 
-export function validateConditions(group: ConditionGroup, depth = 0, processFields: ProcessField[] = fields): string[] {
+export function validateConditions(group: ConditionGroup, depth = 0, processFields: ProcessField[] = fields, stageIds?: string[]): string[] {
   if (depth > 8) return ['Вложенность условий превышает 8 уровней.'];
   if (
     !group ||
@@ -27,12 +28,13 @@ export function validateConditions(group: ConditionGroup, depth = 0, processFiel
   )
     return ['Заполните группу условий.'];
   return group.children.flatMap((rule) => {
-    if (rule.type === 'group') return validateConditions(rule, depth + 1, processFields);
+    if (rule.type === 'group') return validateConditions(rule, depth + 1, processFields, stageIds);
     const field = processFields.find((item) => item.value === rule.field);
     if (!field || !operators.some((item) => item.value === rule.operator) || !operatorsForType(field.type).includes(rule.operator))
       return ['Выберите поле и оператор.'];
     if (['filled', 'empty'].includes(rule.operator)) return [];
     if (!rule.value.trim()) return ['Укажите значение условия.'];
+    if (field.type === 'stage' && stageIds && (rule.operator === 'in' ? rule.value.split(',').map(value => value.trim()) : [rule.value]).some(value => !stageIds.includes(value))) return ['Этап в условии удалён или недоступен; выберите существующий этап.'];
     if (
       ['gt', 'lt'].includes(rule.operator) &&
       (['number', 'money'].includes(field.type) && !Number.isFinite(Number(rule.value)))
@@ -203,7 +205,10 @@ function configIssues(
   kind = executionKind(kind);
   const fail = (message: string) => messages.push(message);
   const validField = (field?: string) => processFields.some((item) => item.value === field);
-  if (originalKind === 'wait-field' && !validField(config.field)) fail('выберите поле ожидания.');
+  if (originalKind === 'wait-field') {
+    const issue = fieldWaitIssue(config, processFields.find(field => field.value === config.field));
+    if (issue) fail(issue);
+  }
   if (originalKind === 'parallel-join' && config.joinMode && !['and', 'or'].includes(config.joinMode)) fail('выберите И или ИЛИ.');
   if (kind === 'trigger') {
     if (!config.event) fail('выберите событие.');
@@ -213,7 +218,7 @@ function configIssues(
       fail('укажите время запуска.');
   }
   if (kind === 'condition')
-    for (const message of config.condition ? validateConditions(config.condition, 0, processFields) : ['Настройте условие.'])
+    for (const message of config.condition ? validateConditions(config.condition, 0, processFields, stageIds) : ['Настройте условие.'])
       fail(message);
   if (kind === 'switch') {
     if (!validField(config.field)) fail('выберите поле.');
@@ -221,6 +226,7 @@ function configIssues(
       fail('заполните варианты ветвления.');
     if (new Set(config.cases?.map((item) => item.value)).size !== config.cases?.length)
       fail('значения вариантов повторяются.');
+    if (config.field === 'stage' && config.cases?.some(item => !stageIds.includes(item.value))) fail('этап варианта удалён или недоступен.');
   }
   if (kind === 'action') {
     if (!config.action) fail('выберите действие.');

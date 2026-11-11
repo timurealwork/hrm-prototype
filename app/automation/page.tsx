@@ -1,5 +1,6 @@
-import { AutomationsScreen } from '@/components/design-lab/automation/automations-screen';
+import { redirect } from 'next/navigation';
+import { LAB_FUNNELS } from '@/components/design-lab/navigation';
 
 export default function Page() {
-  return <AutomationsScreen />;
+  redirect(LAB_FUNNELS);
 }

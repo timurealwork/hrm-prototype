@@ -34,8 +34,6 @@
     "next-env.d.ts",
     "**/*.ts",
     "**/*.tsx",
-    ".next/types/**/*.ts",
-    ".next/dev/types/**/*.ts",
     ".next/managed/types/**/*.ts",
     ".next/managed/dev/types/**/*.ts",
     ".next/production/types/**/*.ts",
@@ -45,6 +43,8 @@
   ],
   "exclude": [
     "node_modules",
-    "docs/design-system"
+    "docs/design-system",
+    ".next/types",
+    ".next/dev"
   ]
 }

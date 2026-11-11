@@ -63,11 +63,11 @@ export function FunnelDetailsDialog({ funnel, initialProject, onClose, onSaved }
     </div>}>
     <form id="funnel-details" className="lab-stack" onSubmit={submit} noValidate>
       {error && <Alert className="lab-inline-alert" title={error} type={Color.Danger} role="alert" />}
-      <Input label="Название" required autoFocus value={title} maxLength={FUNNEL_TITLE_LIMIT}
+      <Input label="Название воронки" required autoFocus value={title} maxLength={FUNNEL_TITLE_LIMIT}
         error={!!titleError} hintError={titleError || undefined} onChange={event => setTitle(event.target.value)} />
       <TextArea label="Описание" value={description} maxLength={FUNNEL_DESCRIPTION_LIMIT}
         onChange={event => setDescription(event.target.value)} />
-      {!funnel && <Choice label="Проект" value={project} options={projectOptions} onChange={setProject} />}
+      {!funnel && <Choice label="Процесс" value={project} options={projectOptions} onChange={setProject} />}
       {funnel && <Choice label="Статус" value={status} onChange={value => setStatus(value as FunnelStatus)}
         options={funnelStatusOptions(funnel)} />}
     </form>

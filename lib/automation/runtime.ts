@@ -3,6 +3,7 @@ import {
   entryNodes,
   fields,
   triggerModes,
+  operators,
   executionKind,
   type BlockConfig,
   type Automation,
@@ -18,6 +19,7 @@ import {
 import { validateAutomation } from './validate.ts';
 import type { StageDefinition } from '../hrm/model.ts';
 import { present } from '../hrm/custom-fields.ts';
+import { describeFieldValue, fieldWaitDescription, fieldWaitReady, sameFieldValue } from './field-wait.ts';
 
 type Frame = { group: string; joinId: string; branch: string; expected: number };
 export type Token = { nodeId: string; frames: Frame[]; automationVisit?: number };
@@ -28,6 +30,7 @@ export type Pending = {
   kind: 'duration' | 'event' | 'approval' | 'automation' | 'field' | 'task';
   due?: number;
   event?: string;
+  initialFieldValue?: unknown;
   message: string;
 };
 export type LogEntry = { step: number; nodeId: string; message: string; time: number; lead: TestLead; input?: TestLead };
@@ -224,8 +227,10 @@ function applyAction(run: Simulation, node: AutomationNode, token?: Token) {
       changeField(run, 'owner', config.owner!);
       return `Ответственный — ${config.owner}`;
     case 'stage-transition':
+      { const from = stageTitle(run, run.lead.stageId);
       changeStage(run, config.stageId!);
-      return 'Лид переведён на целевой этап.';
+      return `Автоматизация перевела лид: «${from}» → «${stageTitle(run, config.stageId!)}».`;
+      }
     case 'task':
       run.lead.tasks.push(config.subject || config.message!);
       if (config.waitForTask && token) run.pending.push({ id: effect.id, nodeId: node.id, token: structuredClone(token), kind: 'task', message: `Ожидание завершения задачи «${config.subject || config.message}»` });
@@ -264,7 +269,9 @@ export function stepSimulation(previous: Simulation): Simulation {
           selected = [];
           run.status = 'stopped';
           run.queue = [];
-        } else message = 'Событие запуска принято.';
+        } else message = run.event.kind === 'stage-changed'
+          ? `Смена этапа: «${stageTitle(run, run.event.fromStageId ?? '')}» → «${stageTitle(run, run.event.toStageId ?? '')}». Источник: ${run.event.source === 'automation' ? 'автоматизация' : run.event.source === 'manual' ? 'ручное изменение' : 'не указан'}${run.event.sourceRunId ? ` · запуск ${run.event.sourceRunId} · нода ${run.event.sourceNodeId}` : ''}.`
+          : 'Событие запуска принято.';
         break;
       }
       case 'automation': {
@@ -308,8 +315,14 @@ export function stepSimulation(previous: Simulation): Simulation {
       case 'condition': {
         const result = evaluate(node.config.condition!, run.lead, run.context.fields);
         selected = edges.filter((edge) => edge.branch === String(result));
-        const describe = (group: ConditionGroup): string => group.children.map(rule => rule.type === 'group' ? `(${describe(rule)})` : `«${fieldTitle(run, rule.field)}»: ${String(rule.field === 'stage' ? run.lead.stageId : run.lead.fields[rule.field] ?? 'Не заполнено')} ${rule.operator} ${rule.value}`).join(group.mode === 'and' ? ' И ' : ' ИЛИ ');
-        message = `Результат условия — ${result ? 'Да' : 'Нет'} · ${describe(node.config.condition!)}`;
+        const describe = (group: ConditionGroup): string => group.children.map(rule => {
+          if (rule.type === 'group') return `(${describe(rule)})`;
+          const field = (run.context.fields ?? fields).find(field => field.value === rule.field);
+          const actual = rule.field === 'stage' ? stageTitle(run, run.lead.stageId) : describeFieldValue(field, run.lead.fields[rule.field]);
+          const target = rule.field === 'stage' ? stageTitle(run, rule.value) : describeFieldValue(field, field?.type === 'boolean' ? rule.value === 'true' : rule.operator === 'in' ? rule.value.split(',').map(value => value.trim()) : rule.value);
+          return `«${fieldTitle(run, rule.field)}»: ${actual} · ${operators.find(operator => operator.value === rule.operator)?.label}${['filled', 'empty'].includes(rule.operator) ? '' : ` ${target}`}`;
+        }).join(group.mode === 'and' ? ' И ' : ' ИЛИ ');
+        message = `Результат условия — ${result ? 'Да' : 'Нет'} · ${describe(node.config.condition!)} · выход «${result ? 'Да' : 'Нет'}»`;
         break;
       }
       case 'switch': {
@@ -326,13 +339,16 @@ export function stepSimulation(previous: Simulation): Simulation {
       case 'stage-transition':
         message = applyAction(run, { ...node, config: { ...node.config, action: 'stage-transition' } }, token);
         break;
-      case 'wait-field':
-        if (!fieldFilled(run.lead, node.config.field!)) {
-          run.pending.push({ id: `pending-${++run.sequence}`, nodeId: node.id, token, kind: 'field', message: `Ожидаем поле «${fieldTitle(run, node.config.field!)}»` });
+      case 'wait-field': {
+        const value = run.lead.fields[node.config.field!];
+        const field = (run.context.fields ?? fields).find(field => field.value === node.config.field);
+        if (node.config.fieldWaitMode === 'changed' || !fieldWaitReady(node.config, value, undefined, field)) {
+          run.pending.push({ id: `pending-${++run.sequence}`, nodeId: node.id, token, kind: 'field', initialFieldValue: structuredClone(value), message: fieldWaitDescription(node.config, field) });
           record(run, node.id, run.pending.at(-1)!.message); status(run); return run;
         }
-        message = `Поле «${fieldTitle(run, node.config.field!)}» заполнено.`;
+        message = `Условие ожидания выполнено при входе: «${fieldTitle(run, node.config.field!)}» = ${describeFieldValue(field, value)}. Продолжаем поток.`;
         break;
+      }
       case 'parallel-split': {
         const group = `fork-${++run.sequence}`;
         for (const edge of edges) {
@@ -352,14 +368,18 @@ export function stepSimulation(previous: Simulation): Simulation {
         if (arrivals.includes(frame.branch))
           throw new Error('Параллельная ветка пришла на объединение повторно.');
         arrivals.push(frame.branch);
-        message = `Объединение веток — ${arrivals.length} из ${frame.expected}`;
+        const branch = run.process.edges.find(edge => edge.id === frame.branch);
+        const branchTitle = branch?.title || run.process.nodes.find(node => node.id === branch?.target)?.title || frame.branch;
+        message = `Слияние ${node.config.joinMode === 'or' ? 'ИЛИ' : 'И'} · поступила ветка «${branchTitle}» · ${arrivals.length} из ${frame.expected}`;
         if (arrivals.length === frame.expected || node.config.joinMode === 'or') {
           delete run.arrivals[frame.group];
           (run.releasedJoins ??= []).push(frame.group);
           token.frames.pop();
+          message += node.config.joinMode === 'or' ? '. Продолжаем один раз; остальные запущенные ветки продолжают выполняться.' : '. Все ожидаемые ветки поступили. Продолжаем один раз.';
         } else {
           run.arrivals[frame.group] = arrivals;
           selected = [];
+          message += '. Ожидаем остальные ветки.';
         }
         break;
       }
@@ -435,17 +455,26 @@ function wakeFieldChecks(run: Simulation, field: string) {
     if (!['automation', 'field'].includes(item.kind)) return true;
     const node = run.process.nodes.find((node) => node.id === item.nodeId);
     if (!node || !(item.kind === 'field' ? node.config.field === field : node.config.triggers?.some((trigger) => trigger.field === field))) return true;
+    if (item.kind === 'field') {
+      const value = run.lead.fields[field];
+      const definition = (run.context.fields ?? fields).find(item => item.value === field);
+      if (!fieldWaitReady(node.config, value, item.initialFieldValue, definition)) return true;
+      follow(run, item.token, run.process.edges.filter(edge => edge.source === node.id));
+      run.completedNodes.push(node.id);
+      record(run, node.id, `Ожидание завершено: «${fieldTitle(run, field)}» = ${describeFieldValue(definition, value)}. Продолжаем тот же запуск по выходу «Далее».`);
+      return false;
+    }
     run.queue.push(item.token);
     return false;
   });
 }
 function changeField(run: Simulation, field: string, value: Value) {
-  if (JSON.stringify(run.lead.fields[field]) === JSON.stringify(value)) return;
+  if (sameFieldValue(run.lead.fields[field], value, (run.context.fields ?? fields).find(item => item.value === field))) return;
   run.lead.fields[field] = value;
   wakeFieldChecks(run, field);
 }
 export function updateSimulationField(previous: Simulation, field: string, value: Value): Simulation {
-  if (['error', 'stopped'].includes(previous.status) || field === 'stage' || JSON.stringify(previous.lead.fields[field]) === JSON.stringify(value))
+  if (['error', 'stopped'].includes(previous.status) || field === 'stage' || sameFieldValue(previous.lead.fields[field], value, (previous.context.fields ?? fields).find(item => item.value === field)))
     return previous;
   const run = structuredClone(previous);
   changeField(run, field, value);
@@ -454,6 +483,12 @@ export function updateSimulationField(previous: Simulation, field: string, value
 }
 export function stopSimulation(previous: Simulation): Simulation {
   return { ...previous, status: 'stopped', queue: [], pending: [], activeNodeId: undefined };
+}
+
+export function joinProgress(run: Pick<Simulation, 'queue' | 'pending' | 'arrivals' | 'releasedJoins'>, nodeId: string): string {
+  const frames = [...run.queue.flatMap(token => token.frames), ...run.pending.flatMap(item => item.token.frames)];
+  const frame = frames.find(frame => frame.joinId === nodeId && !run.releasedJoins?.includes(frame.group));
+  return frame ? `Поступило веток: ${run.arrivals[frame.group]?.length ?? 0} из ${frame.expected}` : '';
 }
 
 function matchesTrigger(run: Simulation, trigger: Omit<TriggerConfig, 'id'>): boolean {

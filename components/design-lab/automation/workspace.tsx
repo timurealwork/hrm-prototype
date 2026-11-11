@@ -1,5 +1,4 @@
 'use client';
-import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -14,7 +13,6 @@ import {
 } from '@games-alabuga/ui-kit-dev-redesign';
 import {
   PanelLeft,
-  Plus,
   Undo2,
   Redo2,
   LayoutGrid,
@@ -24,6 +22,7 @@ import {
   Copy,
   Trash2,
   X,
+  List,
 } from 'lucide-react';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { funnelCatalog } from '@/lib/hrm/funnels';
@@ -34,6 +33,7 @@ import {
   blockKinds,
   createAutomation,
   createNode,
+  entryNodes,
   fields,
   ports,
   inputPorts,
@@ -45,12 +45,11 @@ import {
   type TestLead,
   type Value,
 } from '@/lib/automation/model';
-import { autoLayout, demoLeads, hiringAutomationExample } from '@/lib/automation/demo';
+import { autoLayout, demoLeads } from '@/lib/automation/demo';
 import { connectionIssue, validateAutomation } from '@/lib/automation/validate';
 import { saveAutomation, publishAutomation } from '@/lib/automation/storage';
 import { processFields as registeredFields } from '@/lib/hrm/custom-fields';
 import { unpackRun, runStatuses } from '@/lib/automation/live';
-import { cloneAutomation } from '@/lib/automation/clone';
 import {
   resumePending,
   startSimulation,
@@ -59,7 +58,6 @@ import {
   updateSimulationField,
   type Simulation,
 } from '@/lib/automation/runtime';
-import { LAB_AUTOMATIONS } from '../navigation';
 import { Choice } from '../kit-field';
 import { AutomationCanvas, blockIcons, type Selected } from './canvas';
 import { NodeProperties } from './properties';
@@ -70,7 +68,10 @@ function testValue(value: unknown): Value {
   return value == null ? null : structuredClone(value);
 }
 
-export function AutomationWorkspace({ funnelId, processId }: { funnelId: string; processId?: string }) {
+type WorkspaceOptions = { active?: boolean; onDirtyChange?: (dirty: boolean) => void };
+function contentSnapshot(process: Automation) { return JSON.stringify({ ...process, viewport: undefined }); }
+
+export function AutomationWorkspace({ funnelId, processId, active = true, onDirtyChange }: { funnelId: string; processId?: string } & WorkspaceOptions) {
   const { state } = useHrm();
 
   const funnel = funnelCatalog(state).find((item) => item.id === funnelId);
@@ -78,16 +79,18 @@ export function AutomationWorkspace({ funnelId, processId }: { funnelId: string;
     return <Alert title="Автоматизация не найдена" type={Color.Warning} />;
   }
   return funnel ? (
-    <Workspace key={`${funnelId}:${processId ?? ''}`} funnel={funnel} processId={processId} />
+    <Workspace key={`${funnelId}:${processId ?? ''}`} funnel={funnel} processId={processId} active={active} onDirtyChange={onDirtyChange} />
   ) : (
     <Alert title="Воронка не найдена" type={Color.Warning} />
   );
 }
-function Workspace({ funnel, processId }: { funnel: FunnelConfig; processId?: string }) {
+function Workspace({ funnel, processId, active, onDirtyChange }: { funnel: FunnelConfig; processId?: string } & WorkspaceOptions) {
   const { state, transact } = useHrm();
-  const initialProcess = funnel.automations?.find(item => item.id === processId) ?? funnel.automations?.[0];
+  const initialProcess = funnel.automations?.find(item => item.id === processId)
+    ?? funnel.automations?.find(item => entryNodes(item).some(node => node.kind === 'lead-created' || node.kind === 'start' || node.config.event === 'lead-created'))
+    ?? funnel.automations?.[0];
   const [history, setHistory] = useState<{ past: Automation[]; present: Automation; future: Automation[] }>(
-    () => ({ past: [], present: structuredClone(initialProcess ?? createAutomation()), future: [] }),
+    () => ({ past: [], present: structuredClone(initialProcess ?? { ...createAutomation(), name: funnel.title }), future: [] }),
   );
   const process = history.present;
   const pristine = useRef(JSON.stringify(process));
@@ -111,12 +114,14 @@ function Workspace({ funnel, processId }: { funnel: FunnelConfig; processId?: st
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(false);
-  const [nextProcess, setNextProcess] = useState<Automation | null>(null);
-  const [leaving, setLeaving] = useState(false);
+  const [showRuns, setShowRuns] = useState(false);
   const [focus, setFocus] = useState<{ id: string; nonce: number } | null>(null);
   const [fitRequest, setFitRequest] = useState(() => process.example ? 1 : 0);
   const [librarySearch, setLibrarySearch] = useState('');
-  const dirty = JSON.stringify(process) !== baseline;
+  const dirty = !baseline || contentSnapshot(process) !== contentSnapshot(JSON.parse(baseline));
+  const modified = dirty && (expected.current !== null || contentSnapshot(process) !== contentSnapshot(JSON.parse(pristine.current)));
+  useEffect(() => { onDirtyChange?.(modified || pending); }, [modified, pending, onDirtyChange]);
+  useEffect(() => { if (active) setFitRequest(value => value + 1); else setPlaying(false); }, [active]);
   const locked = !!liveRun || !!run && ['running', 'waiting'].includes(run.status);
   const currentFunnel = useMemo(
     () => funnelCatalog(state).find((item) => item.id === funnel.id)!,
@@ -176,11 +181,11 @@ function Workspace({ funnel, processId }: { funnel: FunnelConfig; processId?: st
   }, [process.example, currentFunnel.startStageId, stages, state, funnel.id, processFields]);
   useEffect(() => {
     const beforeUnload = (event: BeforeUnloadEvent) => {
-      if (dirty) event.preventDefault();
+      if (modified) event.preventDefault();
     };
     window.addEventListener('beforeunload', beforeUnload);
     return () => window.removeEventListener('beforeunload', beforeUnload);
-  }, [dirty]);
+  }, [modified]);
   useEffect(() => {
     if (!playing || run?.status !== 'running') return;
     const timeout = setTimeout(() => setRun((current) => (current ? stepSimulation(current) : null)), 600);
@@ -188,6 +193,7 @@ function Workspace({ funnel, processId }: { funnel: FunnelConfig; processId?: st
   }, [playing, run]);
   function change(next: Automation) {
     if (locked || JSON.stringify(next) === JSON.stringify(process)) return;
+    if (contentSnapshot(next) === contentSnapshot(process)) { setHistory(current => ({ ...current, present: next })); return; }
     setHistory((current) => ({
       past: [...current.past, current.present].slice(-100),
       present: next,
@@ -197,28 +203,6 @@ function Workspace({ funnel, processId }: { funnel: FunnelConfig; processId?: st
       setRun(null);
     setMessage('');
     setError('');
-  }
-  function load(next: Automation) {
-    const saved = currentFunnel.automations?.find((item) => item.id === next.id);
-    setHistory({ past: [], present: structuredClone(next), future: [] });
-    expected.current = saved ? JSON.stringify(saved) : null;
-    pristine.current = JSON.stringify(next);
-    setBaseline(saved ? JSON.stringify(saved) : '');
-    setNextProcess(null);
-    setSelected(null);
-    setRun(null);
-    setLiveRunId('');
-    setPlaying(false);
-    setError('');
-    setMessage('');
-    setShowIssues(false);
-    setPending(false);
-    setFitRequest((value) => value + 1);
-  }
-  function requestLoad(next: Automation) {
-    if (dirty && (expected.current !== null || JSON.stringify(process) !== pristine.current))
-      setNextProcess(next);
-    else load(next);
   }
   function focusNode(id: string) {
     setSelected({ kind: 'node', id });
@@ -301,93 +285,23 @@ function Workspace({ funnel, processId }: { funnel: FunnelConfig; processId?: st
       setError((cause as Error).message);
     }
   }
-  const choices = [
-    ...(currentFunnel.automations ?? []).filter((item) => item.id !== process.id),
-    process,
-  ].map((item) => ({ value: item.id, label: item.name || 'Без названия' }));
   return (
     <div className="bp-workspace">
       <header className="bp-header">
-        <Button asChild size={Size.Sm} type={Type.Ghost}>
-          <Link
-            href={LAB_AUTOMATIONS}
-            onClick={(event) => {
-              if (dirty || locked) {
-                event.preventDefault();
-                setLeaving(true);
-              }
-            }}
-          >
-            К автоматизациям
-          </Link>
-        </Button>
-        <div className="bp-header-title">
-          <Text as="h1" variant="h4" weight="bold">
-            Автоматизации
-          </Text>
-          <Text>{funnel.title}</Text>
-        </div>
+        <Text weight="bold">{process.name}</Text>
         <div className="bp-header-save">
           <Text>{dirty ? 'Черновик изменён' : 'Сохранено'}</Text>
           <Button size={Size.Sm} disabled={!dirty || pending || locked} onClick={save}>
             Сохранить
           </Button>
-          <Button size={Size.Sm} type={Type.Outline} disabled={pending || locked} onClick={publish}>Опубликовать</Button>
+          <Button size={Size.Sm} type={Type.Flat} disabled={pending || locked} onClick={publish}>Опубликовать</Button>
           {process.publishedAt && <Text variant="c2">Опубликован {new Date(process.publishedAt).toLocaleString('ru-RU')}</Text>}
         </div>
       </header>
-      <div className="bp-process-bar">
-        <Choice
-          label="Процесс"
-          value={process.id}
-          options={choices}
-          disabled={locked}
-          onChange={(id) => {
-            const saved = currentFunnel.automations?.find((item) => item.id === id);
-            if (saved && id !== process.id) requestLoad(saved);
-          }}
-        />
-        <Input
-          label="Название процесса"
-          value={process.name}
-          maxLength={100}
-          disabled={locked}
-          onChange={(event) => change({ ...process, name: event.target.value })}
-        />
-        <Button
-          size={Size.Sm}
-          type={Type.Outline}
-          iconLeft={Plus}
-          disabled={locked}
-          onClick={() => requestLoad(createAutomation())}
-        >
-          Новый процесс
-        </Button>
-        <Button
-          size={Size.Sm}
-          type={Type.Ghost}
-          disabled={locked}
-          onClick={() => requestLoad(hiringAutomationExample())}
-        >
-          Открыть пример
-        </Button>
-        <Button
-          size={Size.Sm}
-          type={Type.Ghost}
-          disabled={locked}
-          onClick={() => {
-            const copy = cloneAutomation(process);
-            copy.name += ' (копия)';
-            requestLoad(copy);
-          }}
-        >
-          Копия процесса
-        </Button>
-      </div>
       <div className="bp-toolbar" aria-label="Инструменты конструктора">
         <Button
           size={Size.Sm}
-          type={libraryOpen ? Type.Outline : Type.Ghost}
+          type={libraryOpen ? Type.Flat : Type.Ghost}
           iconLeft={PanelLeft}
           aria-pressed={libraryOpen}
           onClick={() => setLibraryOpen((value) => !value)}
@@ -453,6 +367,7 @@ function Workspace({ funnel, processId }: { funnel: FunnelConfig; processId?: st
           Выровнять
         </Button>
         <div className="bp-toolbar-end">
+          <Button size={Size.Sm} type={Type.Ghost} iconLeft={List} onClick={() => setShowRuns(true)}>Журнал</Button>
           <Button
             size={Size.Sm}
             type={Type.Ghost}
@@ -469,7 +384,7 @@ function Workspace({ funnel, processId }: { funnel: FunnelConfig; processId?: st
           </Button>
           <Button
             size={Size.Sm}
-            type={Type.Outline}
+            type={Type.Flat}
             iconLeft={FlaskConical}
             onClick={() => setShowSimulation(true)}
           >
@@ -479,7 +394,6 @@ function Workspace({ funnel, processId }: { funnel: FunnelConfig; processId?: st
       </div>
       {error && <Alert className="lab-inline-alert" role="alert" type={Color.Danger} title={error} />}
       {message && <Alert className="lab-inline-alert" role="status" title={message} />}
-      <div className="bp-process-bar"><Choice label="Рабочий запуск" value={liveRunId} options={[{ value: '', label: 'Редактирование схемы' }, ...Object.values(state.runs ?? {}).filter(item => item.funnelId === funnel.id && item.automationId === process.id).reverse().map(item => ({ value: item.id, label: `Лид №${item.leadId} · ${runStatuses[item.simulation.status]} · ${new Date(item.createdAt).toLocaleString('ru-RU')}` }))]} onChange={setLiveRunId} /><Text variant="c2">Исполнение и файлы хранятся в этом браузере. Ожидания восстанавливаются после открытия приложения.</Text></div>
       <div className="bp-editor-layout">
         {libraryOpen && (
           <aside className="bp-library" aria-label="Библиотека блоков">
@@ -701,50 +615,14 @@ function Workspace({ funnel, processId }: { funnel: FunnelConfig; processId?: st
           </Text>
         </Modal>
       )}
-      {nextProcess && (
-        <Modal
-          open
-          size={Size.Md}
-          title="Переключиться без сохранения?"
-          onOpenChange={(open) => {
-            if (!open) setNextProcess(null);
-          }}
-          bottomSlot={
-            <div className="bp-row">
-              <Button type={Type.Ghost} onClick={() => setNextProcess(null)}>
-                Остаться
-              </Button>
-              <Button color={Color.Danger} onClick={() => load(nextProcess)}>
-                Переключиться
-              </Button>
-            </div>
-          }
-        >
-          <Text>Изменения текущего черновика будут потеряны.</Text>
-        </Modal>
-      )}
-      {leaving && (
-        <Modal
-          open
-          size={Size.Md}
-          title="Выйти из конструктора?"
-          onOpenChange={(open) => {
-            if (!open) setLeaving(false);
-          }}
-          bottomSlot={
-            <div className="bp-row">
-              <Button type={Type.Ghost} onClick={() => setLeaving(false)}>
-                Остаться
-              </Button>
-              <Button asChild color={Color.Danger}>
-                <Link href={LAB_AUTOMATIONS}>Выйти</Link>
-              </Button>
-            </div>
-          }
-        >
-          <Text>Несохранённые изменения будут потеряны. Симуляция будет остановлена.</Text>
-        </Modal>
-      )}
+      {showRuns && <Modal open title="Журнал запусков" onOpenChange={setShowRuns}>
+        <div className="bp-stack">
+          <Button type={Type.Ghost} onClick={() => { setLiveRunId(''); setShowRuns(false); }}>Редактирование схемы</Button>
+          {Object.values(state.runs ?? {}).filter(item => item.funnelId === funnel.id && item.automationId === process.id).reverse().map(item => <Button key={item.id} type={Type.Flat} onClick={() => { setLiveRunId(item.id); setShowRuns(false); }}>Лид №{item.leadId} · {runStatuses[item.simulation.status]} · {new Date(item.createdAt).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' })}</Button>)}
+          {!Object.values(state.runs ?? {}).some(item => item.funnelId === funnel.id && item.automationId === process.id) && <Text>Запусков пока нет. После публикации здесь появится история выполнения.</Text>}
+          <Text variant="c2">Исполнение сохраняется в этом браузере. Ожидания восстанавливаются после открытия приложения.</Text>
+        </div>
+      </Modal>}
     </div>
   );
 }

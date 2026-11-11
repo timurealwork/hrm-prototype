@@ -161,9 +161,9 @@ export function FunnelGraph({ draft, onChange, onEditStage, onPendingChange }: {
         <Text as="h2" variant="h4">Этап</Text>
         <div className="fe-row"><span className="fe-stage-dot" data-color={selectedStage.color ?? 'generic'} /><Text weight="bold">{selectedStage.title}</Text></div>
         <Text>Входящих связей — {incoming}. Исходящих — {outgoing}.</Text>
-        <Button size={Size.Sm} type={Type.Outline} onClick={() => onEditStage(selectedStage)}>Название и цвет</Button>
+        <Button size={Size.Sm} type={Type.Flat} onClick={() => onEditStage(selectedStage)}>Название и цвет</Button>
         <div className="fe-panel-section"><Text weight="bold">Быстрые действия</Text>
-          <Button size={Size.Sm} type={Type.Outline} onClick={() => { setConnectingFrom(selectedNode!.id); setConnectTarget(''); }}>Добавить связь</Button>
+          <Button size={Size.Sm} type={Type.Flat} onClick={() => { setConnectingFrom(selectedNode!.id); setConnectTarget(''); }}>Добавить связь</Button>
           <Button size={Size.Sm} color={Color.Danger} type={Type.Ghost} disabled={!incoming && !outgoing} onClick={() => setDeleting('stage-links')}>Сбросить связи этапа</Button>
         </div>
         {connectingFrom && <div className="fe-panel-section"><Choice label="Связать с этапом" value={connectTarget} options={draft.graph.nodes.filter(node => node.id !== connectingFrom).map(node => ({ value: node.id, label: draft.stages.find(stage => stage.id === node.stageId)!.title }))} onChange={setConnectTarget} /><Button size={Size.Sm} disabled={!connectTarget} onClick={() => connect({ source: connectingFrom, target: connectTarget, sourceHandle: 'source', targetHandle: 'target' })}>Создать связь</Button></div>}
@@ -192,6 +192,6 @@ function EdgeSettings({ edge, draft, onSave, onDelete }: { edge: ProcessEdge; dr
     <Choice label="Из этапа" value={source} options={options} onChange={setSource} />
     <Choice label="В этап" value={target} options={options} onChange={setTarget} />
     <Button htmlType="submit" size={Size.Sm}>Применить</Button>
-    <Button color={Color.Danger} type={Type.Outline} size={Size.Sm} onClick={onDelete}>Удалить переход</Button>
+    <Button color={Color.Danger} type={Type.Flat} size={Size.Sm} onClick={onDelete}>Удалить переход</Button>
   </form>;
 }

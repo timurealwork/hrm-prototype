@@ -91,7 +91,7 @@ export function CreateLead({ funnelId, onClose, onCreated, onOpen }: { funnelId:
           return <CheckBox key={key} disabled={locked || discard} label={`${fieldLabels[key]}: ${String(valueOf(candidate, key) ?? '—')} → ${draft[key]}${locked ? ' (подтверждено)' : ''}`} checked={carry.includes(key)} onChange={e => setCarry(e.target.checked ? [...carry, key] : carry.filter(k => k !== key))} />;
         })}
         {!!differences.length && <CheckBox label="Оставить существующие данные" checked={discard} onChange={e => { setDiscard(e.target.checked); setCarry([]); }} />}
-        <Button type={Type.Outline} onClick={() => { setSelected(null); setCarry([]); setDiscard(false); setError(''); }}>Назад к форме</Button>
+        <Button type={Type.Flat} onClick={() => { setSelected(null); setCarry([]); setDiscard(false); setError(''); }}>Назад к форме</Button>
       </> : <>
         <div className="lab-stack">
           {([['lastName', 'Фамилия'], ['firstName', 'Имя'], ['middleName', 'Отчество']] as const).map(([key, label]) => <Input key={key} label={label} autoFocus={key === 'lastName'} value={nameParts[key]} maxLength={100} onChange={e => {
@@ -105,7 +105,7 @@ export function CreateLead({ funnelId, onClose, onCreated, onOpen }: { funnelId:
         </div>
         {matches.length > 0 && <>
           <Alert className="lab-inline-alert" type={Color.Warning} title={`Найдены совпадения: ${matches.length}`} description="Используйте существующего кандидата или подтвердите создание отдельного." />
-          {matches.map(match => <Button key={match.candidate.id} type={Type.Outline} onClick={() => { setSelected(match.candidate.id); setSeparate(false); }}>{String(valueOf(match.candidate, 'name'))} · {match.reasons.join(', ')}</Button>)}
+          {matches.map(match => <Button key={match.candidate.id} type={Type.Flat} onClick={() => { setSelected(match.candidate.id); setSeparate(false); }}>{String(valueOf(match.candidate, 'name'))} · {match.reasons.join(', ')}</Button>)}
           <CheckBox label="Создать отдельного кандидата, несмотря на совпадения" checked={separate} onChange={e => setSeparate(e.target.checked)} />
         </>}
       </>}
