@@ -25,8 +25,10 @@ async function attemptStart(nextBin, port) {
   const output = () => readFileSync(logFile, 'utf8')
   let child
   try {
-    child = spawn(process.execPath, [nextBin, 'dev', '--webpack', '--hostname', host, '--port', String(port)], {
-      cwd: projectDir, env: { ...process.env, HRM_MANAGED_SERVER: '1' }, detached: true, stdio: ['ignore', log, log], windowsHide: true,
+    const preload = process.platform === 'win32' ? ['--require', join(projectDir, 'scripts', 'server-windows.cjs')] : []
+    child = spawn(process.execPath, [...preload, nextBin, 'dev', '--webpack', '--hostname', host, '--port', String(port)], {
+      cwd: projectDir, env: { ...process.env, HRM_MANAGED_SERVER: '1' },
+      detached: true, stdio: ['ignore', log, log], windowsHide: true,
     })
   } finally {
     closeSync(log)

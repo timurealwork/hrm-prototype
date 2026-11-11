@@ -1,0 +1,2 @@
+HRM process MVP: test attachment for browser upload, persistence and download verification.
+This file contains no candidate data.

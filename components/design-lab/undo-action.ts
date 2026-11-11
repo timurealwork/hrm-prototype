@@ -1,7 +1,7 @@
 import type { HrmState } from '@/lib/hrm/model';
 
 export type UndoAction = () => void;
-type Transaction = (recipe: (state: HrmState) => void) => void;
+type Transaction = (recipe: (state: HrmState) => void, options?: { undo?: boolean }) => void;
 
 /** Undo is available only while this transaction remains the latest store change. */
 export function undoableTransaction(getState: () => HrmState, transact: Transaction, recipe: (state: HrmState) => void): UndoAction {
@@ -14,6 +14,6 @@ export function undoableTransaction(getState: () => HrmState, transact: Transact
       const nextId = state.nextId;
       Object.assign(state, structuredClone(before));
       state.nextId = Math.max(nextId, before.nextId);
-    });
+    }, { undo: true });
   };
 }

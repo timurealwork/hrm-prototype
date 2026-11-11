@@ -3,6 +3,8 @@ import {
   entryNodes,
   fields,
   triggerModes,
+  executionKind,
+  type BlockConfig,
   type Automation,
   type AutomationEdge,
   type AutomationNode,
@@ -15,6 +17,7 @@ import {
 } from './model.ts';
 import { validateAutomation } from './validate.ts';
 import type { StageDefinition } from '../hrm/model.ts';
+import { present } from '../hrm/custom-fields.ts';
 
 type Frame = { group: string; joinId: string; branch: string; expected: number };
 export type Token = { nodeId: string; frames: Frame[]; automationVisit?: number };
@@ -22,12 +25,13 @@ export type Pending = {
   id: string;
   nodeId: string;
   token: Token;
-  kind: 'duration' | 'event' | 'approval' | 'automation';
+  kind: 'duration' | 'event' | 'approval' | 'automation' | 'field' | 'task';
   due?: number;
   event?: string;
   message: string;
 };
-export type LogEntry = { step: number; nodeId: string; message: string; time: number; lead: TestLead };
+export type LogEntry = { step: number; nodeId: string; message: string; time: number; lead: TestLead; input?: TestLead };
+export type RuntimeEffect = { id: string; nodeId: string; config: BlockConfig };
 type SimulationContext = {
   stages?: StageDefinition[];
   fields?: ProcessField[];
@@ -52,27 +56,35 @@ export type Simulation = {
   traversedEdges: string[];
   completedNodes: string[];
   log: LogEntry[];
+  effects?: RuntimeEffect[];
+  releasedJoins?: string[];
 };
-export function evaluate(group: ConditionGroup, lead: TestLead): boolean {
+export function evaluate(group: ConditionGroup, lead: TestLead, processFields: ProcessField[] = fields): boolean {
   const results = group.children.map((rule) => {
-    if (rule.type === 'group') return evaluate(rule, lead);
+    if (rule.type === 'group') return evaluate(rule, lead, processFields);
     const actual = rule.field === 'stage' ? lead.stageId : lead.fields[rule.field];
-    const value = String(actual ?? '');
+    const comparable = actual && typeof actual === 'object' && 'amount' in actual ? actual.amount : actual;
+    const value = String(comparable ?? '');
     switch (rule.operator) {
       case 'filled':
-        return value.trim().length > 0;
+        return present(actual);
       case 'empty':
-        return !value.trim();
+        return !present(actual);
       case 'eq':
-        return value === rule.value;
+        return Array.isArray(actual) ? actual.includes(rule.value) : value === rule.value;
       case 'neq':
-        return value !== rule.value;
+        return Array.isArray(actual) ? !actual.includes(rule.value) : value !== rule.value;
       case 'contains':
         return value.toLowerCase().includes(rule.value.toLowerCase());
       case 'gt':
-        return value.trim() !== '' && Number(value) > Number(rule.value);
       case 'lt':
-        return value.trim() !== '' && Number(value) < Number(rule.value);
+        if (!present(actual)) return false;
+        { const type = processFields.find(field => field.value === rule.field)?.type;
+          const left = type === 'money' && typeof actual === 'object' && actual && 'amount' in actual ? Number(actual.amount) : ['date', 'datetime', 'time'].includes(type ?? '') ? value : Number(value);
+          const right = typeof left === 'number' ? Number(rule.value) : rule.value;
+          return rule.operator === 'gt' ? left > right : left < right;
+        }
+      case 'in': return rule.value.split(',').map(item => item.trim()).some(item => Array.isArray(actual) ? actual.includes(item) : value === item);
     }
   });
   return group.mode === 'and' ? results.every(Boolean) : results.some(Boolean);
@@ -152,7 +164,7 @@ function fieldTitle(run: Simulation, id: string) {
   return (run.context.fields ?? fields).find((field) => field.value === id)?.label ?? id;
 }
 function fieldFilled(lead: TestLead, field: string) {
-  return String((field === 'stage' ? lead.stageId : lead.fields[field]) ?? '').trim().length > 0;
+  return present(field === 'stage' ? lead.stageId : lead.fields[field]);
 }
 function transition(run: Simulation, targetId: string) {
   const sourceId = run.lead.stageId;
@@ -197,15 +209,17 @@ function checkFields(run: Simulation, node: AutomationNode, token: Token): boole
   }
   return ready;
 }
-function applyAction(run: Simulation, node: AutomationNode) {
+function applyAction(run: Simulation, node: AutomationNode, token?: Token) {
   const config = node.config;
+  const effect = { id: `effect-${++run.sequence}`, nodeId: node.id, config: structuredClone(config) };
+  (run.effects ??= []).push(effect);
   switch (config.action) {
     case 'set-field':
       if (config.field === 'stage') changeStage(run, config.value!);
-      else changeField(run, config.field!, config.field === 'age' ? Number(config.value) : (config.value ?? ''));
+      else changeField(run, config.field!, config.typedValue !== undefined ? config.typedValue : config.field === 'age' ? Number(config.value) : (config.value ?? ''));
       return config.field === 'stage'
         ? 'Поле «Этап» изменено.'
-        : `Поле «${fields.find((field) => field.value === config.field)?.label}» = ${config.value ?? ''}`;
+        : `Поле «${fieldTitle(run, config.field!)}» = ${String(config.typedValue ?? config.value ?? '')}`;
     case 'assign-owner':
       changeField(run, 'owner', config.owner!);
       return `Ответственный — ${config.owner}`;
@@ -213,11 +227,12 @@ function applyAction(run: Simulation, node: AutomationNode) {
       changeStage(run, config.stageId!);
       return 'Лид переведён на целевой этап.';
     case 'task':
-      run.lead.tasks.push(config.message!);
-      return `Создана демо-задача — ${config.message}`;
+      run.lead.tasks.push(config.subject || config.message!);
+      if (config.waitForTask && token) run.pending.push({ id: effect.id, nodeId: node.id, token: structuredClone(token), kind: 'task', message: `Ожидание завершения задачи «${config.subject || config.message}»` });
+      return `Создана задача — ${config.subject || config.message}`;
     case 'notify':
       run.lead.notifications.push(config.message!);
-      return `Демо-уведомление — ${config.message}`;
+      return `Уведомление — ${config.message}`;
     default:
       throw new Error('Неизвестное действие.');
   }
@@ -240,8 +255,9 @@ export function stepSimulation(previous: Simulation): Simulation {
   const edges = run.process.edges.filter((edge) => edge.source === node.id);
   let selected = edges;
   let message = node.title;
+  const input = structuredClone(run.lead);
   try {
-    switch (node.kind) {
+    switch (executionKind(node.kind)) {
       case 'trigger': {
         if (!matchesTrigger(run, node.config)) {
           message = 'Событие не соответствует триггеру. Процесс не запущен.';
@@ -277,9 +293,10 @@ export function stepSimulation(previous: Simulation): Simulation {
         if (token.automationVisit !== undefined) run.fired.add(pendingKey);
         for (const [index, action] of (node.config.actions ?? []).entries()) {
           try {
+            if (stateBased && action.action === 'stage-transition') (run.effects ??= []).push({ id: `effect-${++run.sequence}`, nodeId: node.id, config: structuredClone(action) });
             const result = stateBased && action.action === 'stage-transition'
               ? transition(run, action.stageId!)
-              : applyAction(run, { ...node, kind: 'action', config: action });
+              : applyAction(run, { ...node, kind: 'action', config: action }, token);
             record(run, node.id, `Действие ${index + 1}. ${result}`);
           } catch (cause) {
             throw new Error(`Действие ${index + 1}. ${(cause as Error).message} Последующие действия не выполнены.`);
@@ -289,9 +306,10 @@ export function stepSimulation(previous: Simulation): Simulation {
         break;
       }
       case 'condition': {
-        const result = evaluate(node.config.condition!, run.lead);
+        const result = evaluate(node.config.condition!, run.lead, run.context.fields);
         selected = edges.filter((edge) => edge.branch === String(result));
-        message = `Результат условия — ${result ? 'Да' : 'Нет'}`;
+        const describe = (group: ConditionGroup): string => group.children.map(rule => rule.type === 'group' ? `(${describe(rule)})` : `«${fieldTitle(run, rule.field)}»: ${String(rule.field === 'stage' ? run.lead.stageId : run.lead.fields[rule.field] ?? 'Не заполнено')} ${rule.operator} ${rule.value}`).join(group.mode === 'and' ? ' И ' : ' ИЛИ ');
+        message = `Результат условия — ${result ? 'Да' : 'Нет'} · ${describe(node.config.condition!)}`;
         break;
       }
       case 'switch': {
@@ -302,11 +320,18 @@ export function stepSimulation(previous: Simulation): Simulation {
         break;
       }
       case 'action':
-        message = applyAction(run, node);
+        message = applyAction(run, node, token);
+        if (run.pending.some(item => item.nodeId === node.id && item.kind === 'task')) selected = [];
         break;
       case 'stage-transition':
-        changeStage(run, node.config.stageId!);
-        message = 'Лид переведён на целевой этап.';
+        message = applyAction(run, { ...node, config: { ...node.config, action: 'stage-transition' } }, token);
+        break;
+      case 'wait-field':
+        if (!fieldFilled(run.lead, node.config.field!)) {
+          run.pending.push({ id: `pending-${++run.sequence}`, nodeId: node.id, token, kind: 'field', message: `Ожидаем поле «${fieldTitle(run, node.config.field!)}»` });
+          record(run, node.id, run.pending.at(-1)!.message); status(run); return run;
+        }
+        message = `Поле «${fieldTitle(run, node.config.field!)}» заполнено.`;
         break;
       case 'parallel-split': {
         const group = `fork-${++run.sequence}`;
@@ -323,12 +348,14 @@ export function stepSimulation(previous: Simulation): Simulation {
         if (!frame || frame.joinId !== node.id)
           throw new Error('Объединение достигнуто без соответствующего разветвления.');
         const arrivals = run.arrivals[frame.group] ?? [];
+        if (run.releasedJoins?.includes(frame.group)) { selected = []; message = 'Поздняя ветка завершена; слияние уже продолжило поток.'; break; }
         if (arrivals.includes(frame.branch))
           throw new Error('Параллельная ветка пришла на объединение повторно.');
         arrivals.push(frame.branch);
         message = `Объединение веток — ${arrivals.length} из ${frame.expected}`;
-        if (arrivals.length === frame.expected) {
+        if (arrivals.length === frame.expected || node.config.joinMode === 'or') {
           delete run.arrivals[frame.group];
+          (run.releasedJoins ??= []).push(frame.group);
           token.frames.pop();
         } else {
           run.arrivals[frame.group] = arrivals;
@@ -365,6 +392,7 @@ export function stepSimulation(previous: Simulation): Simulation {
     run.completedNodes.push(node.id);
     follow(run, token, selected);
     record(run, node.id, message);
+    run.log.at(-1)!.input = input;
     status(run);
     if (run.status === 'error') record(run, node.id, 'Остались незавершённые параллельные ветки.');
   } catch (cause) {
@@ -381,7 +409,7 @@ export function resumePending(
   if (!['waiting', 'running'].includes(previous.status)) return previous;
   const run = structuredClone(previous);
   const pending = run.pending.find((item) => item.id === pendingId);
-  if (!pending || pending.kind === 'automation') return previous;
+  if (!pending || ['automation', 'field'].includes(pending.kind)) return previous;
   if ((pending.kind === 'approval') === (decision === 'continue')) return previous;
   run.pending = run.pending.filter((item) => item.id !== pendingId);
   if (pending.due) run.clock = Math.max(run.clock, pending.due);
@@ -395,7 +423,7 @@ export function resumePending(
     pending.nodeId,
     pending.kind === 'approval'
       ? `Решение — ${decision === 'approved' ? 'Согласовано' : 'Отклонено'}`
-      : pending.kind === 'duration'
+      : pending.kind === 'task' ? 'Задача завершена.' : pending.kind === 'duration'
         ? 'Виртуальное время перемотано. Ожидание завершено.'
         : `Тестовое событие «${eventOptions.find((option) => option.value === pending.event)?.label}» получено.`,
   );
@@ -404,20 +432,20 @@ export function resumePending(
 }
 function wakeFieldChecks(run: Simulation, field: string) {
   run.pending = run.pending.filter((item) => {
-    if (item.kind !== 'automation') return true;
+    if (!['automation', 'field'].includes(item.kind)) return true;
     const node = run.process.nodes.find((node) => node.id === item.nodeId);
-    if (!node?.config.triggers?.some((trigger) => trigger.field === field)) return true;
+    if (!node || !(item.kind === 'field' ? node.config.field === field : node.config.triggers?.some((trigger) => trigger.field === field))) return true;
     run.queue.push(item.token);
     return false;
   });
 }
 function changeField(run: Simulation, field: string, value: Value) {
-  if (run.lead.fields[field] === value) return;
+  if (JSON.stringify(run.lead.fields[field]) === JSON.stringify(value)) return;
   run.lead.fields[field] = value;
   wakeFieldChecks(run, field);
 }
 export function updateSimulationField(previous: Simulation, field: string, value: Value): Simulation {
-  if (['error', 'stopped'].includes(previous.status) || field === 'stage' || previous.lead.fields[field] === value)
+  if (['error', 'stopped'].includes(previous.status) || field === 'stage' || JSON.stringify(previous.lead.fields[field]) === JSON.stringify(value))
     return previous;
   const run = structuredClone(previous);
   changeField(run, field, value);
@@ -436,7 +464,8 @@ function matchesTrigger(run: Simulation, trigger: Omit<TriggerConfig, 'id'>): bo
     (!run.process.sourceStageId || run.process.sourceStageId === run.lead.stageId) &&
     trigger.event === run.event.kind &&
     fieldMatches &&
-    (trigger.event !== 'field-filled' || String(value ?? '').trim().length > 0) &&
+    (trigger.event !== 'field-filled' || present(value)) &&
+    (trigger.event !== 'stage-changed' || ((!('fromStageId' in trigger) || !trigger.fromStageId || trigger.fromStageId === run.event.fromStageId) && (!('stageId' in trigger) || !trigger.stageId || trigger.stageId === run.event.toStageId))) &&
     (trigger.event !== 'time' || run.clock >= Date.parse(trigger.scheduledAt ?? ''))
   );
 }

@@ -22,7 +22,8 @@ export function projectEmployment(s: HrmState, record: LeadRecord): EmploymentDa
 export const projectEmployments = (s: HrmState) => Object.fromEntries(Object.values(s.leads).filter(l => isEmploymentFunnel(s.funnels.find(f => f.id === l.funnelId))).map(l => [l.id, projectEmployment(s, l)!]));
 export function visibleFields(state: HrmState, lead: LeadRecord, includeStored = false): { definition: FieldDefinition; required: boolean; value: unknown; readOnly: boolean }[] {
   const funnel = state.funnels.find(f => f.id === lead.funnelId)!; const definitions = lead.snapshot?.definitions ?? Object.values(state.definitions);
-  const bindings = lead.snapshot?.bindings ?? funnel.bindings;
+  const bindings = [...(lead.snapshot?.bindings ?? funnel.bindings)];
+  if (!lead.snapshot) for (const def of definitions) if (def.source === 'custom' && def.scope === 'candidate' && !def.retired && !bindings.some(binding => binding.fieldId === def.id)) bindings.push({ fieldId: def.id, fromStageId: funnel.startStageId, enabled: true, required: !!def.required });
   const stage = funnel.stages.find(s => s.id === lead.stageId)?.order ?? 0;
   return bindings.flatMap(binding => {
     const def = definitions.find(d => d.id === binding.fieldId); if (!def) return [];

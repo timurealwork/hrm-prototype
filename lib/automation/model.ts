@@ -1,6 +1,7 @@
-import type { StageDefinition } from '../hrm/model.ts';
+import type { StageDefinition, FieldDefinition, FieldType } from '../hrm/model.ts';
 
 export const blockKinds = [
+  'lead-created', 'field-changed', 'stage-changed', 'assign-owner', 'notify', 'task', 'set-field', 'wait-field',
   'start',
   'automation',
   'trigger',
@@ -17,8 +18,8 @@ export const blockKinds = [
 export type BlockKind = (typeof blockKinds)[number];
 export type EventKind = 'lead-created' | 'stage-changed' | 'field-changed' | 'field-filled' | 'time';
 export type ActionKind = 'set-field' | 'assign-owner' | 'stage-transition' | 'task' | 'notify';
-export type Operator = 'filled' | 'empty' | 'eq' | 'neq' | 'contains' | 'gt' | 'lt';
-export type Value = string | number | boolean;
+export type Operator = 'filled' | 'empty' | 'eq' | 'neq' | 'contains' | 'gt' | 'lt' | 'in';
+export type Value = unknown;
 export type Predicate = { id: string; type: 'rule'; field: string; operator: Operator; value: string };
 export type ConditionGroup = {
   id: string;
@@ -35,6 +36,7 @@ export type ActionConfig = {
   owner?: string;
   stageId?: string;
   message?: string;
+  typedValue?: unknown;
 };
 export type BlockConfig = {
   triggers?: TriggerConfig[];
@@ -54,7 +56,22 @@ export type BlockConfig = {
   minutes?: number;
   scheduledAt?: string;
   joinId?: string;
+  fromStageId?: string;
+  typedValue?: unknown;
+  recipient?: string;
+  subject?: string;
+  creator?: string;
+  startsAt?: string;
+  endsAt?: string;
+  deadline?: string;
+  important?: boolean;
+  allowDeadlineChange?: boolean;
+  plannedMinutes?: number;
+  tags?: string[];
+  waitForTask?: boolean;
+  joinMode?: 'and' | 'or';
 };
+export type Port = { id: string; title: string };
 export type AutomationNode = {
   id: string;
   kind: BlockKind;
@@ -62,8 +79,10 @@ export type AutomationNode = {
   description: string;
   position: { x: number; y: number };
   config: BlockConfig;
+  inputs?: Port[];
+  outputs?: Port[];
 };
-export type AutomationEdge = { id: string; source: string; target: string; branch: string; title: string };
+export type AutomationEdge = { id: string; source: string; target: string; branch: string; title: string; targetPort?: string };
 export type Automation = {
   id: string;
   name: string;
@@ -73,6 +92,8 @@ export type Automation = {
   nodes: AutomationNode[];
   edges: AutomationEdge[];
   viewport: { x: number; y: number; zoom: number };
+  published?: Automation;
+  publishedAt?: string;
 };
 export type Issue = { message: string; nodeId?: string; edgeId?: string };
 export type TestLead = {
@@ -83,7 +104,7 @@ export type TestLead = {
   tasks: string[];
   notifications: string[];
 };
-export type SimulationEvent = { kind: EventKind; field: string; at: string };
+export type SimulationEvent = { kind: EventKind; field: string; at: string; fromStageId?: string; toStageId?: string };
 export const eventOptions: { value: EventKind; label: string }[] = [
   { value: 'lead-created', label: 'Создан лид' },
   { value: 'stage-changed', label: 'Изменён этап' },
@@ -91,7 +112,7 @@ export const eventOptions: { value: EventKind; label: string }[] = [
   { value: 'field-filled', label: 'Поле заполнено' },
   { value: 'time', label: 'Наступило время' },
 ];
-export type ProcessField = { value: string; label: string; type: 'text' | 'number' | 'stage' };
+export type ProcessField = { value: string; label: string; type: FieldType | 'stage'; definition?: FieldDefinition };
 export const fields: ProcessField[] = [
   { value: 'name', label: 'ФИО', type: 'text' },
   { value: 'phone', label: 'Телефон', type: 'text' },
@@ -115,6 +136,7 @@ export const operators: { value: Operator; label: string }[] = [
   { value: 'contains', label: 'Содержит' },
   { value: 'gt', label: 'Больше' },
   { value: 'lt', label: 'Меньше' },
+  { value: 'in', label: 'Входит в набор' },
 ];
 export const actionOptions: { value: ActionKind; label: string }[] = [
   { value: 'set-field', label: 'Изменить поле' },
@@ -124,6 +146,14 @@ export const actionOptions: { value: ActionKind; label: string }[] = [
   { value: 'notify', label: 'Уведомление' },
 ];
 export const blockCatalog: Record<BlockKind, { title: string; description: string; tone: string }> = {
+  'lead-created': { title: 'Создан лид', description: 'Запуск при создании участия', tone: 'info' },
+  'field-changed': { title: 'Изменено поле', description: 'Запуск при изменении значения', tone: 'info' },
+  'stage-changed': { title: 'Смена этапа', description: 'Запуск при реальном переходе', tone: 'info' },
+  'assign-owner': { title: 'Назначить ответственного', description: 'Выбрать сотрудника', tone: 'brand' },
+  notify: { title: 'Уведомление', description: 'Отправить уведомление в приложение', tone: 'brand' },
+  task: { title: 'Создать задачу', description: 'Создать задачу и дождаться результата', tone: 'brand' },
+  'set-field': { title: 'Изменить поле', description: 'Сохранить значение поля', tone: 'brand' },
+  'wait-field': { title: 'Ожидать заполнения поля', description: 'Продолжить после заполнения без задачи', tone: 'info' },
   automation: {
     title: 'Автоматизация',
     description: 'Проверка заполненности полей и последовательность действий',
@@ -157,6 +187,14 @@ export function newGroup(): ConditionGroup {
 }
 export function createNode(kind: BlockKind, position: AutomationNode['position']): AutomationNode {
   const defaults: Partial<Record<BlockKind, BlockConfig>> = {
+    'lead-created': { event: 'lead-created' },
+    'field-changed': { event: 'field-changed' },
+    'stage-changed': { event: 'stage-changed' },
+    'assign-owner': { action: 'assign-owner' },
+    notify: { action: 'notify', subject: '', message: '' },
+    task: { action: 'task', subject: '', message: '', waitForTask: true },
+    'set-field': { action: 'set-field' },
+    'parallel-join': { joinMode: 'and' },
     automation: {
       triggerMode: 'and',
       triggers: [{ id: crypto.randomUUID(), event: 'field-filled' }],
@@ -179,6 +217,7 @@ export function createNode(kind: BlockKind, position: AutomationNode['position']
   };
 }
 export function ports(node: AutomationNode): { id: string; title: string }[] {
+  if (node.outputs) return node.outputs;
   switch (node.kind) {
     case 'end':
       return [];
@@ -202,8 +241,8 @@ export function ports(node: AutomationNode): { id: string; title: string }[] {
   }
 }
 export function createAutomation(): Automation {
-  const start = createNode('start', { x: 300, y: 60 });
-  const trigger = createNode('automation', { x: 300, y: 240 });
+  const start = createNode('lead-created', { x: 300, y: 60 });
+  const trigger = createNode('notify', { x: 300, y: 240 });
   const end = createNode('end', { x: 300, y: 600 });
   return {
     id: crypto.randomUUID(),
@@ -222,9 +261,26 @@ export function entryNodes(process: Automation): AutomationNode[] {
   return process.nodes.filter(
     (node) =>
       node.kind === 'start' ||
-      (['trigger', 'automation'].includes(node.kind) &&
+      (['trigger', 'automation', 'lead-created', 'field-changed', 'stage-changed'].includes(node.kind) &&
         !process.edges.some((edge) => edge.target === node.id)),
   );
+}
+
+export function inputPorts(node: AutomationNode): Port[] {
+  if (['start', 'lead-created', 'field-changed', 'stage-changed'].includes(node.kind)) return [];
+  return node.inputs ?? [{ id: 'input', title: 'Вход' }];
+}
+export function executionKind(kind: BlockKind): BlockKind {
+  if (['lead-created', 'field-changed', 'stage-changed'].includes(kind)) return 'trigger';
+  if (['assign-owner', 'notify', 'task', 'set-field'].includes(kind)) return 'action';
+  return kind;
+}
+export function operatorsForType(type: ProcessField['type']): Operator[] {
+  if (['file', 'repeat', 'richtext'].includes(type)) return ['filled', 'empty'];
+  if (['number', 'money', 'date', 'datetime', 'time'].includes(type)) return ['filled', 'empty', 'eq', 'neq', 'gt', 'lt'];
+  if (['boolean', 'employee', 'entity', 'choice'].includes(type)) return ['filled', 'empty', 'eq', 'neq'];
+  if (type === 'enum') return ['filled', 'empty', 'eq', 'neq', 'in'];
+  return ['filled', 'empty', 'eq', 'neq', 'contains'];
 }
 
 export function fieldToStageAutomation(field: string, stageId: string, stageTitle: string): Automation {

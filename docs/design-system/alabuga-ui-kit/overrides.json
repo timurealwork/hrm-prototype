@@ -1,0 +1,451 @@
+{
+  "packageName": "@games-alabuga/ui-kit",
+  "omitExports": [
+    "Color",
+    "Size",
+    "Type",
+    "cn",
+    "mergeStyleWithVerticalPadding",
+    "SidebarTypes",
+    "TEXT_VARIANTS",
+    "TEXT_COLOR_CATEGORIES",
+    "TEXT_COLOR_SHADES",
+    "TEXT_VARIANT_CATEGORY",
+    "COLOR_CATEGORY_TOKEN",
+    "tableStyles",
+    "createColumnHelper",
+    "getCoreRowModel",
+    "getSortedRowModel",
+    "getFilteredRowModel",
+    "getPaginationRowModel"
+  ],
+  "attachTo": {
+    "useDataTableFilters": "table-filters",
+    "dataTableFilter": "table-filters",
+    "getDataTableFilterDefaultValues": "table-filters",
+    "createDataTableColumnHelper": "table-filter-settings",
+    "DataTableListFilter": "table-filter-settings",
+    "DataTableDateFilter": "table-filter-settings",
+    "DataTableDateRangeFilter": "table-filter-settings",
+    "DataTableNumberRangeFilter": "table-filter-settings",
+    "DataTableCustomFilter": "table-filter-settings",
+    "DataTableFilterRenderer": "table-filter-settings"
+  },
+  "extraEntries": [
+    {
+      "id": "file-tile-preview",
+      "exportName": "FileTilePreview",
+      "group": "Data Display",
+      "title": "FileTilePreview",
+      "typesFile": "src/shared/FileTilePreview/FileTilePreview.tsx",
+      "typesName": "FileTilePreviewProps"
+    },
+    {
+      "id": "ui-kit-provider",
+      "exportName": "UIKitProvider",
+      "relatedExports": ["ThemeProvider", "ScreenProvider", "LanguageProvider"],
+      "group": "Setup",
+      "title": "UIKitProvider",
+      "typesFile": "src/providers/KitProvider.tsx",
+      "typesName": "KitProviderProps"
+    },
+    {
+      "id": "use-ui-controller",
+      "exportName": "useUiController",
+      "relatedExports": [
+        "uiController",
+        "useOverlayController",
+        "overlayController"
+      ],
+      "group": "Setup",
+      "title": "useUiController",
+      "typesFile": "src/hooks/useUiController.ts",
+      "typesName": "UiController"
+    },
+    {
+      "id": "hooks",
+      "exportName": "useTheme",
+      "relatedExports": [
+        "useScreenSize",
+        "useLanguage",
+        "useDraftState",
+        "useDebouncedValue"
+      ],
+      "group": "Setup",
+      "title": "Hooks"
+    },
+    {
+      "id": "table-filters",
+      "exportName": "useDataTableFilters",
+      "group": "Data Display",
+      "title": "Table Filters"
+    },
+    {
+      "id": "table-filter-settings",
+      "exportName": "createDataTableColumnHelper",
+      "group": "Data Display",
+      "title": "Table Filter Settings"
+    }
+  ],
+  "components": {
+    "file-tile-preview": {
+      "useWhen": "Компактная плитка локального File с удалением и встроенным просмотром изображения, видео или PDF. Для остальных файлов отображаются имя, размер и иконка. disabled скрывает удаление, сохраняя просмотр.",
+      "doNotUse": "Выбор файлов — InputFiles или InputFileDrop. Галерея изображений — Photo.",
+      "related": ["input-files", "input-file-drop", "photo"],
+      "example": "import { FileTilePreview, type FileTilePreviewProps } from \"@games-alabuga/ui-kit\";\n\nfunction AttachmentPreview({ file, onRemove }: FileTilePreviewProps) {\n  return <FileTilePreview file={file} onRemove={onRemove} />;\n}"
+    },
+    "ui-kit-provider": {
+      "useWhen": "Корень приложения: тема, экран, язык, порталы Modal и Alert.",
+      "doNotUse": "Повторно оборачивать отдельные страницы, если провайдер уже на root.",
+      "related": ["use-ui-controller", "hooks", "modal", "alert"],
+      "example": "import { UIKitProvider } from \"@games-alabuga/ui-kit\";\nimport \"@games-alabuga/ui-kit/styles.css\";\n\n<UIKitProvider>\n  <App />\n</UIKitProvider>"
+    },
+    "use-ui-controller": {
+      "useWhen": "Показать Modal или Alert из обработчика без локального open-стейта.",
+      "doNotUse": "Локальный диалог с open/onOpenChange — Modal. Тост на странице как блок — Alert.",
+      "related": ["modal", "alert", "ui-kit-provider"],
+      "example": "import { Button, useUiController } from \"@games-alabuga/ui-kit\";\n\nconst { showModal, showAlert } = useUiController();\nshowAlert(\"Сохранено\", \"success\");"
+    },
+    "hooks": {
+      "useWhen": "Тема (useTheme), брейкпоинт (useScreenSize), язык (useLanguage), черновик фильтра (useDraftState), debounce (useDebouncedValue).",
+      "doNotUse": "Оверлеи — useUiController. Состояние таблицы — useTable / useDataTableFilters.",
+      "related": ["ui-kit-provider", "use-ui-controller", "theme-switcher"],
+      "example": "import {\n  useTheme,\n  useScreenSize,\n  useLanguage,\n  useDraftState,\n  useDebouncedValue,\n} from \"@games-alabuga/ui-kit\";\n\nconst { theme, setTheme } = useTheme();\nconst { isMobile } = useScreenSize();\nconst { language } = useLanguage();\nconst { draft, setDraft, apply } = useDraftState({ defaultValue: \"\" });\nconst { debouncedValue, setValue } = useDebouncedValue(\"\", { delay: 300 });"
+    },
+    "button": {
+      "useWhen": "Триггер действия, submit, ссылка через asChild, кнопка с текстом и опциональными иконками.",
+      "doNotUse": "Только иконка без текста — IconButton. Меню действий — ButtonDrop или ActionPopover. Закрытие оверлея — CloseBtn.",
+      "related": ["icon-button", "button-drop", "copy-link"],
+      "example": "import { Button, Color, Size, Type } from \"@games-alabuga/ui-kit\";\nimport { Plus } from \"lucide-react\";\n\n<Button type={Type.Fill} color={Color.Brand} size={Size.Xs} iconLeft={Plus}>\n  Сохранить\n</Button>"
+    },
+    "icon-button": {
+      "useWhen": "Квадратная кнопка-иконка (toolbar, табличные действия, compact controls).",
+      "doNotUse": "Кнопка с текстом — Button. Для icon-only у Button есть iconOnly, но предпочтителен IconButton.",
+      "related": ["button", "close-btn"],
+      "example": "import { IconButton, IconButtonType, Color, Size } from \"@games-alabuga/ui-kit\";\nimport { Settings } from \"lucide-react\";\n\n<IconButton icon={Settings} type={IconButtonType.flat} color={Color.Brand} size={Size.Sm} />"
+    },
+    "button-drop": {
+      "exportName": "ButtonDrop",
+      "group": "UI Kit",
+      "useWhen": "Кнопка, которая открывает меню выбора или список действий (dropdown).",
+      "doNotUse": "Один выбор из формы — Select. Произвольное меню у строки — ActionPopover. Кнопка без меню — Button.",
+      "related": ["button", "select", "action-popover"],
+      "example": "import { ButtonDrop, Color, Size, Type } from \"@games-alabuga/ui-kit\";\n\n<ButtonDrop\n  type={Type.Outline}\n  color={Color.Brand}\n  size={Size.Sm}\n  items={[{ label: \"Редактировать\", value: \"edit\" }]}\n/>"
+    },
+    "copy-link": {
+      "useWhen": "Скопировать URL или строку в буфер с готовым UI.",
+      "doNotUse": "Обычное действие без копирования — Button.",
+      "related": ["button"]
+    },
+    "close-btn": {
+      "useWhen": "Системная кнопка закрытия оверлея/плашки.",
+      "doNotUse": "Произвольное иконочное действие — IconButton.",
+      "related": ["icon-button", "modal"]
+    },
+    "text": {
+      "useWhen": "Типографика дизайн-системы вместо сырых h1/p с произвольными классами.",
+      "doNotUse": "Интерактивные контролы. Для подписи поля — Label / FieldLabel.",
+      "related": ["label", "field"],
+      "example": "import { Text, TextVariant, TextColor, TextShade } from \"@games-alabuga/ui-kit\";\n\n<Text as=\"p\" variant={TextVariant.B2} color={TextColor.Basic} shade={TextShade.Secondary}>\n  Подпись\n</Text>"
+    },
+    "label": {
+      "useWhen": "Подпись к полю или бейдж-лейбл.",
+      "doNotUse": "Абзац текста — Text. Обёртка поля с hint/error — FieldLabel / FieldWrapper. Чип-фильтр — Chips / Tag.",
+      "related": ["text", "field", "tag", "chips"]
+    },
+    "field": {
+      "exportName": "FieldWrapper",
+      "title": "Field",
+      "group": "Data Entry",
+      "useWhen": "Сборка поля: FieldLabel, FieldHint, FieldWrapper вокруг кастомного контрола.",
+      "doNotUse": "Готовый Input/Select уже содержат label/hint. Декоративный бейдж — Label.",
+      "related": ["label", "input", "text"],
+      "example": "import { FieldLabel, FieldHint, FieldWrapper, Size } from \"@games-alabuga/ui-kit\";\n\n<FieldWrapper size={Size.Sm} label=\"Имя\" hint=\"Как в паспорте\">\n  {children}\n</FieldWrapper>"
+    },
+    "avatar": {
+      "related": ["icon-avatar", "user-item"]
+    },
+    "icon-avatar": {
+      "exportName": "IconAvatar",
+      "group": "UI Kit",
+      "useWhen": "Аватар-плейсхолдер с Lucide-иконкой, без фото пользователя.",
+      "doNotUse": "Фото/инициалы пользователя — Avatar. Пункт с именем — UserItem.",
+      "related": ["avatar", "user-item"]
+    },
+    "card": {
+      "useWhen": "Составная карточка для контента, метаданных и действий. API: Card.Header, HeaderText, Title, Subtitle, Actions, Content, Footer. Title и Subtitle наследуют size ближайшего Card и принимают настройки Text. Порядок секций задаётся JSX; прежние title/subtitle/actionSlot поддерживаются. См. [паттерн композиции](../references/compound-card-start-block.md).",
+      "related": ["block", "start-block", "text"],
+      "example": "import { Card, Text, Size } from \"@games-alabuga/ui-kit\";\n\n<Card size={Size.Sm}>\n  <Card.Header>\n    <Card.HeaderText>\n      <Card.Title as=\"h2\">Проект</Card.Title>\n      <Card.Subtitle>Команда разработки</Card.Subtitle>\n    </Card.HeaderText>\n  </Card.Header>\n  <Card.Content><Text>Содержимое проекта</Text></Card.Content>\n  <Card.Footer><Text>Обновлено сегодня</Text></Card.Footer>\n</Card>"
+    },
+    "start-block": {
+      "useWhen": "Составной блок начала раздела с поиском, действиями и вкладками. API: StartBlock.Header, Toolbar, Search, Actions, Tabs, Content. sticky закрепляет блок в ближайшей области прокрутки; stickyOffset задаёт отступ в px; elevated позволяет явно управлять тенью. По умолчанию тень появляется после закрепления при прокрутке. См. [паттерн композиции](../references/compound-card-start-block.md).",
+      "doNotUse": "Самостоятельная карточка контента — Card. Встроенную панель Table не дублируйте без требования продукта.",
+      "related": ["card", "app-layout", "input", "tab"],
+      "example": "import { StartBlock, Input, Text, TextVariant, Size } from \"@games-alabuga/ui-kit\";\n\n<StartBlock sticky>\n  <StartBlock.Header><Text as=\"h2\" variant={TextVariant.H1}>Проекты</Text></StartBlock.Header>\n  <StartBlock.Toolbar>\n    <StartBlock.Search><Input size={Size.Sm} placeholder=\"Поиск\" aria-label=\"Поиск проектов\" /></StartBlock.Search>\n  </StartBlock.Toolbar>\n</StartBlock>"
+    },
+    "block": {
+      "exportName": "Block",
+      "group": "UI Kit",
+      "useWhen": "Контейнер-секция (basic/secondary) с размером, без карточной семантики Card.",
+      "doNotUse": "Карточка с метаданными и действиями — Card. Раскрываемый блок — AccordionBlock.",
+      "related": ["card", "accordion-block"]
+    },
+    "input": {
+      "useWhen": "Короткий текст: email, имя, поиск, однострочное поле с label/hint/иконками.",
+      "doNotUse": "Число — InputNumber. Пароль — InputPassword. Телефон — InputPhone. Длинный текст — TextArea. Теги — InputTag / MultiTag. Поиск с подсказками — SearchAutocomplete. Чат — InputMessage.",
+      "related": [
+        "input-number",
+        "input-password",
+        "text-area",
+        "input-phone",
+        "search-autocomplete",
+        "input-message"
+      ],
+      "example": "import { Input } from \"@games-alabuga/ui-kit\";\n\n<Input label=\"Email\" placeholder=\"mail@alabuga.ru\" />"
+    },
+    "search-autocomplete": {
+      "exportName": "SearchAutocomplete",
+      "group": "Data Entry",
+      "useWhen": "Строка поиска с автокомплитом (значение + onValueChange), без label/hint Input.",
+      "doNotUse": "Обычное текстовое поле — Input. Выбор из списка опций — Select.",
+      "related": ["input", "select"]
+    },
+    "input-number": {
+      "useWhen": "Числовой ввод со степперами / compact-вариантом.",
+      "doNotUse": "Свободный текст — Input. Диапазон в таблице — Table numberRange filter.",
+      "related": ["input"]
+    },
+    "input-password": {
+      "useWhen": "Пароль с hide/show.",
+      "doNotUse": "Обычный текст — Input.",
+      "related": ["input"]
+    },
+    "pin-input": {
+      "useWhen": "OTP / код подтверждения из нескольких ячеек.",
+      "doNotUse": "Обычная строка — Input.",
+      "related": ["input"]
+    },
+    "input-phone": {
+      "useWhen": "Телефон с маской и форматом.",
+      "doNotUse": "Свободный текст — Input.",
+      "related": ["input"]
+    },
+    "text-area": {
+      "useWhen": "Многострочный текст (комментарий, описание).",
+      "doNotUse": "Однострочное поле — Input. Чат с вложениями — InputMessage.",
+      "related": ["input", "input-message"]
+    },
+    "input-message": {
+      "exportName": "InputMessage",
+      "group": "Data Entry",
+      "useWhen": "Поле чата: текст, вложения, отправка, лимит файлов.",
+      "doNotUse": "Обычный многострочный ввод без send/файлов — TextArea. Загрузка файлов формы — InputFiles / InputFileDrop.",
+      "related": ["text-area", "input-files", "input-file-drop"],
+      "example": "import { InputMessage } from \"@games-alabuga/ui-kit\";\n\n<InputMessage placeholder=\"Сообщение\" onSend={(value, files) => send(value, files)} />"
+    },
+    "select": {
+      "useWhen": "Один выбор из списка опций.",
+      "doNotUse": "Несколько значений — MultiSelect. Теги — MultiTag. Меню действий у кнопки — ButtonDrop / ActionPopover.",
+      "related": ["multi-select", "multi-tag", "button-drop"]
+    },
+    "multi-select": {
+      "useWhen": "Несколько значений из списка опций.",
+      "doNotUse": "Один выбор — Select. Редактируемые теги — MultiTag / InputTag.",
+      "related": ["select", "multi-tag"]
+    },
+    "input-tag": {
+      "useWhen": "Пользователь вводит произвольные теги.",
+      "doNotUse": "Выбор из готового списка — MultiSelect / MultiTag.",
+      "related": ["multi-tag", "multi-select"]
+    },
+    "multi-tag": {
+      "useWhen": "Набор тегов из известных опций.",
+      "doNotUse": "Свободный ввод тегов — InputTag. Опции без тегового UI — MultiSelect.",
+      "related": ["input-tag", "multi-select"]
+    },
+    "check-box": {
+      "useWhen": "Независимый boolean (согласия, флаги строки).",
+      "doNotUse": "Один из взаимоисключающих вариантов — Radio. Вкл/выкл настройки — Switcher. Частичный выбор группы — MinusCheckBox.",
+      "related": ["minus-check-box", "radio", "switcher"]
+    },
+    "minus-check-box": {
+      "useWhen": "Три состояния выбора, включая indeterminate (выбрать все в группе).",
+      "doNotUse": "Обычный boolean — CheckBox.",
+      "related": ["check-box"]
+    },
+    "radio": {
+      "useWhen": "Ровно один вариант из небольшой группы.",
+      "doNotUse": "Независимые флаги — CheckBox. Длинный список — Select. Сегменты — Segmented.",
+      "related": ["check-box", "select", "segmented"]
+    },
+    "switcher": {
+      "useWhen": "Переключатель настройки вкл/выкл.",
+      "doNotUse": "Согласие в форме — CheckBox. Несколько режимов — Segmented.",
+      "related": ["check-box", "segmented"]
+    },
+    "slider": {
+      "useWhen": "Числовой ползунок (громкость, прогресс ввода).",
+      "doNotUse": "Диапазон дат — DateRange. Число с клавиатуры — InputNumber.",
+      "related": ["input-number"]
+    },
+    "date-picker": {
+      "exportName": "DatePicker",
+      "group": "Data Entry",
+      "useWhen": "Одна дата в поле формы (инпут + календарь, format, clear).",
+      "doNotUse": "Календарная сетка без поля — Calendar. Диапазон — DateRange. Только время — TimePicker.",
+      "related": ["calendar", "date-range", "time-picker"],
+      "example": "import { DatePicker, Size } from \"@games-alabuga/ui-kit\";\n\n<DatePicker label=\"Дата\" size={Size.Sm} onChangeDate={(date) => setDate(date)} />"
+    },
+    "date-range": {
+      "useWhen": "DateRange используется для выбора диапазона дат и, при необходимости, времени для каждой границы диапазона.",
+      "related": ["date-picker", "calendar", "time-picker"]
+    },
+    "calendar": {
+      "useWhen": "Календарная сетка выбора даты.",
+      "doNotUse": "Диапазон дат — DateRange. Дата в поле формы — DatePicker. Фильтр с Apply/Reset — CalendarFilterPanel.",
+      "related": ["date-range", "date-picker", "calendar-filter"]
+    },
+    "calendar-filter": {
+      "exportName": "CalendarFilterPanel",
+      "group": "Data Entry",
+      "useWhen": "Панель фильтра по одной дате с Apply/Reset (черновик + календарь).",
+      "doNotUse": "Дата в форме — DatePicker. Сетка без футера фильтра — Calendar. Диапазон — DateRange.",
+      "related": ["calendar", "date-picker", "filter"]
+    },
+    "time-picker": {
+      "useWhen": "Выбор времени.",
+      "doNotUse": "Дата — DatePicker / DateRange. Таймлайн — TimeBar.",
+      "related": ["time-bar", "date-range", "date-picker"]
+    },
+    "cascader": {
+      "useWhen": "Иерархический выбор (дерево опций).",
+      "doNotUse": "Плоский список — Select / MultiSelect.",
+      "related": ["select", "multi-select"]
+    },
+    "filter": {
+      "exportName": "FilterPanel",
+      "useWhen": "Панель FilterPanel для набора фильтров.",
+      "doNotUse": "Фильтры внутри Table — useDataTableFilters. Список опций с поиском — FilterList.",
+      "related": ["filter-list", "table-filters", "calendar-filter"]
+    },
+    "filter-list": {
+      "useWhen": "Список опций фильтра с поиском/группами (не грид).",
+      "doNotUse": "Таблица данных — Table. Колоночные фильтры грида — table-filters.",
+      "related": ["filter", "table-filters"]
+    },
+    "modal": {
+      "useWhen": "Диалог, который блокирует страницу: подтверждение, короткая форма, iceBox/dialog. Из обработчика — modalController / useUiController().showModal.",
+      "doNotUse": "Подсказка у элемента — Tooltip. Неблокирующая панель у триггера — Popover. Меню действий — ActionPopover.",
+      "related": ["popover", "action-popover", "tooltip", "use-ui-controller"],
+      "example": "import { Button, useUiController } from \"@games-alabuga/ui-kit\";\n\nfunction Example() {\n  const { showModal } = useUiController();\n  return (\n    <Button\n      onClick={() =>\n        showModal({\n          title: \"Удалить запись?\",\n          content: \"Действие нельзя отменить.\",\n        })\n      }\n    >\n      Удалить\n    </Button>\n  );\n}"
+    },
+    "popover": {
+      "useWhen": "Всплывающая панель у якоря (фильтры, короткие формы, списки).",
+      "doNotUse": "Блокирующий диалог — Modal. Меню действий с пунктами — ActionPopover. Только текст-подсказка — Tooltip.",
+      "related": ["action-popover", "modal", "tooltip"]
+    },
+    "action-popover": {
+      "useWhen": "Меню действий (редактировать / удалить / ещё) у кнопки или строки.",
+      "doNotUse": "Произвольный контент — Popover. Выбор значения — Select / ButtonDrop.",
+      "related": ["popover", "button", "button-drop"]
+    },
+    "tooltip": {
+      "useWhen": "Короткая подсказка при hover/focus.",
+      "doNotUse": "Интерактивный контент — Popover. Важное подтверждение — Modal.",
+      "related": ["popover", "modal"]
+    },
+    "table": {
+      "useWhen": "Табличные данные: сортировка, выбор строк, inline-edit, виртуализация, дозагрузка.",
+      "doNotUse": "Фасетный список фильтров без грида — FilterList. Настройки колонок — TableColumnsModal.",
+      "related": [
+        "table-filters",
+        "table-filter-settings",
+        "table-columns-modal",
+        "filter-list"
+      ],
+      "example": "import {\n  Table,\n  useTable,\n  createDataTableColumnHelper,\n} from \"@games-alabuga/ui-kit\";\n\nconst columnHelper = createDataTableColumnHelper<Row>();"
+    },
+    "table-filters": {
+      "exportName": "useDataTableFilters",
+      "useWhen": "Фильтры Table через useDataTableFilters и column filter config.",
+      "doNotUse": "Отдельный фасетный список вне таблицы — FilterList. Саму таблицу не заменяет.",
+      "related": ["table", "table-filter-settings", "filter-list"]
+    },
+    "table-filter-settings": {
+      "exportName": "createDataTableColumnHelper",
+      "useWhen": "Тип фильтра колонки: list, date, dateRange, numberRange, custom.",
+      "doNotUse": "Разметка самой таблицы — Table.",
+      "related": ["table", "table-filters"]
+    },
+    "table-columns-modal": {
+      "exportName": "TableColumnsModal",
+      "group": "Data Display",
+      "useWhen": "Модалка показа/скрытия колонок Table (value, onApply).",
+      "doNotUse": "Сама таблица — Table. Конфиг фильтра колонки — table-filter-settings.",
+      "related": ["table", "modal"]
+    },
+    "alert": {
+      "useWhen": "Статусное сообщение на странице или тост через alertController / showAlert.",
+      "doNotUse": "Блокирующий диалог — Modal. Постоянный маркетинговый блок — Banner.",
+      "related": ["banner", "modal", "use-ui-controller"],
+      "example": "import { useUiController } from \"@games-alabuga/ui-kit\";\n\nconst { showAlert } = useUiController();\nshowAlert(\"Изменения сохранены\", \"success\");"
+    },
+    "banner": {
+      "useWhen": "Постоянная плашка/промо/статус на странице.",
+      "doNotUse": "Временный тост — Alert / alertController.",
+      "related": ["alert"]
+    },
+    "account-menu": {
+      "exportName": "AccountMenu",
+      "group": "Navigation",
+      "useWhen": "Меню аккаунта в шапке: аватар, роль, язык, тема, logout, список действий.",
+      "doNotUse": "Простой аватар без меню — Avatar. Навигация приложения — Sidebar / Header.",
+      "related": ["header", "avatar", "theme-switcher"]
+    },
+    "header": {
+      "related": ["header-inside", "account-menu", "sidebar"]
+    },
+    "carousel": {
+      "exportName": "Carousel",
+      "group": "Data Display",
+      "useWhen": "Карусель слайдов с индикаторами, опциональным auto-swipe и полноэкранным просмотром по клику.",
+      "doNotUse": "Полноэкранный просмотр фото — Photo. Видео — Player. Просто набор карточек без слайдера — Card.",
+      "related": ["photo", "player", "card"]
+    },
+    "photo": {
+      "exportName": "Photo",
+      "group": "Data Display",
+      "useWhen": "Полноэкранный просмотр фото: листание, счётчик, поворот, скачивание, изменение и удаление.",
+      "doNotUse": "Карусель на странице — Carousel. Видео — Player.",
+      "related": ["carousel", "player", "modal"]
+    },
+    "player": {
+      "exportName": "Player",
+      "group": "Data Display",
+      "useWhen": "Видеоплеер (src обязателен) на базе kit-обёртки Vidstack.",
+      "doNotUse": "Галерея картинок — Carousel. Аудио/файл без видео — Download.",
+      "related": ["carousel", "download"]
+    },
+    "app-layout": {
+      "exportName": "AppLayout",
+      "group": "Layout",
+      "useWhen": "Каркас страницы: header, sidebar, контейнер ширины 640–1440 или fill.",
+      "doNotUse": "Только шапка — Header. Только боковая панель — Sidebar. Внутренний раздел — HeaderInside / InsideSidebar.",
+      "related": ["header", "sidebar", "app-loader"]
+    },
+    "app-loader": {
+      "exportName": "AppLoader",
+      "group": "Layout",
+      "useWhen": "Полноэкранный или контейнерный лоадер приложения (AppLoader / AppLoaderInContainer).",
+      "doNotUse": "Скелетон контента — Skeleton. Прогресс операции — ProgressBar / ProgressPie.",
+      "related": ["skeleton", "progress-bar", "app-layout"]
+    },
+    "theme-switcher": {
+      "exportName": "ThemeSwitcher",
+      "group": "Layout",
+      "useWhen": "Переключатель светлой/тёмной темы (нужен ThemeProvider / UIKitProvider).",
+      "doNotUse": "Программно сменить тему — useTheme. Сегменты не про тему — Segmented.",
+      "related": ["hooks", "ui-kit-provider", "account-menu"]
+    }
+  }
+}

@@ -7,3 +7,10 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## Alabuga UI Kit
+
+Before editing UI, read `docs/design-system/alabuga-ui-kit/skills/alabuga-ui-kit/SKILL.md`,
+its catalog, conventions, and the documentation for the components being used.
+Use the installed `@games-alabuga/ui-kit-dev-redesign` package; its public types
+take precedence over examples. Documentation snapshot: 0.0.324.

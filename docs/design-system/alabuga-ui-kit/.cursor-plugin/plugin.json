@@ -1,0 +1,9 @@
+{
+  "name": "alabuga-ui-kit",
+  "version": "1.0.0",
+  "description": "Use the Alabuga UI kit (@games-alabuga/ui-kit) instead of shadcn, MUI, or custom HTML. Catalog, conventions, and rules for Button, Input, Select, Table, Modal, and the rest of the design system.",
+  "author": {
+    "name": "Alabuga UI team"
+  },
+  "keywords": ["alabuga", "ui-kit", "design-system", "react", "components"]
+}

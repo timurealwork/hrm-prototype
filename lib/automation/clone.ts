@@ -1,9 +1,13 @@
 import type { Automation, ConditionGroup } from './model.ts';
 
-export function cloneAutomation(source: Automation, stageIds?: Map<string, string>): Automation {
+export function cloneAutomation(source: Automation, stageIds?: Map<string, string>, fieldIds?: Map<string, string>): Automation {
   const copy = structuredClone(source);
+  delete copy.published;
+  delete copy.publishedAt;
   const ids = new Map(copy.nodes.map((node) => [node.id, crypto.randomUUID()]));
   copy.id = crypto.randomUUID();
+  const field = (id: string | undefined) => id ? fieldIds?.get(id) ?? id : id;
+  const template = (text: string | undefined) => text?.replace(/\{\{([^}]+)\}\}/g, (_, id: string) => `{{${field(id)}}}`);
   if (copy.sourceStageId && stageIds)
     copy.sourceStageId = stageIds.get(copy.sourceStageId) ?? copy.sourceStageId;
   function remapGroup(group: ConditionGroup): ConditionGroup {
@@ -14,6 +18,7 @@ export function cloneAutomation(source: Automation, stageIds?: Map<string, strin
           ? remapGroup(child)
           : {
               ...child,
+              field: field(child.field)!,
               value: child.field === 'stage' ? (stageIds?.get(child.value) ?? child.value) : child.value,
             },
       ),
@@ -24,8 +29,15 @@ export function cloneAutomation(source: Automation, stageIds?: Map<string, strin
     id: ids.get(node.id)!,
     config: {
       ...node.config,
+      field: field(node.config.field),
+      message: template(node.config.message),
+      subject: template(node.config.subject),
+      triggers: node.config.triggers?.map(trigger => ({ ...trigger, field: field(trigger.field) })),
+      fromStageId: node.config.fromStageId ? stageIds?.get(node.config.fromStageId) ?? node.config.fromStageId : undefined,
       actions: node.config.actions?.map((action) => ({
         ...action,
+        field: field(action.field),
+        message: template(action.message),
         stageId: action.stageId ? (stageIds?.get(action.stageId) ?? action.stageId) : undefined,
         value:
           action.field === 'stage' && action.value

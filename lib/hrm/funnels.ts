@@ -70,6 +70,11 @@ export function duplicateFunnel(state: HrmState, sourceId: string) {
   ensureProgramFunnels(state, source.programId);
   const id = crypto.randomUUID();
   const stageIds = new Map(source.stages.map((stage, index) => [stage.id, id + ':' + index]));
+  const fieldIds = new Map<string, string>();
+  for (const definition of Object.values(state.definitions)) if (definition.source === 'custom' && definition.funnelId === sourceId) {
+    const fieldId = crypto.randomUUID(); fieldIds.set(definition.id, fieldId);
+    state.definitions[fieldId] = { ...structuredClone(definition), id: fieldId, key: fieldId, funnelId: id };
+  }
   const now = new Date().toISOString();
   const suffix = ' (копия)';
   state.funnels.push({
@@ -79,12 +84,12 @@ export function duplicateFunnel(state: HrmState, sourceId: string) {
     kind: isEmploymentFunnel(source) ? 'employment' : undefined,
     startStageId: stageIds.get(source.startStageId)!,
     stages: source.stages.map(stage => ({ ...stage, id: stageIds.get(stage.id)! })),
-    automations: source.automations?.map(process => cloneAutomation(process, stageIds)),
+    automations: source.automations?.map(process => cloneAutomation(process, stageIds, fieldIds)),
     graph: source.graph ? {
       ...structuredClone(source.graph),
       nodes: source.graph.nodes.map(node => ({ ...node, id: id + ':' + node.id, stageId: stageIds.get(node.stageId)! })),
       edges: source.graph.edges.map(edge => ({ ...edge, id: id + ':' + edge.id, source: id + ':' + edge.source, target: id + ':' + edge.target })),
     } : undefined,
-    bindings: source.bindings.map(binding => ({ ...binding, fromStageId: stageIds.get(binding.fromStageId) ?? binding.fromStageId })),
+    bindings: source.bindings.map(binding => ({ ...binding, fieldId: fieldIds.get(binding.fieldId) ?? binding.fieldId, fromStageId: stageIds.get(binding.fromStageId) ?? binding.fromStageId })),
   });
 }

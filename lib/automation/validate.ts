@@ -4,6 +4,9 @@ import {
   fields,
   operators,
   ports,
+  inputPorts,
+  executionKind,
+  operatorsForType,
   type Automation,
   type BlockKind,
   type BlockConfig,
@@ -11,8 +14,9 @@ import {
   type Issue,
   type ProcessField,
 } from './model.ts';
+import { validateFieldValue } from '../hrm/custom-fields.ts';
 
-export function validateConditions(group: ConditionGroup, depth = 0): string[] {
+export function validateConditions(group: ConditionGroup, depth = 0, processFields: ProcessField[] = fields): string[] {
   if (depth > 8) return ['Вложенность условий превышает 8 уровней.'];
   if (
     !group ||
@@ -23,19 +27,26 @@ export function validateConditions(group: ConditionGroup, depth = 0): string[] {
   )
     return ['Заполните группу условий.'];
   return group.children.flatMap((rule) => {
-    if (rule.type === 'group') return validateConditions(rule, depth + 1);
-    const field = fields.find((item) => item.value === rule.field);
-    if (!field || !operators.some((item) => item.value === rule.operator))
+    if (rule.type === 'group') return validateConditions(rule, depth + 1, processFields);
+    const field = processFields.find((item) => item.value === rule.field);
+    if (!field || !operators.some((item) => item.value === rule.operator) || !operatorsForType(field.type).includes(rule.operator))
       return ['Выберите поле и оператор.'];
     if (['filled', 'empty'].includes(rule.operator)) return [];
     if (!rule.value.trim()) return ['Укажите значение условия.'];
     if (
       ['gt', 'lt'].includes(rule.operator) &&
-      (field.type !== 'number' || !Number.isFinite(Number(rule.value)))
+      (['number', 'money'].includes(field.type) && !Number.isFinite(Number(rule.value)))
     )
       return ['Числовое сравнение требует числовое поле и значение.'];
     if (field.type === 'number' && !Number.isFinite(Number(rule.value)))
       return ['Укажите числовое значение.'];
+    if (field.definition && ['date', 'datetime', 'time', 'boolean', 'enum', 'choice', 'email', 'url'].includes(field.type)) {
+      const values = rule.operator === 'in' ? rule.value.split(',').map(value => value.trim()) : [rule.value];
+      for (const value of values) {
+        const error = validateFieldValue({ ...field.definition, multiple: false, required: false }, field.type === 'boolean' ? value === 'true' ? true : value === 'false' ? false : value : value, false);
+        if (error) return [error];
+      }
+    }
     return [];
   });
 }
@@ -45,6 +56,7 @@ export function connectionIssue(
   target: string,
   branch: string,
   excluding?: string,
+  targetPort?: string,
 ): string {
   const from = process.nodes.find((node) => node.id === source);
   const to = process.nodes.find((node) => node.id === target);
@@ -52,14 +64,19 @@ export function connectionIssue(
   if (source === target) return 'Блок нельзя соединить с самим собой.';
   if (!ports(from).some((port) => port.id === branch) || to.kind === 'start')
     return 'Несовместимые точки подключения.';
+  if (!inputPorts(to).some(port => port.id === (targetPort ?? 'input'))) return 'Вход отсутствует или недоступен для этого типа блока.';
   const others = process.edges.filter((edge) => edge.id !== excluding);
   if (others.some((edge) => edge.source === source && edge.target === target && edge.branch === branch))
     return 'Такая связь уже существует.';
   if (
-    from.kind !== 'parallel-split' &&
+    (from.kind !== 'parallel-split' || !!from.outputs) &&
     others.some((edge) => edge.source === source && edge.branch === branch)
   )
     return 'Этот выход уже подключён. Измените существующую связь.';
+  if (targetPort && to.inputs && others.some(edge => edge.target === target && (edge.targetPort ?? 'input') === targetPort)) return 'Этот вход уже подключён.';
+  const visited = new Set<string>();
+  function reaches(id: string): boolean { if (id === source) return true; if (visited.has(id)) return false; visited.add(id); return others.filter(edge => edge.source === id).some(edge => reaches(edge.target)); }
+  if (reaches(target)) return 'Обнаружен цикл. Обратная связь недопустима.';
   return '';
 }
 export function validateAutomation(
@@ -83,7 +100,7 @@ export function validateAutomation(
     add('Укажите одну точку запуска — начало или триггер без входящих связей.', starts[0]?.id);
   if (!process.nodes.some((node) => node.kind === 'end')) add('Добавьте блок «Завершение».');
   for (const edge of process.edges) {
-    const message = connectionIssue(process, edge.source, edge.target, edge.branch, edge.id);
+    const message = connectionIssue(process, edge.source, edge.target, edge.branch, edge.id, edge.targetPort);
     if (message) add(message, edge.source, edge.id);
   }
   const byId = new Map(process.nodes.map((node) => [node.id, node]));
@@ -114,6 +131,14 @@ export function validateAutomation(
     const fail = (message: string) =>
       add(`${node.title || blockCatalog[node.kind].title} — ${message}`, node.id);
     const config = node.config;
+    if (node.kind === 'parallel-split' && node.outputs && node.outputs.length < 2) fail('добавьте минимум два выхода.');
+    if (node.kind === 'parallel-join' && node.inputs && node.inputs.length < 2) fail('добавьте минимум два входа.');
+    for (const list of [inputPorts(node), ports(node)]) {
+      if (new Set(list.map(port => port.id)).size !== list.length || list.some(port => !port.id || !port.title.trim())) fail('порты должны иметь уникальные ID и названия.');
+    }
+    if (node.inputs && node.kind !== 'parallel-join') fail('изменяемые входы разрешены только у слияния.');
+    if (node.outputs && node.kind !== 'parallel-split') fail('изменяемые выходы разрешены только у разветвления.');
+    if (node.kind === 'parallel-join' && node.inputs) for (const port of node.inputs) if (!process.edges.some(edge => edge.target === node.id && (edge.targetPort ?? 'input') === port.id)) fail(`подключите вход «${port.title}».`);
     if (!node.title.trim()) fail('введите название блока.');
     if (![node.position.x, node.position.y].every(Number.isFinite)) fail('некорректное положение.');
     if (!reachable.has(node.id)) fail('блок недостижим от начала.');
@@ -174,8 +199,12 @@ function configIssues(
   processFields: ProcessField[],
 ): string[] {
   const messages: string[] = [];
+  const originalKind = kind;
+  kind = executionKind(kind);
   const fail = (message: string) => messages.push(message);
-  const validField = (field?: string) => fields.some((item) => item.value === field);
+  const validField = (field?: string) => processFields.some((item) => item.value === field);
+  if (originalKind === 'wait-field' && !validField(config.field)) fail('выберите поле ожидания.');
+  if (originalKind === 'parallel-join' && config.joinMode && !['and', 'or'].includes(config.joinMode)) fail('выберите И или ИЛИ.');
   if (kind === 'trigger') {
     if (!config.event) fail('выберите событие.');
     if (['field-changed', 'field-filled'].includes(config.event ?? '') && !validField(config.field))
@@ -184,7 +213,7 @@ function configIssues(
       fail('укажите время запуска.');
   }
   if (kind === 'condition')
-    for (const message of config.condition ? validateConditions(config.condition) : ['Настройте условие.'])
+    for (const message of config.condition ? validateConditions(config.condition, 0, processFields) : ['Настройте условие.'])
       fail(message);
   if (kind === 'switch') {
     if (!validField(config.field)) fail('выберите поле.');
@@ -201,16 +230,30 @@ function configIssues(
         fail('возраст должен быть числом.');
       if (config.field === 'stage' && !stageIds.includes(config.value ?? ''))
         fail('выберите существующий этап.');
+      const definition = processFields.find(field => field.value === config.field)?.definition;
+      if (definition?.source === 'custom') { const error = validateFieldValue(definition, config.typedValue ?? config.value, false); if (error) fail(error); }
     }
     if (config.action === 'assign-owner' && !config.owner?.trim()) fail('укажите ответственного.');
-    if (['task', 'notify'].includes(config.action ?? '') && !config.message?.trim())
+    if (['task', 'notify'].includes(config.action ?? '') && !config.message?.trim() && !config.subject?.trim())
       fail('введите текст действия.');
+    if (originalKind === 'notify' && (!config.recipient?.trim() || !config.subject?.trim() || !config.message?.trim())) fail('укажите получателя, заголовок и текст уведомления.');
+    if (originalKind === 'task') {
+      if (!config.subject?.trim() || !config.owner?.trim() || !config.creator?.trim()) fail('укажите название, постановщика и исполнителя задачи.');
+      if (config.plannedMinutes !== undefined && (!Number.isFinite(config.plannedMinutes) || config.plannedMinutes < 0)) fail('плановое время не может быть отрицательным.');
+      for (const date of [config.startsAt, config.endsAt, config.deadline]) if (date && !Number.isFinite(Date.parse(date))) fail('укажите корректную дату задачи.');
+      if (config.startsAt && config.endsAt && config.startsAt > config.endsAt) fail('окончание задачи раньше начала.');
+    }
   }
   if (
     (kind === 'stage-transition' || config.action === 'stage-transition') &&
     !stageIds.includes(config.stageId ?? '')
   )
     fail('целевой этап отсутствует в воронке.');
+  if (kind === 'trigger' && config.event === 'stage-changed') {
+    if (config.fromStageId && !stageIds.includes(config.fromStageId)) fail('исходный этап отсутствует.');
+    if (config.stageId && !stageIds.includes(config.stageId)) fail('целевой этап отсутствует.');
+  }
+  for (const text of [config.message, config.subject]) for (const match of text?.matchAll(/\{\{([^}]+)\}\}/g) ?? []) if (!['lead.id', 'process.name', 'run.id'].includes(match[1]) && !validField(match[1])) fail(`поле подстановки «${match[1]}» отсутствует.`);
   if (kind === 'wait') {
     if (!['duration', 'event'].includes(config.waitMode ?? '')) fail('выберите режим ожидания.');
     if (config.waitMode === 'duration' && (!Number.isFinite(config.minutes) || config.minutes! <= 0))

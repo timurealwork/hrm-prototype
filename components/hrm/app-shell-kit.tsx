@@ -8,7 +8,7 @@
 import { type Dispatch, type ReactNode, type SetStateAction, useEffect, useState } from 'react';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
-import { LAB_FUNNELS, LAB_LEADS } from '@/components/design-lab/navigation';
+import { HRM_HOME, LAB_AUTOMATIONS, LAB_FUNNELS, LAB_LEADS } from '@/components/design-lab/navigation';
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -16,6 +16,8 @@ import {
   MoonIcon,
   UserRoundCogIcon,
   UsersIcon,
+  HouseIcon,
+  WorkflowIcon,
 } from 'lucide-react';
 import {
   AppLayout,
@@ -32,6 +34,7 @@ import { HrmDeviceProvider } from '@/components/hrm/hooks/use-mobile';
 import { allPrograms, useHrmProgram } from '@/components/hrm/hr-program';
 import { HrRoleProvider, useHrRole, type HrRole } from '@/components/hrm/hr-role';
 import { HRM_USER } from '@/components/hrm/hrm-user';
+import { useNotifications } from './notifications';
 import { ProtoPage } from '@/components/hrm/proto-page';
 import { Toaster } from '@/components/hrm/ui/sonner';
 import { cn } from '@/lib/cn';
@@ -154,25 +157,28 @@ export function AppShellKit({
   children,
   container = 'fill',
   size,
-  defaultCollapsed = true,
+  defaultCollapsed = false,
   className,
 }: {
   children: ReactNode;
   container?: 'fill' | (string & {});
   size?: number;
-  /** Свёрнутый сайдбар — как internal-страницы раньше. */
+  /** Основные разделы по умолчанию видны вместе с названиями. */
   defaultCollapsed?: boolean;
   className?: string;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const navigation = [
+    { id: HRM_HOME, icon: HouseIcon, label: 'Главная' },
     { id: LAB_LEADS, icon: UsersIcon, label: 'Лиды' },
     { id: LAB_FUNNELS, icon: FunnelIcon, label: 'Воронки' },
+    { id: LAB_AUTOMATIONS, icon: WorkflowIcon, label: 'Автоматизация' },
   ];
   const { device } = useProtoDevice();
   const phone = device === 'mobile';
   const accountMenuProps = useHrmAccountMenuProps();
+  const notifications = useNotifications();
 
   return (
     <div className={cn(phone ? 'relative h-[700px] overflow-hidden' : 'h-[100svh]', 'hrm-motion', className)}>
@@ -194,7 +200,9 @@ export function AppShellKit({
                 logo={<HrmKitLogo />}
                 title="HRM"
                 showThemeSwitcher
-                showNotification={false}
+                showNotification
+                notificationCount={notifications.count}
+                onNotificationClick={notifications.show}
                 showMenuButton
                 menuItems={navigation.map(({ id, label }) => ({ key: id, label, onClick: () => router.push(id) }))}
                 accountMenuProps={accountMenuProps}
@@ -203,7 +211,10 @@ export function AppShellKit({
             sidebar={
               <Sidebar
                 items={navigation}
-                activeItemId={pathname.startsWith(LAB_FUNNELS) ? LAB_FUNNELS : LAB_LEADS}
+                activeItemId={pathname === HRM_HOME ? HRM_HOME
+                  : pathname.startsWith(LAB_AUTOMATIONS) || pathname.endsWith('/automations') ? LAB_AUTOMATIONS
+                  : pathname.startsWith(LAB_FUNNELS) || pathname.startsWith('/proto/voronki/') ? LAB_FUNNELS
+                  : LAB_LEADS}
                 defaultCollapsed={defaultCollapsed}
                 onItemClick={href => router.push(href)}
               />
@@ -214,6 +225,7 @@ export function AppShellKit({
             </div>
           </AppLayout>
           <Toaster position={phone ? 'top-center' : 'bottom-right'} />
+          {notifications.content}
         </HrRoleProvider>
       </HrmDeviceProvider>
     </div>

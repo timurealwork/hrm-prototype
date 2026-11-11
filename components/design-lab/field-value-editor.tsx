@@ -1,0 +1,69 @@
+'use client';
+import { useRef, useState, type ReactNode } from 'react';
+import { Alert, Button, Color, DatePicker, Input, InputFiles, InputNumber, InputPhone, MultiSelect, Select, Size, Text, TextArea, TimePicker, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import type { FieldDefinition, HrmState, MoneyValue, StoredFile } from '@/lib/hrm/model';
+import { fieldOptions, formatFieldValue, present } from '@/lib/hrm/custom-fields';
+import { DEFAULT_ACCEPT, readFile, saveFile } from '@/lib/hrm/files';
+import { owners } from '@/app/proto/lidy/crud-lidov/data';
+import { HRM_USER } from '@/components/hrm/hrm-user';
+
+export function employeeOptions(state?: HrmState) {
+  return [...new Set([HRM_USER.fullName, ...owners, ...Object.values(state?.leads ?? {}).map(lead => lead.owner)].filter(Boolean))].map(value => ({ value, label: value }));
+}
+function calendarDay(date: Date) { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; }
+function moscowParts(value: string) {
+  if (!value || !Number.isFinite(Date.parse(value))) return ['', ''];
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(value)).map(item => [item.type, item.value]));
+  return [`${parts.year}-${parts.month}-${parts.day}`, `${parts.hour}:${parts.minute}`];
+}
+export function DateTimeField({ label, value, onChange, disabled }: { label: string; value?: string; onChange: (value: string) => void; disabled?: boolean }) {
+  const [day, time] = moscowParts(value ?? '');
+  const [partial, setPartial] = useState({ day, time });
+  function change(date: string, clock: string) { setPartial({ day: date, time: clock }); if (date && clock) onChange(new Date(`${date}T${clock}:00+03:00`).toISOString()); else onChange(''); }
+  return <div className="lab-field-grid"><DatePicker label={label + ' · дата (Москва)'} value={day || partial.day} format="yyyy-MM-dd" disabled={disabled} onChangeDate={date => change(date ? calendarDay(date) : '', time || partial.time)} onClear={() => change('', '')} /><TimePicker label="Время (Москва)" value={time || partial.time} format="HH:mm" disabled={disabled} showSeconds={false} onChangeValue={clock => change(day || partial.day, clock ?? '')} /></div>;
+}
+function inlineMarkdown(text: string): ReactNode[] {
+  return text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/g).map((piece, index) => {
+    if (piece.startsWith('**')) return <strong key={index}>{piece.slice(2, -2)}</strong>;
+    if (piece.startsWith('*')) return <em key={index}>{piece.slice(1, -1)}</em>;
+    const link = /^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/.exec(piece);
+    return link ? <a key={index} href={link[2]} target="_blank" rel="noopener noreferrer">{link[1]}</a> : piece;
+  });
+}
+export function MarkdownPreview({ value }: { value: string }) {
+  const blocks: ReactNode[] = []; const lines = value.split('\n');
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index]; const bullet = /^\s*[-*] /.test(line); const ordered = /^\s*\d+\. /.test(line);
+    if (bullet || ordered) {
+      const items: ReactNode[] = []; const pattern = bullet ? /^\s*[-*] / : /^\s*\d+\. /;
+      while (index < lines.length && pattern.test(lines[index])) { items.push(<li key={index}>{inlineMarkdown(lines[index].replace(pattern, ''))}</li>); index++; }
+      index--; blocks.push(bullet ? <ul key={index}>{items}</ul> : <ol key={index}>{items}</ol>);
+    } else if (line.trim()) blocks.push(<Text as="p" key={index}>{inlineMarkdown(line)}</Text>);
+  }
+  return <div className="lab-markdown" aria-label="Предпросмотр форматированного текста">{blocks.length ? blocks : <Text>Не заполнено</Text>}</div>;
+}
+export function FieldValueEditor({ definition: def, value, onChange, disabled = false, error, state, label }: { definition: FieldDefinition; value: unknown; onChange: (value: unknown) => void; disabled?: boolean; error?: string; state?: HrmState; label?: string }) {
+  const [uploadError, setUploadError] = useState(''); const [busy, setBusy] = useState(false);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  const props = { label: label ?? def.label, disabled, error: !!error, hintError: error || undefined, hint: def.hint, required: def.required };
+  const string = String(value ?? '');
+  if (def.type === 'boolean') return <Select {...props} value={value === true ? 'true' : value === false ? 'false' : null} options={[{ value: 'true', label: 'Да' }, { value: 'false', label: 'Нет' }]} clearable placeholder="Не выбрано" onValueChange={next => onChange(next === null ? null : next === 'true')} />;
+  if (def.type === 'enum' || def.type === 'choice') return def.multiple ? <MultiSelect {...props} value={Array.isArray(value) ? value : []} options={fieldOptions(def)} clearable onValueChange={next => onChange(next)} /> : <Select {...props} value={present(value) ? string : null} options={fieldOptions(def)} clearable placeholder="Не выбрано" onValueChange={onChange} />;
+  if (def.type === 'number') return <InputNumber {...props} value={typeof value === 'number' ? value : undefined} min={def.settings?.min} max={def.settings?.max} step={def.settings?.integer ? 1 : 10 ** -(def.settings?.precision ?? 2)} onChange={next => onChange(next ?? null)} clearable />;
+  if (def.type === 'money') { const money = value as MoneyValue | null; return <div className="lab-field-grid"><InputNumber {...props} value={money?.amount} step={10 ** -(def.settings?.precision ?? 2)} onChange={amount => onChange(amount === undefined ? null : { amount, currency: money?.currency ?? def.settings?.currency ?? 'RUB' })} /><Select label="Валюта" disabled={disabled} value={money?.currency ?? def.settings?.currency ?? 'RUB'} options={['RUB', 'USD', 'EUR', 'CNY'].map(currency => ({ value: currency, label: currency }))} onValueChange={currency => onChange(money ? { ...money, currency } : null)} /></div>; }
+  if (def.type === 'date') return <DatePicker {...props} format="yyyy-MM-dd" value={string} onChangeDate={date => onChange(date ? calendarDay(date) : null)} onClear={() => onChange(null)} />;
+  if (def.type === 'time') return <TimePicker {...props} value={string} format="HH:mm" showSeconds={false} onChangeValue={next => onChange(next || null)} onClear={() => onChange(null)} />;
+  if (def.type === 'datetime') return <DateTimeField label={props.label} value={string} disabled={disabled} onChange={next => onChange(next || null)} />;
+  if (def.type === 'employee') return <Select {...props} value={string || null} options={employeeOptions(state)} clearable onValueChange={onChange} />;
+  if (def.type === 'entity') return <Select {...props} value={value == null ? null : String(value)} options={Object.values(state?.candidates ?? {}).filter(candidate => !candidate.mergedInto).map(candidate => ({ value: String(candidate.id), label: String(candidate.values['system:name']?.value ?? 'Кандидат') + ` · ${candidate.id}` }))} clearable onValueChange={next => onChange(next == null ? null : Number(next))} />;
+  if (def.type === 'file') {
+    const files: StoredFile[] = Array.isArray(value) ? value : value && typeof value === 'object' ? [value as StoredFile] : [];
+    return <div className="lab-stack"><InputFiles {...props} value={null} multiple={def.multiple} maxFiles={def.multiple ? 10 : 1} accept={def.settings?.accept || DEFAULT_ACCEPT} maxSize={def.settings?.maxSize ?? 10 * 1024 * 1024} isLoading={busy} onValidationError={issue => setUploadError(issue.message ?? 'Файл не прошёл проверку.')} onChange={async selected => {
+      if (!selected?.length) return; setBusy(true); setUploadError('');
+      try { const saved: StoredFile[] = []; for (const file of selected) saved.push(await saveFile(file, def)); onChange(def.multiple ? [...files, ...saved] : saved); } catch (cause) { setUploadError((cause as Error).message); } finally { setBusy(false); }
+    }} />{files.map(file => <div className="lab-actions" key={file.id || file.name}><Text>{file.name}</Text><Button size={Size.Xs} type={Type.Ghost} onClick={async () => { try { const blob = await readFile(file.id); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = file.name; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); } catch (cause) { setUploadError((cause as Error).message); } }}>Скачать</Button>{!disabled && <Button size={Size.Xs} type={Type.Ghost} color={Color.Danger} onClick={() => onChange(files.filter(item => item.id !== file.id))}>Удалить</Button>}</div>)}{uploadError && <Alert title={uploadError} type={Color.Danger} />}</div>;
+  }
+  if (['textarea', 'comment', 'richtext', 'address'].includes(def.type)) return <div className="lab-stack">{def.type === 'richtext' && !disabled && <div className="lab-actions">{[['Жирный', '**', '**'], ['Курсив', '*', '*'], ['Список', '\n- ', ''], ['Нумерация', '\n1. ', ''], ['Ссылка', '[', '](https://example.com)']].map(([title, prefix, suffix]) => <Button key={title} size={Size.Xs} type={Type.Ghost} onClick={() => { const start = textRef.current?.selectionStart ?? string.length; const end = textRef.current?.selectionEnd ?? start; onChange(string.slice(0, start) + prefix + (string.slice(start, end) || 'текст') + suffix + string.slice(end)); }}>{title}</Button>)}</div>}<TextArea {...props} ref={textRef} rows={4} maxLength={def.settings?.maxLength} value={string} onChange={event => onChange(event.target.value)} />{def.type === 'richtext' && <MarkdownPreview value={string} />}</div>;
+  if (def.type === 'phone') return <InputPhone {...props} value={string} onValueChange={onChange} />;
+  return <div className="lab-stack"><Input {...props} type={def.type === 'email' ? 'email' : def.type === 'url' ? 'url' : 'text'} maxLength={def.settings?.maxLength} value={string} onChange={event => onChange(event.target.value)} />{def.type === 'url' && /^https?:\/\//.test(string) && <Button asChild type={Type.Ghost} size={Size.Xs}><a href={string} target="_blank" rel="noopener noreferrer">Открыть ссылку</a></Button>}</div>;
+}

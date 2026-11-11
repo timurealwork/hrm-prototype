@@ -36,6 +36,7 @@ import {
   createNode,
   fields,
   ports,
+  inputPorts,
   type Automation,
   type AutomationEdge,
   type BlockKind,
@@ -46,7 +47,9 @@ import {
 } from '@/lib/automation/model';
 import { autoLayout, demoLeads, hiringAutomationExample } from '@/lib/automation/demo';
 import { connectionIssue, validateAutomation } from '@/lib/automation/validate';
-import { saveAutomation } from '@/lib/automation/storage';
+import { saveAutomation, publishAutomation } from '@/lib/automation/storage';
+import { processFields as registeredFields } from '@/lib/hrm/custom-fields';
+import { unpackRun, runStatuses } from '@/lib/automation/live';
 import { cloneAutomation } from '@/lib/automation/clone';
 import {
   resumePending,
@@ -56,7 +59,7 @@ import {
   updateSimulationField,
   type Simulation,
 } from '@/lib/automation/runtime';
-import { funnelEditorHref } from '../navigation';
+import { LAB_AUTOMATIONS } from '../navigation';
 import { Choice } from '../kit-field';
 import { AutomationCanvas, blockIcons, type Selected } from './canvas';
 import { NodeProperties } from './properties';
@@ -64,34 +67,35 @@ import { SimulationPanel } from './simulation-panel';
 import './styles.css';
 
 function testValue(value: unknown): Value {
-  if (typeof value === 'string' || typeof value === 'boolean' || typeof value === 'number') return value;
-  if (Array.isArray(value)) return value.map(testValue).join(', ');
-  if (value && typeof value === 'object' && 'name' in value && typeof value.name === 'string') return value.name;
-  return '';
+  return value == null ? null : structuredClone(value);
 }
 
-export function AutomationWorkspace({ funnelId }: { funnelId: string }) {
+export function AutomationWorkspace({ funnelId, processId }: { funnelId: string; processId?: string }) {
   const { state } = useHrm();
 
   const funnel = funnelCatalog(state).find((item) => item.id === funnelId);
+  if (funnel && processId && !funnel.automations?.some(item => item.id === processId)) {
+    return <Alert title="Автоматизация не найдена" type={Color.Warning} />;
+  }
   return funnel ? (
-    <Workspace key={funnelId} funnel={funnel} />
+    <Workspace key={`${funnelId}:${processId ?? ''}`} funnel={funnel} processId={processId} />
   ) : (
     <Alert title="Воронка не найдена" type={Color.Warning} />
   );
 }
-function Workspace({ funnel }: { funnel: FunnelConfig }) {
+function Workspace({ funnel, processId }: { funnel: FunnelConfig; processId?: string }) {
   const { state, transact } = useHrm();
+  const initialProcess = funnel.automations?.find(item => item.id === processId) ?? funnel.automations?.[0];
   const [history, setHistory] = useState<{ past: Automation[]; present: Automation; future: Automation[] }>(
-    () => ({ past: [], present: structuredClone(funnel.automations?.[0] ?? createAutomation()), future: [] }),
+    () => ({ past: [], present: structuredClone(initialProcess ?? createAutomation()), future: [] }),
   );
   const process = history.present;
   const pristine = useRef(JSON.stringify(process));
   const [baseline, setBaseline] = useState(() =>
-    funnel.automations?.[0] ? JSON.stringify(funnel.automations[0]) : '',
+    initialProcess ? JSON.stringify(initialProcess) : '',
   );
   const expected = useRef<string | null>(
-    funnel.automations?.[0] ? JSON.stringify(funnel.automations[0]) : null,
+    initialProcess ? JSON.stringify(initialProcess) : null,
   );
   const [selected, setSelected] = useState<Selected>(null);
   const [libraryOpen, setLibraryOpen] = useState(true);
@@ -99,6 +103,9 @@ function Workspace({ funnel }: { funnel: FunnelConfig }) {
   const [showJson, setShowJson] = useState(false);
   const [showSimulation, setShowSimulation] = useState(false);
   const [run, setRun] = useState<Simulation | null>(null);
+  const [liveRunId, setLiveRunId] = useState('');
+  const liveRecord = state.runs?.[liveRunId];
+  const liveRun = liveRecord ? unpackRun(liveRecord) : null;
   const [playing, setPlaying] = useState(false);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
@@ -110,7 +117,7 @@ function Workspace({ funnel }: { funnel: FunnelConfig }) {
   const [fitRequest, setFitRequest] = useState(() => process.example ? 1 : 0);
   const [librarySearch, setLibrarySearch] = useState('');
   const dirty = JSON.stringify(process) !== baseline;
-  const locked = !!run && ['running', 'waiting'].includes(run.status);
+  const locked = !!liveRun || !!run && ['running', 'waiting'].includes(run.status);
   const currentFunnel = useMemo(
     () => funnelCatalog(state).find((item) => item.id === funnel.id)!,
     [state, funnel.id],
@@ -118,15 +125,8 @@ function Workspace({ funnel }: { funnel: FunnelConfig }) {
   const stages = process.example?.stages ?? currentFunnel.stages;
   const processFields = useMemo(() => {
     if (process.example) return process.example.fields;
-    const options = new Map(fields.map((field) => [field.value, field]));
-    for (const binding of currentFunnel.bindings) {
-      const field = state.definitions[binding.fieldId];
-      if (binding.enabled && field && !field.retired) {
-        options.set(field.key, { value: field.key, label: field.label, type: field.type === 'number' ? 'number' : 'text' });
-      }
-    }
-    return [...options.values()];
-  }, [process.example, currentFunnel.bindings, state.definitions]);
+    return registeredFields(state, funnel.id);
+  }, [process.example, state, funnel.id]);
   const issues = useMemo(
     () =>
       validateAutomation(
@@ -138,7 +138,7 @@ function Workspace({ funnel }: { funnel: FunnelConfig }) {
   );
   const selectedNode = process.nodes.find((node) => selected?.kind === 'node' && node.id === selected.id);
   const selectedEdge = process.edges.find((edge) => selected?.kind === 'edge' && edge.id === selected.id);
-  const liveFields = process.nodes.some((node) => node.kind === 'automation' && node.config.triggerMode);
+  const liveFields = process.nodes.some((node) => node.kind === 'wait-field' || node.kind === 'automation' && node.config.triggerMode);
   const leads = useMemo((): TestLead[] => {
     if (process.example) {
       return [{
@@ -207,6 +207,7 @@ function Workspace({ funnel }: { funnel: FunnelConfig }) {
     setNextProcess(null);
     setSelected(null);
     setRun(null);
+    setLiveRunId('');
     setPlaying(false);
     setError('');
     setMessage('');
@@ -226,6 +227,8 @@ function Workspace({ funnel }: { funnel: FunnelConfig }) {
   function add(kind: BlockKind, position = { x: 300, y: process.nodes.length * 180 + 60 }) {
     if (locked) return;
     const node = createNode(kind, position);
+    if (kind === 'parallel-split') node.outputs = [{ id: crypto.randomUUID(), title: 'Ветка 1' }, { id: crypto.randomUUID(), title: 'Ветка 2' }];
+    if (kind === 'parallel-join') node.inputs = [{ id: 'input', title: 'Ветка 1' }, { id: crypto.randomUUID(), title: 'Ветка 2' }];
     change({ ...process, nodes: [...process.nodes, node] });
     setSelected({ kind: 'node', id: node.id });
   }
@@ -244,6 +247,15 @@ function Workspace({ funnel }: { funnel: FunnelConfig }) {
     } catch (cause) {
       setError((cause as Error).message);
     }
+  }
+  function publish() {
+    setShowIssues(true);
+    try {
+      let published: Automation | undefined;
+      transact(next => { published = publishAutomation(next, funnel.id, process, expected.current); });
+      expected.current = JSON.stringify(published!); setBaseline(expected.current); pristine.current = expected.current;
+      setHistory(current => ({ ...current, present: published! })); setError(''); setMessage('Опубликовано. Новые события запускают эту версию процесса.');
+    } catch (cause) { setError((cause as Error).message); }
   }
   function copy() {
     if (!selectedNode) return;
@@ -298,7 +310,7 @@ function Workspace({ funnel }: { funnel: FunnelConfig }) {
       <header className="bp-header">
         <Button asChild size={Size.Sm} type={Type.Ghost}>
           <Link
-            href={funnelEditorHref(funnel.id)}
+            href={LAB_AUTOMATIONS}
             onClick={(event) => {
               if (dirty || locked) {
                 event.preventDefault();
@@ -306,7 +318,7 @@ function Workspace({ funnel }: { funnel: FunnelConfig }) {
               }
             }}
           >
-            К настройкам воронки
+            К автоматизациям
           </Link>
         </Button>
         <div className="bp-header-title">
@@ -320,6 +332,8 @@ function Workspace({ funnel }: { funnel: FunnelConfig }) {
           <Button size={Size.Sm} disabled={!dirty || pending || locked} onClick={save}>
             Сохранить
           </Button>
+          <Button size={Size.Sm} type={Type.Outline} disabled={pending || locked} onClick={publish}>Опубликовать</Button>
+          {process.publishedAt && <Text variant="c2">Опубликован {new Date(process.publishedAt).toLocaleString('ru-RU')}</Text>}
         </div>
       </header>
       <div className="bp-process-bar">
@@ -465,6 +479,7 @@ function Workspace({ funnel }: { funnel: FunnelConfig }) {
       </div>
       {error && <Alert className="lab-inline-alert" role="alert" type={Color.Danger} title={error} />}
       {message && <Alert className="lab-inline-alert" role="status" title={message} />}
+      <div className="bp-process-bar"><Choice label="Рабочий запуск" value={liveRunId} options={[{ value: '', label: 'Редактирование схемы' }, ...Object.values(state.runs ?? {}).filter(item => item.funnelId === funnel.id && item.automationId === process.id).reverse().map(item => ({ value: item.id, label: `Лид №${item.leadId} · ${runStatuses[item.simulation.status]} · ${new Date(item.createdAt).toLocaleString('ru-RU')}` }))]} onChange={setLiveRunId} /><Text variant="c2">Исполнение и файлы хранятся в этом браузере. Ожидания восстанавливаются после открытия приложения.</Text></div>
       <div className="bp-editor-layout">
         {libraryOpen && (
           <aside className="bp-library" aria-label="Библиотека блоков">
@@ -474,7 +489,7 @@ function Workspace({ funnel }: { funnel: FunnelConfig }) {
               onChange={(event) => setLibrarySearch(event.target.value)}
             />
             {blockKinds
-              .filter((kind) => !['trigger', 'action', 'stage-transition'].includes(kind))
+              .filter((kind) => !['start', 'automation', 'trigger', 'action', 'approval', 'wait', 'switch'].includes(kind))
               .filter((kind) => blockCatalog[kind].title.toLowerCase().includes(librarySearch.toLowerCase()))
               .map((kind) => (
                 <Button
@@ -498,12 +513,12 @@ function Workspace({ funnel }: { funnel: FunnelConfig }) {
           </aside>
         )}
         <AutomationCanvas
-          process={process}
+          process={liveRun?.process ?? process}
           onChange={change}
           selected={selected}
           onSelect={setSelected}
           issues={showIssues ? issues : []}
-          run={run}
+          run={liveRun ?? run}
           locked={locked}
           focus={focus}
           fitRequest={fitRequest}
@@ -551,6 +566,7 @@ function Workspace({ funnel }: { funnel: FunnelConfig }) {
                   }
                   onCopy={copy}
                   onDelete={() => setDeleting(true)}
+                  onPortsChange={(node, edges) => change({ ...process, nodes: process.nodes.map(item => item.id === node.id ? node : item), edges })}
                 />
               </>
             )}
@@ -560,7 +576,7 @@ function Workspace({ funnel }: { funnel: FunnelConfig }) {
                 edge={selectedEdge}
                 process={process}
                 onSave={(edge) => {
-                  const issue = connectionIssue(process, edge.source, edge.target, edge.branch, edge.id);
+                  const issue = connectionIssue(process, edge.source, edge.target, edge.branch, edge.id, edge.targetPort);
                   if (issue) {
                     setError(issue);
                     return;
@@ -576,6 +592,7 @@ function Workspace({ funnel }: { funnel: FunnelConfig }) {
           </aside>
         )}
       </div>
+      {liveRun && <section className="bp-validation" aria-label="Журнал рабочего запуска"><Text as="h2" variant="h4">{runStatuses[liveRun.status]} · Лид №{liveRecord!.leadId} · Участие {liveRecord!.leadId}</Text><Text>Показана опубликованная схема этого запуска.</Text>{liveRun.pending.map(item => <Text key={item.id}>{item.message}</Text>)}<div className="bp-log">{liveRun.log.map(entry => <div key={entry.step}><Button size={Size.Sm} type={Type.Ghost} onClick={() => focusNode(entry.nodeId)}>{entry.step}. {entry.message}</Button><Text variant="c2">Вход: {JSON.stringify(entry.input?.fields ?? entry.lead.fields)} · Этап: {entry.lead.stageId}</Text></div>)}</div></section>}
       {showIssues && issues.length > 0 && (
         <section className="bp-validation" aria-label="Ошибки схемы">
           <div className="bp-row bp-section-title">
@@ -720,7 +737,7 @@ function Workspace({ funnel }: { funnel: FunnelConfig }) {
                 Остаться
               </Button>
               <Button asChild color={Color.Danger}>
-                <Link href={funnelEditorHref(funnel.id)}>Выйти</Link>
+                <Link href={LAB_AUTOMATIONS}>Выйти</Link>
               </Button>
             </div>
           }
@@ -784,10 +801,11 @@ function EdgeProperties({
         label="В блок"
         value={draft.target}
         options={process.nodes
-          .filter((node) => node.kind !== 'start')
+          .filter((node) => inputPorts(node).length > 0)
           .map((node) => ({ value: node.id, label: node.title }))}
-        onChange={(target) => setDraft({ ...draft, target })}
+        onChange={(target) => setDraft({ ...draft, target, targetPort: inputPorts(process.nodes.find(node => node.id === target)!)[0]?.id })}
       />
+      <Choice label="Вход" value={draft.targetPort ?? 'input'} options={inputPorts(process.nodes.find(node => node.id === draft.target)!).map(port => ({ value: port.id, label: port.title }))} onChange={targetPort => setDraft({ ...draft, targetPort })} />
       <Button htmlType="submit" size={Size.Sm}>
         Применить
       </Button>

@@ -1,9 +1,16 @@
 import type { Card } from '../../app/proto/kartochka-kandidata/crud-kartochki-kandidata/hr/data.ts';
 import type { HistoryEvent, SavedComment } from '../../app/proto/lidy/istoriya-lida/model.ts';
 import type { Automation } from '../automation/model.ts';
+import type { Simulation } from '../automation/runtime.ts';
 
-export type FieldType = 'text' | 'masked' | 'date' | 'time' | 'datetime' | 'url' | 'enum' | 'choice' | 'boolean' | 'file' | 'comment' | 'repeat' | 'number';
-export type FieldDefinition = { id: string; key: string; label: string; type: FieldType; scope: 'candidate' | 'lead'; source: 'system' | '1c'; section: string; options?: readonly string[]; multiple?: boolean; mask?: string; retired?: boolean };
+export type FieldType = 'text' | 'masked' | 'date' | 'time' | 'datetime' | 'url' | 'enum' | 'choice' | 'boolean' | 'file' | 'comment' | 'repeat' | 'number' | 'textarea' | 'richtext' | 'address' | 'money' | 'email' | 'phone' | 'employee' | 'entity';
+export type FieldSettings = { maxLength?: number; min?: number; max?: number; precision?: number; integer?: boolean; pattern?: string; currency?: string; accept?: string; maxSize?: number };
+export type FieldDefinition = { id: string; key: string; label: string; type: FieldType; scope: 'candidate' | 'lead'; source: 'system' | '1c' | 'custom'; section: string; options?: readonly string[]; choices?: { id: string; label: string }[]; multiple?: boolean; mask?: string; retired?: boolean; funnelId?: string; required?: boolean; defaultValue?: unknown; hint?: string; settings?: FieldSettings };
+export type StoredFile = { id: string; name: string; size: number; mime: string };
+export type MoneyValue = { amount: number; currency: string };
+export type HrmTask = { id: string; leadId: number; runId: string; nodeId: string; title: string; description: string; creator: string; assignee: string; startsAt?: string; endsAt?: string; deadline?: string; important: boolean; allowDeadlineChange: boolean; plannedMinutes: number; tags: string[]; status: 'open' | 'completed'; createdAt: string; completedAt?: string };
+export type HrmNotification = { id: string; leadId: number; runId: string; nodeId: string; recipient: string; title: string; text: string; createdAt: string; read: boolean };
+export type ProcessRun = { id: string; leadId: number; funnelId: string; automationId: string; createdAt: string; simulation: Omit<Simulation, 'fired'> & { fired: string[] } };
 export type FieldValue = { value: unknown; confirmed?: boolean; origin?: string; previous?: { value: unknown; confirmed?: boolean; origin?: string; date: string }[] };
 export type Candidate = { id: number; accountId?: string; mergedInto?: number; values: Record<string, FieldValue> };
 export type LeadRecord = { id: number; candidateId: number; funnelId: string; stageId: string; owner: string; created: string; lastActivity?: string; active: boolean; archived: boolean; technical: boolean; previous: string; reason: string; closureReason?: 'transferred'; closedAt?: string; transferredToLeadId?: number; values: Record<string, FieldValue>; snapshot?: { candidateValues?: Record<string, FieldValue>; definitions: FieldDefinition[]; bindings: FieldBinding[] } };
@@ -31,6 +38,9 @@ export type HrmState = {
   templates: Card[]; trash: { card: Card; deletedAt: string }[]; connections: Record<string, string[]>; processWarnings: Record<string, Record<string, string>>;
   views: Record<string, string>; decisions: Record<string, MatchDecision>; operations: Record<string, MergeOperation>;
   mergeDrafts?: Record<string, MergeSelectionDraft>;
+  runs?: Record<string, ProcessRun>;
+  tasks?: Record<string, HrmTask>;
+  notifications?: Record<string, HrmNotification>;
   drafts: Record<string, Draft>; legacy: Record<string, unknown>; nextId: number;
 };
 export type Update = (state: HrmState) => HrmState;

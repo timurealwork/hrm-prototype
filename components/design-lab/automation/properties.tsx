@@ -1,7 +1,8 @@
 'use client';
+import { useState } from 'react';
 import { AutomationProperties } from './automation-properties';
 
-import { Button, Color, Input, Size, Text, TextArea, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, CheckBox, Color, Input, InputNumber, Modal, Select, Size, Text, TextArea, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import {
   actionOptions,
   blockCatalog,
@@ -10,12 +11,19 @@ import {
   newGroup,
   newRule,
   operators,
+  operatorsForType,
+  executionKind,
+  ports,
+  inputPorts,
   type Automation,
   type AutomationNode,
   type BlockConfig,
   type ConditionGroup,
   type ProcessField,
+  type AutomationEdge,
 } from '@/lib/automation/model';
+import { FieldValueEditor, employeeOptions, DateTimeField } from '../field-value-editor';
+import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import type { StageDefinition } from '@/lib/hrm/model';
 import { Choice } from '../kit-field';
 
@@ -23,11 +31,14 @@ export function ConditionEditor({
   group,
   onChange,
   depth = 0,
+  processFields = fields,
 }: {
   group: ConditionGroup;
   onChange: (group: ConditionGroup) => void;
   depth?: number;
+  processFields?: ProcessField[];
 }) {
+  const { state } = useHrm();
   return (
     <div className="bp-condition-group">
       <Choice
@@ -44,6 +55,7 @@ export function ConditionEditor({
           {child.type === 'group' ? (
             <ConditionEditor
               depth={depth + 1}
+              processFields={processFields}
               group={child}
               onChange={(next) =>
                 onChange({
@@ -57,12 +69,12 @@ export function ConditionEditor({
               <Choice
                 label="Поле"
                 value={child.field}
-                options={fields}
+                options={processFields}
                 onChange={(field) =>
                   onChange({
                     ...group,
                     children: group.children.map((item) =>
-                      item.id === child.id ? { ...child, field } : item,
+                      item.id === child.id ? { ...child, field, operator: 'filled', value: '' } : item,
                     ),
                   })
                 }
@@ -70,7 +82,7 @@ export function ConditionEditor({
               <Choice
                 label="Сравнение"
                 value={child.operator}
-                options={operators}
+                options={operators.filter(operator => operatorsForType(processFields.find(field => field.value === child.field)?.type ?? 'text').includes(operator.value))}
                 onChange={(operator) =>
                   onChange({
                     ...group,
@@ -81,14 +93,16 @@ export function ConditionEditor({
                 }
               />
               {!['filled', 'empty'].includes(child.operator) && (
-                <Input
+                <FieldValueEditor
                   label="Значение"
-                  value={child.value}
-                  onChange={(event) =>
+                  state={state}
+                  definition={{ ...(processFields.find(field => field.value === child.field)?.definition ?? { id: child.field, key: child.field, label: 'Значение', type: processFields.find(field => field.value === child.field)?.type === 'number' ? 'number' : 'text', scope: 'lead', source: 'system', section: '' }), ...(processFields.find(field => field.value === child.field)?.type === 'money' ? { type: 'number' as const } : {}), required: false, multiple: child.operator === 'in' }}
+                  value={child.operator === 'in' ? child.value.split(',').filter(Boolean) : processFields.find(field => field.value === child.field)?.type === 'boolean' ? child.value === 'true' ? true : child.value === 'false' ? false : null : ['number', 'money'].includes(processFields.find(field => field.value === child.field)?.type ?? '') ? child.value === '' ? null : Number(child.value) : child.value}
+                  onChange={(value) =>
                     onChange({
                       ...group,
                       children: group.children.map((item) =>
-                        item.id === child.id ? { ...child, value: event.target.value } : item,
+                        item.id === child.id ? { ...child, value: Array.isArray(value) ? value.join(',') : value == null ? '' : String(value) } : item,
                       ),
                     })
                   }
@@ -136,6 +150,7 @@ export function NodeProperties({
   onChange,
   onCopy,
   onDelete,
+  onPortsChange,
 }: {
   node: AutomationNode;
   process: Automation;
@@ -144,16 +159,39 @@ export function NodeProperties({
   onChange: (node: AutomationNode) => void;
   onCopy: () => void;
   onDelete: () => void;
+  onPortsChange?: (node: AutomationNode, edges: AutomationEdge[]) => void;
 }) {
+  const { state } = useHrm();
   const config = node.config;
   const patch = (updates: Partial<BlockConfig>) => onChange({ ...node, config: { ...config, ...updates } });
   const stageOptions = stages.map((stage) => ({ value: stage.id, label: stage.title }));
-  const action = node.kind === 'action' ? config.action : undefined;
+  const action = executionKind(node.kind) === 'action' ? config.action : undefined;
   return (
     <div className="bp-stack">
       <Text as="h2" variant="h4">
         {blockCatalog[node.kind].title}
       </Text>
+      <Input label="Название ноды" value={node.title} onChange={event => onChange({ ...node, title: event.target.value })} />
+      {node.kind === 'field-changed' && <Choice label="Поле события" value={config.field ?? ''} options={processFields} onChange={field => patch({ field })} />}
+      {node.kind === 'stage-changed' && <><Choice label="Исходный этап" value={config.fromStageId ?? ''} options={[{ value: '', label: 'Любой этап' }, ...stageOptions]} onChange={fromStageId => patch({ fromStageId: fromStageId || undefined })} /><Choice label="Целевой этап" value={config.stageId ?? ''} options={[{ value: '', label: 'Любой этап' }, ...stageOptions]} onChange={stageId => patch({ stageId: stageId || undefined })} /></>}
+      {node.kind === 'wait-field' && <Choice label="Ожидать заполнения" value={config.field ?? ''} options={processFields.filter(field => field.value !== 'stage')} onChange={field => patch({ field })} />}
+      {node.kind === 'parallel-join' && <Choice label="Продолжить поток" value={config.joinMode ?? 'and'} options={[{ value: 'and', label: 'И · после всех ветвей' }, { value: 'or', label: 'ИЛИ · после первой ветви' }]} onChange={joinMode => patch({ joinMode: joinMode as 'and' | 'or' })} />}
+      {['notify', 'task'].includes(node.kind) && <>
+        <Input label={node.kind === 'task' ? 'Название задачи' : 'Заголовок уведомления'} value={config.subject ?? ''} onChange={event => patch({ subject: event.target.value })} />
+        {node.kind === 'notify' ? <Select label="Получатель" value={config.recipient || null} options={[{ value: '{{owner}}', label: 'Ответственный за лида' }, ...employeeOptions(state)]} onValueChange={recipient => patch({ recipient: recipient ?? '' })} /> : <>
+          <Select label="Постановщик" value={config.creator || null} options={employeeOptions(state)} onValueChange={creator => patch({ creator: creator ?? '' })} />
+          <Select label="Исполнитель" value={config.owner || null} options={employeeOptions(state)} onValueChange={owner => patch({ owner: owner ?? '' })} />
+          <DateTimeField label="Начало" value={config.startsAt} onChange={startsAt => patch({ startsAt: startsAt || undefined })} />
+          <DateTimeField label="Окончание" value={config.endsAt} onChange={endsAt => patch({ endsAt: endsAt || undefined })} />
+          <DateTimeField label="Крайний срок" value={config.deadline} onChange={deadline => patch({ deadline: deadline || undefined })} />
+          <CheckBox label="Важная задача" checked={!!config.important} onChange={event => patch({ important: event.target.checked })} />
+          <CheckBox label="Разрешить изменение крайнего срока" checked={!!config.allowDeadlineChange} onChange={event => patch({ allowDeadlineChange: event.target.checked })} />
+          <CheckBox label="Ожидать завершения задачи" checked={!!config.waitForTask} onChange={event => patch({ waitForTask: event.target.checked })} />
+          <div className="lab-field-grid"><InputNumber label="Плановые часы" min={0} value={Math.floor((config.plannedMinutes ?? 0) / 60)} onChange={hours => patch({ plannedMinutes: (hours ?? 0) * 60 + (config.plannedMinutes ?? 0) % 60 })} /><InputNumber label="Минуты" min={0} max={59} value={(config.plannedMinutes ?? 0) % 60} onChange={minutes => patch({ plannedMinutes: Math.floor((config.plannedMinutes ?? 0) / 60) * 60 + (minutes ?? 0) })} /></div>
+          <Input label="Теги через запятую" value={(config.tags ?? []).join(',')} onChange={event => patch({ tags: event.target.value.split(',') })} />
+        </>}
+        <Select label="Вставить поле в текст" value={null} options={[...processFields, { value: 'lead.id', label: 'ID лида' }, { value: 'process.name', label: 'Название процесса' }, { value: 'run.id', label: 'ID запуска' }]} onValueChange={field => { if (field) patch({ message: (config.message ?? '') + `{{${field}}}` }); }} />
+      </>}
       {node.kind === 'automation' && (
         <AutomationProperties
           config={config}
@@ -174,7 +212,7 @@ export function NodeProperties({
             <Choice
               label="Поле события"
               value={config.field ?? ''}
-              options={fields}
+              options={processFields}
               onChange={(field) => patch({ field })}
             />
           )}
@@ -201,7 +239,7 @@ export function NodeProperties({
           <Choice
             label="Поле"
             value={config.field ?? ''}
-            options={fields}
+            options={processFields}
             onChange={(field) => patch({ field, value: '' })}
           />
           {config.field === 'stage' ? (
@@ -212,20 +250,22 @@ export function NodeProperties({
               onChange={(value) => patch({ value })}
             />
           ) : (
-            <Input
+            <FieldValueEditor
               label="Новое значение"
-              type={config.field === 'age' ? 'number' : 'text'}
-              value={config.value ?? ''}
-              onChange={(event) => patch({ value: event.target.value })}
+              state={state}
+              definition={{ ...(processFields.find(field => field.value === config.field)?.definition ?? { id: config.field ?? '', key: config.field ?? '', label: 'Значение', type: config.field === 'age' ? 'number' : 'text', scope: 'lead', source: 'system', section: '' }), required: false }}
+              value={config.typedValue !== undefined ? config.typedValue : config.value ?? null}
+              onChange={value => patch({ typedValue: value, value: value == null ? '' : String(value) })}
             />
           )}
         </>
       )}
       {(action === 'assign-owner' || node.kind === 'approval') && (
-        <Input
+        <Select
           label={node.kind === 'approval' ? 'Согласующий HR' : 'Ответственный HR'}
-          value={config.owner ?? ''}
-          onChange={(event) => patch({ owner: event.target.value })}
+          value={config.owner || null}
+          options={employeeOptions(state)}
+          onValueChange={owner => patch({ owner: owner ?? '' })}
         />
       )}
       {(['task', 'notify'].includes(action ?? '') || node.kind === 'approval') && (
@@ -244,14 +284,14 @@ export function NodeProperties({
         />
       )}
       {node.kind === 'condition' && (
-        <ConditionEditor group={config.condition!} onChange={(condition) => patch({ condition })} />
+        <ConditionEditor group={config.condition!} processFields={processFields} onChange={(condition) => patch({ condition })} />
       )}
       {node.kind === 'switch' && (
         <>
           <Choice
             label="Поле выбора"
             value={config.field ?? ''}
-            options={fields}
+            options={processFields}
             onChange={(field) => patch({ field })}
           />
           {config.cases?.map((item) => (
@@ -340,6 +380,15 @@ export function NodeProperties({
           onChange={(joinId) => patch({ joinId })}
         />
       )}
+      {['parallel-split', 'parallel-join'].includes(node.kind) && onPortsChange && <PortEditor node={node} process={process} onChange={onPortsChange} />}
     </div>
   );
+}
+
+function PortEditor({ node, process, onChange }: { node: AutomationNode; process: Automation; onChange: (node: AutomationNode, edges: AutomationEdge[]) => void }) {
+  const [removing, setRemoving] = useState<string | null>(null);
+  const output = node.kind === 'parallel-split'; const key = output ? 'outputs' : 'inputs'; const list = output ? ports(node) : inputPorts(node);
+  const connected = (id: string) => process.edges.filter(edge => output ? edge.source === node.id && edge.branch === id : edge.target === node.id && (edge.targetPort ?? 'input') === id);
+  function remove(id: string) { onChange({ ...node, [key]: list.filter(port => port.id !== id) }, process.edges.filter(edge => !connected(id).some(link => link.id === edge.id))); setRemoving(null); }
+  return <div className="bp-stack"><Text weight="bold">{output ? 'Выходы' : 'Входы'}</Text>{list.map(port => <div className="bp-condition-rule" key={port.id}><Input label="Название порта" value={port.title} onChange={event => onChange({ ...node, [key]: list.map(item => item.id === port.id ? { ...item, title: event.target.value } : item) }, process.edges)} /><Button size={Size.Xs} type={Type.Ghost} color={Color.Danger} disabled={list.length <= 2} onClick={() => connected(port.id).length ? setRemoving(port.id) : remove(port.id)}>Удалить порт</Button></div>)}<Button type={Type.Outline} size={Size.Sm} onClick={() => onChange({ ...node, [key]: [...list, { id: crypto.randomUUID(), title: `Ветка ${list.length + 1}` }] }, process.edges)}>+ Добавить {output ? 'выход' : 'вход'}</Button>{removing && <Modal open title="Удалить подключённый порт?" onOpenChange={open => { if (!open) setRemoving(null); }} bottomSlot={<div className="bp-row"><Button type={Type.Ghost} onClick={() => setRemoving(null)}>Отмена</Button><Button color={Color.Danger} onClick={() => remove(removing)}>Удалить порт и связи</Button></div>}><Text>Будут удалены связи: {connected(removing).length}. Проверьте схему перед публикацией.</Text></Modal>}</div>;
 }

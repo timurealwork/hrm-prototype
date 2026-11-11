@@ -18,7 +18,7 @@ import {
   type NodeProps,
   type ReactFlowInstance,
 } from '@xyflow/react';
-import { Button, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, Card, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import {
   CirclePlay,
   CircleStop,
@@ -41,6 +41,7 @@ import {
   actionOptions,
   triggerModes,
   ports,
+  inputPorts,
   type Automation,
   type AutomationNode,
   type BlockKind,
@@ -53,6 +54,8 @@ import type { StageDefinition } from '@/lib/hrm/model';
 import '@xyflow/react/dist/style.css';
 
 export const blockIcons = {
+  'lead-created': Zap, 'field-changed': Zap, 'stage-changed': Zap,
+  'assign-owner': Workflow, notify: Workflow, task: Workflow, 'set-field': Workflow, 'wait-field': Clock,
   automation: Zap,
   start: CirclePlay,
   end: CircleStop,
@@ -73,23 +76,24 @@ type FlowNode = Node<
 >;
 function BlockView({ id, data, selected }: NodeProps<FlowNode>) {
   const outputs = ports(data.block);
-  const signature = outputs.map((port) => port.id).join(',');
+  const inputs = inputPorts(data.block);
+  const signature = [...inputs, ...outputs].map((port) => port.id).join(',');
   const update = useUpdateNodeInternals();
   useEffect(() => {
     update(id);
   }, [id, signature, update]);
   const Icon = blockIcons[data.block.kind];
   return (
-    <div
+    <Card
+      size={Size.Xs}
       className="bp-node"
       data-tone={blockCatalog[data.block.kind].tone}
       data-selected={selected}
       data-issue={data.issue}
       data-state={data.state}
     >
-      {data.block.kind !== 'start' && (
-        <Handle type="target" position={Position.Top} id="input" aria-label="Вход блока" />
-      )}
+      {inputs.map((port, index) => <Handle key={port.id} type="target" position={Position.Top} id={port.id} style={{ left: `${((index + 0.5) / inputs.length) * 100}%` }} aria-label={`Вход ${port.title}`} />)}
+      {inputs.length > 1 && <div className="bp-node-outputs">{inputs.map(port => <Text key={port.id}>{port.title}</Text>)}</div>}
       <div className="bp-node-heading">
         <Icon aria-hidden="true" />
         <Text weight="bold">{data.block.title || blockCatalog[data.block.kind].title}</Text>
@@ -142,7 +146,7 @@ function BlockView({ id, data, selected }: NodeProps<FlowNode>) {
           aria-label={`Выход ${port.title}`}
         />
       ))}
-    </div>
+    </Card>
   );
 }
 const nodeTypes = { block: BlockView };
@@ -263,12 +267,12 @@ export function AutomationCanvas({
   const edges: Edge[] = process.edges.map((edge) => ({
     ...edge,
     sourceHandle: edge.branch,
-    targetHandle: 'input',
+    targetHandle: edge.targetPort ?? 'input',
     type: 'smoothstep',
     selected: selected?.kind === 'edge' && selected.id === edge.id,
     label:
       edge.title ||
-      ports(process.nodes.find((node) => node.id === edge.source)!).find((port) => port.id === edge.branch)
+      (process.nodes.find((node) => node.id === edge.source) ? ports(process.nodes.find((node) => node.id === edge.source)!) : []).find((port) => port.id === edge.branch)
         ?.title,
     markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--text-basic-complementary)' },
     className: run?.traversedEdges.includes(edge.id)
@@ -280,7 +284,7 @@ export function AutomationCanvas({
   function connect(connection: Connection, edgeId?: string) {
     const current = latest.current.process;
     const branch = connection.sourceHandle ?? 'next';
-    const error = connectionIssue(current, connection.source, connection.target, branch, edgeId);
+    const error = connectionIssue(current, connection.source, connection.target, branch, edgeId, connection.targetHandle ?? 'input');
     if (error) {
       onError(error);
       return;
@@ -291,6 +295,7 @@ export function AutomationCanvas({
       source: connection.source,
       target: connection.target,
       branch,
+      targetPort: connection.targetHandle ?? 'input',
       title: existing?.title ?? '',
     };
     latest.current.onChange({

@@ -1,0 +1,24 @@
+---
+description: Alabuga UI kit — use kit components only, never invent shadcn/MUI APIs
+alwaysApply: true
+---
+
+Resolve the installed kit channel from the app's package.json: `@games-alabuga/ui-kit`, `@games-alabuga/ui-kit-dev`, or `@games-alabuga/ui-kit-dev-redesign`. Import UI from that package root and styles from its `styles.css`. Wrap the app in `UIKitProvider`. Examples use the canonical name; substitute the installed channel without adding another kit package.
+
+Import CSS once globally and keep the provider above the shared interface. Do not add reset/normalize or global control resets. Inspect existing app styles before removing conflicts.
+
+When creating pages or changing the shell, read the skill's `references/shared-app-layout.md`. Reuse one shared `AppLayout` for the app's common interface; pages contain content only. Route metadata controls width: primary table pages use `container="fill"`; clarify unknown ordinary-page widths. Ask only for missing top/sidebar navigation decisions. Top navigation uses route-controlled `TabsOverflow` inside `Header`, with mobile access through `Header.menuItems`. Do not repeat this interview for small component edits.
+
+Before writing markup, open the `alabuga-ui-kit` skill, then `catalog.md`, then `components/<name>.md` for the chosen component.
+
+If top navigation is undecided, explicitly offer `TabsOverflow` inside `Header`, independently of the sidebar. Respect an existing refusal. `middleSlot` is arbitrary ReactNode content inside the table toolbar; replace/remove the example label in product UI. Selection/actions columns stay fixed at 56 px; data columns take the spare width.
+
+A table page contains only the shared header, agreed sidebar and `Table` with its built-in toolbar unless more is requested. No extra page heading, description, cards or metrics. Return Table directly or in a Fragment with modals: no Section, section, div, Card or custom page wrapper around it. Keep full available height even for few/zero rows, without embedded mode, fixed heights or artificial blank rows. Enable built-in checkboxes with `enableRowSelection` and the last-column menu with `rowActions`; the example opens record details. Keep status tabs with counters, search, filtered count, reset button and column settings inside `toolbarProps`, using kit components. Do not copy demo action stubs.
+
+Enable `Header.showThemeSwitcher` and use the existing kit theme provider in `UIKitProvider`, including its persistence. Do not add a second provider or custom theme state. Account and notifications are opt-in.
+
+Use the pattern's linked source example with the existing project structure: separate shell/routes, page rendering, table state and mock data. Keep paths centralized and derived rows/count/columns out of state. Do not collapse the example into one App.tsx or introduce unnecessary stores/factories. Page state reset or persistence must be intentional; the shared shell stays mounted.
+
+Do not use shadcn, MUI, Ant Design, or raw HTML controls when a kit component exists. Do not invent prop names (`variant="primary"`, `color="primary"`). Use `Color`, `Size`, `Type`, `TextVariant` from the package.
+
+If the component is not in the catalog, say so — do not assemble a lookalike.

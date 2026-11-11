@@ -28,6 +28,8 @@ import { StageLabel } from './stage-label';
 import { leadDisplayName } from './lead-display-name';
 import { ColumnSettings } from './column-settings';
 import { ContactChip } from './contact-chip';
+import { CandidateDialog } from './candidate-dialog';
+import { LeadKanban } from './lead-kanban';
 
 type QuickFilters = Pick<Workspace, 'owner' | 'stage' | 'activity'>;
 const defaultFilters: QuickFilters = { owner: '', stage: '', activity: { mode: 'all' } };
@@ -72,6 +74,7 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
   const filterTrigger = useRef<HTMLButtonElement>(null);
   const openFilters = () => setFilterDraft({ owner: config.owner, stage: config.stage, activity: config.activity });
   const [createOpen, setCreateOpen] = useState(false);
+  const [mode, setMode] = useState<'table' | 'kanban'>('table');
   const [viewed, setViewed] = useState<number | null>(initialLead ?? null);
   const [dialog, setDialog] = useState<{ kind: LeadAction; ids: number[]; initialValue?: string } | null>(null);
   const [filtersPanelOpen, setFiltersPanelOpen] = useState(false);
@@ -187,16 +190,14 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
   </Popover.Root>;
   // Оболочка — AppShellKit снаружи (screen.tsx): тот же Header/Sidebar, что у шаблона КК.
   if (!funnel || !ready) return <Text>Загружаем воронки…</Text>;
-  return (
-    <div className="lab-workspace">
-      <Table toolbarSlot={<div className="lab-workspace-toolbar">
+  const toolbar = <div className="lab-workspace-toolbar">
       <div className="lab-leads-toolbar" role="region" aria-label="Панель лидов">
         <div className="lab-leads-toolbar-main">
           <div className="lab-leads-toolbar-search">
             <div className="lab-search"><SearchAutocomplete className="lab-search-input" aria-label="Поиск лидов" placeholder="Телефон, Telegram, ФИО или ID" value={config.query} onValueChange={query => update({ query })} /></div>
             {quickFilters}
           </div>
-          <div className="lab-leads-toolbar-actions">
+          <div className="lab-leads-toolbar-actions"><Button size={Size.Sm} type={mode === 'table' ? Type.Fill : Type.Ghost} onClick={() => setMode('table')}>Таблица</Button><Button size={Size.Sm} type={mode === 'kanban' ? Type.Fill : Type.Ghost} onClick={() => setMode('kanban')}>Канбан</Button>
             <Button size={Size.Sm} type={Type.Flat} color={Color.Inverse} iconOnly={PanelsTopLeft} aria-label="Столбцы" onClick={() => setColumnsOpen(true)} />
             <Button size={Size.Sm} type={Type.Fill} color={Color.Brand} onClick={() => setCreateOpen(true)}>Создать лида</Button>
           </div>
@@ -231,7 +232,10 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
         {invalidPreset && activePreset && <Button type={Type.Outline} onClick={() => { setFilterToEdit(activePreset.id); setFiltersPanelOpen(true); }}>Исправить фильтр</Button>}
         {activityError && !filterDraft && <div className="lab-actions"><Text role="status">Период активности задан некорректно.</Text><Button type={Type.Outline} onClick={openFilters}>Исправить период</Button></div>}
       </div>
-      </div>} className="lab-leads-table" data={activityError || invalidPreset ? [] : visible} columns={[...new Set(config.columns)].flatMap(id => allColumns.filter(column => column.id === id))} getRowId={lead => String(lead.id)} striped
+      </div>;
+  return (
+    <div className="lab-workspace">
+      {mode === 'table' ? <Table toolbarSlot={toolbar} className="lab-leads-table" data={activityError || invalidPreset ? [] : visible} columns={[...new Set(config.columns)].flatMap(id => allColumns.filter(column => column.id === id))} getRowId={lead => String(lead.id)} striped
         enableRowSelection={row => !row.original.technical && state.leads[row.original.id]?.closureReason !== 'transferred'} rowSelection={selection} onRowSelectionChange={setSelection}
         popoverAction={{
           className: 'lab-bulk-popover',
@@ -261,6 +265,7 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
         sorting={config.sorting} onSortingChange={next => update({ sorting: typeof next === 'function' ? next(config.sorting) : next })}
         enableColumnFilters={false} enableGlobalFilter={false} stickyHeader onRowClick={row => setViewed(row.original.id)} rowActions={row => rowActions(row.original)}
         emptyState={<div className="lab-empty-actions"><Text>{activityError || invalidPreset ? 'Проверьте условия фильтра' : filtered ? 'Лиды не найдены. Измените поиск или условия фильтра.' : 'Здесь пока нет лидов'}</Text>{filtered ? <Button type={Type.Outline} onClick={reset}>Показать всех лидов</Button> : <Button iconLeft={Plus} onClick={() => setCreateOpen(true)}>Создать первого лида</Button>}</div>} />
+      : <>{toolbar}<LeadKanban leads={visible} stages={funnel.stages} onOpen={setViewed} /></>}
       {columnsOpen && <ColumnSettings key={funnel.id} options={allColumns.map(column => ({ id: String(column.id), label: String(column.header) }))}
         value={config.columns} onClose={() => setColumnsOpen(false)}
         onApply={columns => { update({ columns }); setColumnsOpen(false); }} />}
@@ -268,11 +273,7 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
       {dialog && <ActionDialog key={dialog.kind + dialog.ids.join(',')} {...dialog} stages={stages} onClose={() => setDialog(null)} onDone={finishAction} />}
       {filtersPanelOpen && <FiltersPanel key={funnel.id} initialEditId={filterToEdit} presets={config.presets} hiddenPresetIds={config.hiddenPresetIds} active={config.active}
         fields={fields} onUpdate={update} onClose={() => setFiltersPanelOpen(false)} />}
-      {viewed !== null && <Modal open type={ModalType.dialog} size={Size.Md} showCloseButton={false}
-        aria-label={state.leads[viewed] ? "Открылась карточка лида" : "Лид не найден"}
-        title={state.leads[viewed] ? 'Открылась карточка лида' : 'Лид не найден'}
-        onOpenChange={open => { if (!open) setViewed(null); }}
-        bottomSlot={<div className="lab-create-actions"><Button size={Size.Sm} onClick={() => setViewed(null)}>Закрыть</Button></div>} />}
+      {viewed !== null && <CandidateDialog key={viewed} leadId={viewed} onClose={() => setViewed(null)} />}
     </div>
   );
 }

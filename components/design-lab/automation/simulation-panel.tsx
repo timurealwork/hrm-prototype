@@ -12,6 +12,7 @@ import {
 import { type Simulation } from '@/lib/automation/runtime';
 import type { StageDefinition } from '@/lib/hrm/model';
 import { Choice } from '../kit-field';
+import { FieldValueEditor } from '../field-value-editor';
 
 const statuses = {
   running: 'Выполняется',
@@ -63,7 +64,7 @@ export function SimulationPanel({
     at: '2026-11-08T12:00',
   });
   const [showInput, setShowInput] = useState(false);
-  const [fieldDraft, setFieldDraft] = useState<{ field: string; value: string } | null>(null);
+  const [fieldDraft, setFieldDraft] = useState<{ field: string; value: Value } | null>(null);
   const active = run && ['running', 'waiting'].includes(run.status);
   const stageTitle = (id: string) => stages.find((stage) => stage.id === id)?.title ?? 'Удалённый этап';
   const editableFields = fields.filter((field) => field.value !== 'stage');
@@ -143,14 +144,14 @@ export function SimulationPanel({
         <div className="bp-test-fields">
           {editableFields
             .map((field) => (
-              <Input
+              <FieldValueEditor
                 key={field.value}
                 label={field.label}
-                type={field.type === 'number' ? 'number' : 'text'}
-                value={String(input.fields[field.value] ?? '')}
+                definition={field.definition ?? { id: field.value, key: field.value, label: field.label, type: field.type === 'stage' ? 'text' : field.type, source: 'system', scope: 'lead', section: '' }}
+                value={input.fields[field.value] ?? null}
                 disabled={!!active}
-                onChange={(e) =>
-                  setInput({ ...input, fields: { ...input.fields, [field.value]: e.target.value } })
+                onChange={(value) =>
+                  setInput({ ...input, fields: { ...input.fields, [field.value]: value } })
                 }
               />
             ))}
@@ -187,20 +188,20 @@ export function SimulationPanel({
                 label="Изменить поле кандидата"
                 value={fieldDraft?.field ?? ''}
                 options={editableFields}
-                onChange={(field) => setFieldDraft({ field, value: String(run.lead.fields[field] ?? '') })}
+                onChange={(field) => setFieldDraft({ field, value: run.lead.fields[field] ?? null })}
               />
               {fieldDraft && selectedField && (
-                <Input
+                <FieldValueEditor
                   label={selectedField.label}
-                  type={selectedField.type === 'number' ? 'number' : 'text'}
+                  definition={selectedField.definition ?? { id: selectedField.value, key: selectedField.value, label: selectedField.label, type: selectedField.type === 'stage' ? 'text' : selectedField.type, scope: 'lead', source: 'system', section: '' }}
                   value={fieldDraft.value}
-                  onChange={(event) => setFieldDraft({ field: fieldDraft.field, value: event.target.value })}
+                  onChange={(value) => setFieldDraft({ field: fieldDraft.field, value })}
                 />
               )}
               <Button
                 size={Size.Sm}
                 htmlType="submit"
-                disabled={!fieldDraft || fieldDraft.value === String(run.lead.fields[fieldDraft.field] ?? '')}
+                disabled={!fieldDraft || JSON.stringify(fieldDraft.value) === JSON.stringify(run.lead.fields[fieldDraft.field] ?? null)}
               >
                 Применить
               </Button>
@@ -224,9 +225,9 @@ export function SimulationPanel({
                       Отклонить
                     </Button>
                   </>
-                ) : item.kind !== 'automation' && (
+                ) : !['automation', 'field'].includes(item.kind) && (
                   <Button size={Size.Sm} type={Type.Outline} onClick={() => onResume(item.id, 'continue')}>
-                    {item.kind === 'duration' ? 'Продвинуть виртуальное время' : 'Отправить тестовое событие'}
+                    {item.kind === 'task' ? 'Завершить тестовую задачу' : item.kind === 'duration' ? 'Продвинуть виртуальное время' : 'Отправить тестовое событие'}
                   </Button>
                 )}
               </div>

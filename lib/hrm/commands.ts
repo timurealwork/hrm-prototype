@@ -4,6 +4,7 @@ import type { Lead } from '../../app/proto/lidy/crud-lidov/data.ts';
 import type { HrmState, LeadRecord, FieldValue } from './model.ts';
 import { idForKey } from './field-registry.ts';
 import { visibleFields } from './selectors.ts';
+import { validateDefinition, validateFieldValue } from './custom-fields.ts';
 export function assertInvariants(state: HrmState) {
   const active = new Set<number>();
   for (const lead of Object.values(state.leads)) { if (!state.candidates[lead.candidateId]) throw new Error('Кандидат лида не найден.'); if (lead.active) { if (lead.archived || lead.technical || active.has(lead.candidateId) || state.candidates[lead.candidateId].mergedInto) throw new Error('У кандидата может быть только один активный лид.'); active.add(lead.candidateId); } }
@@ -22,10 +23,11 @@ export function setField(state: HrmState, leadId: number, fieldId: string, value
   const lead = state.leads[leadId]; const def = state.definitions[fieldId];
   if (!lead || !def || !lead.active || lead.technical || def.retired) throw new Error('Поле доступно только для просмотра.');
   const field = visibleFields(state, lead).find(f => f.definition.id === fieldId); if (!field || field.readOnly) throw new Error('Поле недоступно на этом этапе.');
+  if (def.source === 'custom') { const error = validateFieldValue(def, value, field.required); if (error) throw new Error(error); }
   if (def.type === 'number' && value !== '' && !Number.isFinite(Number(value))) throw new Error('Введите число.');
-  if (def.type === 'boolean' && typeof value !== 'boolean') throw new Error('Выберите Да или Нет.');
+  if (def.type === 'boolean' && value != null && typeof value !== 'boolean') throw new Error('Выберите Да или Нет.');
   if (def.type === 'date' && value) { const text = String(value), date = new Date(text + 'T00:00:00Z'); if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || Number.isNaN(date.valueOf()) || date.toISOString().slice(0, 10) !== text) throw new Error('Укажите существующую дату.'); }
-  if (def.type === 'file' && value != null && (typeof value !== 'object' || !('name' in value) || typeof value.name !== 'string' || !value.name.trim())) throw new Error('Выберите документ.');
+  if (def.source !== 'custom' && def.type === 'file' && value != null && (typeof value !== 'object' || !('name' in value) || typeof value.name !== 'string' || !value.name.trim())) throw new Error('Выберите документ.');
   if (def.options?.length && value && !def.options.includes(String(value))) throw new Error('Выберите значение из списка.');
   const owner = def.scope === 'candidate' ? state.candidates[lead.candidateId] : lead; const before = owner.values[fieldId]?.value;
   if (JSON.stringify(before) === JSON.stringify(value)) return;
@@ -79,6 +81,13 @@ export function updateDefinition(state: HrmState, id: string, patch: Partial<Hrm
   const current = state.definitions[id]; if (!current) throw new Error('Поле не найдено.');
   if (patch.id && patch.id !== id) throw new Error('Идентификатор поля менять нельзя.');
   const hasValues = [...Object.values(state.candidates), ...Object.values(state.leads)].some(owner => owner.values[id] !== undefined);
-  if (hasValues && (patch.type && patch.type !== current.type || patch.scope && patch.scope !== current.scope)) throw new Error('У поля есть значения. Для изменения типа или принадлежности нужна отдельная миграция.');
-  state.definitions[id] = { ...current, ...patch, id };
+  if (hasValues && (current.source !== 'custom' && patch.type && patch.type !== current.type || patch.scope && patch.scope !== current.scope)) throw new Error('У поля есть значения. Для изменения типа или принадлежности нужна отдельная миграция.');
+  const next = { ...current, ...patch, id };
+  if (next.source === 'custom') {
+    validateDefinition(next);
+    const defaultError = validateFieldValue(next, next.defaultValue, false); if (defaultError) throw new Error('Значение по умолчанию: ' + defaultError);
+    for (const owner of [...Object.values(state.candidates), ...Object.values(state.leads)]) if (owner.values[id]) { const error = validateFieldValue(next, owner.values[id].value, false); if (error) throw new Error('Изменение несовместимо с сохранёнными значениями: ' + error); }
+  }
+  state.definitions[id] = next;
+  if (patch.required !== undefined) for (const funnel of state.funnels) for (const binding of funnel.bindings) if (binding.fieldId === id) binding.required = patch.required;
 }

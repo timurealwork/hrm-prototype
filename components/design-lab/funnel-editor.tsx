@@ -7,7 +7,7 @@ import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { funnelCatalog } from '@/lib/hrm/funnels';
 import { editorDraft, editorFingerprint, graphErrors, graphWarnings, saveEditor, stageColors, syncStages, type EditorDraft } from '@/lib/hrm/funnel-editor';
 import type { FunnelConfig, StageDefinition } from '@/lib/hrm/model';
-import { LAB_FUNNELS, funnelAutomationsHref } from './navigation';
+import { LAB_FUNNELS } from './navigation';
 import { Choice } from './kit-field';
 import { FunnelGraph } from './funnel-graph';
 import './funnel-editor.css';
@@ -94,9 +94,6 @@ function Editor({ funnel }: { funnel: FunnelConfig }) {
     <div className="fe-toolbar" role="tablist" aria-label="Режим редактора">
       <Button role="tab" aria-selected={mode === 'stages'} type={mode === 'stages' ? Type.Fill : Type.Ghost} size={Size.Sm} onClick={() => { setMode('stages'); setPendingLink(false); }}>Этапы</Button>
       <Button role="tab" aria-selected={mode === 'graph'} type={mode === 'graph' ? Type.Fill : Type.Ghost} size={Size.Sm} onClick={() => setMode('graph')}>Переходы</Button>
-      <Button asChild size={Size.Sm} type={Type.Ghost}><Link href={funnelAutomationsHref(funnel.id)} onClick={event => {
-        if (dirty) { event.preventDefault(); setLeaveHref(funnelAutomationsHref(funnel.id)); setLeaving(true); }
-      }}>Автоматизации</Link></Button>
       {mode === 'stages' && <Button size={Size.Sm} type={Type.Outline} onClick={() => add(draft.stages.length)}>Добавить этап</Button>}
     </div>
     {error && <Alert title={error} type={Color.Danger} className="lab-inline-alert" role="alert" />}
