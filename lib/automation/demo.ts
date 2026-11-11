@@ -4,8 +4,49 @@ import {
   type Automation,
   type BlockKind,
   type ConditionGroup,
+  type ProcessField,
   type TestLead,
 } from './model.ts';
+
+const hiringFields: ProcessField[] = [
+  { value: 'phone', label: 'Телефон', type: 'text' },
+  { value: 'telegram', label: 'Telegram', type: 'text' },
+  { value: 'resume', label: 'Резюме', type: 'text' },
+  { value: 'passport', label: 'Паспорт', type: 'text' },
+  { value: 'medicalCertificate', label: 'Медицинская справка', type: 'text' },
+];
+
+export function hiringAutomationExample(): Automation {
+  const process = createAutomation();
+  const stages = ['Новый лид', 'Ожидаем резюме', 'Ожидаем документы', 'Проверка документов'].map(
+    (title, order) => ({ id: `hiring-example:${order}`, title, order }),
+  );
+  const position = { x: 0, y: 0 };
+  const rules = [
+    { title: 'Контактные данные', mode: 'or', fields: ['phone', 'telegram'] },
+    { title: 'Получение резюме', mode: 'and', fields: ['resume'] },
+    { title: 'Сбор документов', mode: 'and', fields: ['passport', 'medicalCertificate'] },
+  ] as const;
+  process.name = 'Найм сотрудника — автоматизация заполнения данных';
+  process.example = { stages, startStageId: stages[0].id, fields: hiringFields };
+  process.nodes = [
+    createNode('start', position),
+    ...rules.map(({ title, mode, fields }, index) => ({
+      ...createNode('automation', position),
+      title,
+      config: {
+        triggerMode: mode,
+        triggers: fields.map((field) => ({ id: crypto.randomUUID(), event: 'field-filled' as const, field })),
+        actions: [{ id: crypto.randomUUID(), action: 'stage-transition' as const, stageId: stages[index + 1].id }],
+      },
+    })),
+    createNode('end', position),
+  ];
+  process.edges = process.nodes.slice(1).map((node, index) => ({
+    id: crypto.randomUUID(), source: process.nodes[index].id, target: node.id, branch: 'next', title: '',
+  }));
+  return autoLayout(process);
+}
 
 export function demoAutomation(stageIds: string[]): Automation {
   const process = createAutomation();
@@ -106,7 +147,7 @@ export function autoLayout(process: Automation): Automation {
     const rank = ranks.get(node.id) ?? 0;
     const height =
       node.kind === 'automation'
-        ? 200 + ((node.config.triggers?.length ?? 0) + (node.config.actions?.length ?? 0)) * 48
+        ? 160 + (Math.min(node.config.triggers?.length ?? 0, 4) + Math.min(node.config.actions?.length ?? 0, 3)) * 24
         : 180;
     heights.set(rank, Math.max(heights.get(rank) ?? 0, height));
   }

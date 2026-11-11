@@ -39,10 +39,12 @@ import {
   type Automation,
   type AutomationEdge,
   type BlockKind,
+  type ProcessField,
   type SimulationEvent,
   type TestLead,
+  type Value,
 } from '@/lib/automation/model';
-import { autoLayout, demoAutomation, demoLeads } from '@/lib/automation/demo';
+import { autoLayout, demoLeads, hiringAutomationExample } from '@/lib/automation/demo';
 import { connectionIssue, validateAutomation } from '@/lib/automation/validate';
 import { saveAutomation } from '@/lib/automation/storage';
 import { cloneAutomation } from '@/lib/automation/clone';
@@ -51,6 +53,7 @@ import {
   startSimulation,
   stepSimulation,
   stopSimulation,
+  updateSimulationField,
   type Simulation,
 } from '@/lib/automation/runtime';
 import { funnelEditorHref } from '../navigation';
@@ -59,6 +62,13 @@ import { AutomationCanvas, blockIcons, type Selected } from './canvas';
 import { NodeProperties } from './properties';
 import { SimulationPanel } from './simulation-panel';
 import './styles.css';
+
+function testValue(value: unknown): Value {
+  if (typeof value === 'string' || typeof value === 'boolean' || typeof value === 'number') return value;
+  if (Array.isArray(value)) return value.map(testValue).join(', ');
+  if (value && typeof value === 'object' && 'name' in value && typeof value.name === 'string') return value.name;
+  return '';
+}
 
 export function AutomationWorkspace({ funnelId }: { funnelId: string }) {
   const { state } = useHrm();
@@ -97,7 +107,7 @@ function Workspace({ funnel }: { funnel: FunnelConfig }) {
   const [nextProcess, setNextProcess] = useState<Automation | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [focus, setFocus] = useState<{ id: string; nonce: number } | null>(null);
-  const [fitRequest, setFitRequest] = useState(0);
+  const [fitRequest, setFitRequest] = useState(() => process.example ? 1 : 0);
   const [librarySearch, setLibrarySearch] = useState('');
   const dirty = JSON.stringify(process) !== baseline;
   const locked = !!run && ['running', 'waiting'].includes(run.status);
@@ -105,20 +115,43 @@ function Workspace({ funnel }: { funnel: FunnelConfig }) {
     () => funnelCatalog(state).find((item) => item.id === funnel.id)!,
     [state, funnel.id],
   );
-  const stages = currentFunnel.stages;
+  const stages = process.example?.stages ?? currentFunnel.stages;
+  const processFields = useMemo(() => {
+    if (process.example) return process.example.fields;
+    const options = new Map(fields.map((field) => [field.value, field]));
+    for (const binding of currentFunnel.bindings) {
+      const field = state.definitions[binding.fieldId];
+      if (binding.enabled && field && !field.retired) {
+        options.set(field.key, { value: field.key, label: field.label, type: field.type === 'number' ? 'number' : 'text' });
+      }
+    }
+    return [...options.values()];
+  }, [process.example, currentFunnel.bindings, state.definitions]);
   const issues = useMemo(
     () =>
       validateAutomation(
         process,
         stages.map((stage) => stage.id),
+        processFields,
       ),
-    [process, stages],
+    [process, stages, processFields],
   );
   const selectedNode = process.nodes.find((node) => selected?.kind === 'node' && node.id === selected.id);
   const selectedEdge = process.edges.find((edge) => selected?.kind === 'edge' && edge.id === selected.id);
-  const leads = useMemo(
-    () => [
-      ...demoLeads(stages[0]?.id ?? ''),
+  const liveFields = process.nodes.some((node) => node.kind === 'automation' && node.config.triggerMode);
+  const leads = useMemo((): TestLead[] => {
+    if (process.example) {
+      return [{
+        id: 'hiring-candidate',
+        name: 'Тестовый кандидат',
+        fields: {},
+        stageId: process.example.startStageId,
+        tasks: [],
+        notifications: [],
+      }];
+    }
+    return [
+      ...demoLeads(currentFunnel.startStageId || stages[0]?.id || ''),
       ...Object.values(state.leads)
         .filter((lead) => lead.funnelId === funnel.id)
         .map((lead) => {
@@ -130,18 +163,17 @@ function Workspace({ funnel }: { funnel: FunnelConfig }) {
             tasks: [],
             notifications: [],
             fields: Object.fromEntries(
-              fields
+              processFields
                 .filter((field) => field.value !== 'stage')
                 .map((field) => [
                   field.value,
-                  String((projected as unknown as Record<string, unknown>)[field.value] ?? ''),
+                  testValue((projected as unknown as Record<string, unknown>)[field.value]),
                 ]),
             ),
           } as TestLead;
         }),
-    ],
-    [stages, state, funnel.id],
-  );
+    ];
+  }, [process.example, currentFunnel.startStageId, stages, state, funnel.id, processFields]);
   useEffect(() => {
     const beforeUnload = (event: BeforeUnloadEvent) => {
       if (dirty) event.preventDefault();
@@ -239,8 +271,19 @@ function Workspace({ funnel }: { funnel: FunnelConfig }) {
           lead,
           event,
           stages.map((stage) => stage.id),
+          {
+            stages,
+            fields: processFields,
+            required: process.example ? [] : currentFunnel.bindings.flatMap((binding) => {
+              const field = state.definitions[binding.fieldId];
+              return binding.enabled && binding.required && field
+                ? [{ field: field.key, fromStageId: binding.fromStageId }]
+                : [];
+            }),
+          },
         ),
       );
+      setPlaying(liveFields);
       setSelected(null);
     } catch (cause) {
       setError((cause as Error).message);
@@ -285,7 +328,10 @@ function Workspace({ funnel }: { funnel: FunnelConfig }) {
           value={process.id}
           options={choices}
           disabled={locked}
-          onChange={(id) => requestLoad(currentFunnel.automations!.find((item) => item.id === id)!)}
+          onChange={(id) => {
+            const saved = currentFunnel.automations?.find((item) => item.id === id);
+            if (saved && id !== process.id) requestLoad(saved);
+          }}
         />
         <Input
           label="Название процесса"
@@ -307,7 +353,7 @@ function Workspace({ funnel }: { funnel: FunnelConfig }) {
           size={Size.Sm}
           type={Type.Ghost}
           disabled={locked}
-          onClick={() => requestLoad(demoAutomation(stages.map((stage) => stage.id)))}
+          onClick={() => requestLoad(hiringAutomationExample())}
         >
           Открыть пример
         </Button>
@@ -465,6 +511,7 @@ function Workspace({ funnel }: { funnel: FunnelConfig }) {
           onConnecting={setPending}
           onAdd={add}
           stages={stages}
+          fields={processFields}
         />
         {(selectedNode || selectedEdge) && !locked && (
           <aside className="bp-inspector" aria-label="Свойства элемента">
@@ -495,6 +542,7 @@ function Workspace({ funnel }: { funnel: FunnelConfig }) {
                   node={selectedNode}
                   process={process}
                   stages={stages}
+                  processFields={processFields}
                   onChange={(node) =>
                     change({
                       ...process,
@@ -556,14 +604,22 @@ function Workspace({ funnel }: { funnel: FunnelConfig }) {
       {showSimulation && (
         <SimulationPanel
           key={process.id}
+          fields={processFields}
+          liveFields={liveFields}
+          showEventControls={!liveFields || process.nodes.some((node) =>
+            node.kind === 'trigger' || node.kind === 'wait' || (node.kind === 'automation' && !node.config.triggerMode),
+          )}
           initialEvent={(() => {
-            const trigger = process.nodes.find((node) => node.kind === 'automation')?.config.triggers?.[0];
+            const trigger = process.nodes.find((node) => node.kind === 'automation' && !node.config.triggerMode)?.config.triggers?.[0];
             return trigger?.event ? { kind: trigger.event, field: trigger.field ?? '' } : undefined;
           })()}
           leads={leads}
           stages={stages}
           run={run}
           onStart={start}
+          onFieldChange={(field, value) =>
+            setRun((current) => (current ? updateSimulationField(current, field, value) : current))
+          }
           onStep={() => setRun((current) => (current ? stepSimulation(current) : null))}
           onStop={() => {
             setPlaying(false);

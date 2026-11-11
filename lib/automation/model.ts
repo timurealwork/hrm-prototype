@@ -1,3 +1,5 @@
+import type { StageDefinition } from '../hrm/model.ts';
+
 export const blockKinds = [
   'start',
   'automation',
@@ -36,6 +38,8 @@ export type ActionConfig = {
 };
 export type BlockConfig = {
   triggers?: TriggerConfig[];
+  // Saved event-based blocks have no mode. A mode enables checking current field values.
+  triggerMode?: 'and' | 'or';
   actions?: ActionConfig[];
   event?: EventKind;
   field?: string;
@@ -64,6 +68,7 @@ export type Automation = {
   id: string;
   name: string;
   sourceStageId?: string;
+  example?: { stages: StageDefinition[]; startStageId: string; fields: ProcessField[] };
   version: 1;
   nodes: AutomationNode[];
   edges: AutomationEdge[];
@@ -86,7 +91,8 @@ export const eventOptions: { value: EventKind; label: string }[] = [
   { value: 'field-filled', label: 'Поле заполнено' },
   { value: 'time', label: 'Наступило время' },
 ];
-export const fields = [
+export type ProcessField = { value: string; label: string; type: 'text' | 'number' | 'stage' };
+export const fields: ProcessField[] = [
   { value: 'name', label: 'ФИО', type: 'text' },
   { value: 'phone', label: 'Телефон', type: 'text' },
   { value: 'email', label: 'Email', type: 'text' },
@@ -97,6 +103,10 @@ export const fields = [
   { value: 'resume', label: 'Резюме', type: 'text' },
   { value: 'stage', label: 'Этап', type: 'stage' },
 ];
+export const triggerModes = [
+  { value: 'and', label: 'Все — И' },
+  { value: 'or', label: 'Любое — ИЛИ' },
+] satisfies { value: NonNullable<BlockConfig['triggerMode']>; label: string }[];
 export const operators: { value: Operator; label: string }[] = [
   { value: 'filled', label: 'Заполнено' },
   { value: 'empty', label: 'Не заполнено' },
@@ -116,7 +126,7 @@ export const actionOptions: { value: ActionKind; label: string }[] = [
 export const blockCatalog: Record<BlockKind, { title: string; description: string; tone: string }> = {
   automation: {
     title: 'Автоматизация',
-    description: 'События запуска и последовательность действий',
+    description: 'Проверка заполненности полей и последовательность действий',
     tone: 'brand',
   },
   start: { title: 'Начало', description: 'Точка входа в процесс', tone: 'positive' },
@@ -148,6 +158,7 @@ export function newGroup(): ConditionGroup {
 export function createNode(kind: BlockKind, position: AutomationNode['position']): AutomationNode {
   const defaults: Partial<Record<BlockKind, BlockConfig>> = {
     automation: {
+      triggerMode: 'and',
       triggers: [{ id: crypto.randomUUID(), event: 'field-filled' }],
       actions: [{ id: crypto.randomUUID(), action: 'stage-transition' }],
     },

@@ -3,10 +3,11 @@ import { useState } from 'react';
 import { Button, Color, Input, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import {
   eventOptions,
-  fields,
   type EventKind,
+  type ProcessField,
   type SimulationEvent,
   type TestLead,
+  type Value,
 } from '@/lib/automation/model';
 import { type Simulation } from '@/lib/automation/runtime';
 import type { StageDefinition } from '@/lib/hrm/model';
@@ -21,10 +22,14 @@ const statuses = {
 };
 export function SimulationPanel({
   initialEvent,
+  fields,
+  liveFields,
+  showEventControls,
   leads,
   stages,
   run,
   onStart,
+  onFieldChange,
   onStep,
   onStop,
   onResume,
@@ -34,10 +39,14 @@ export function SimulationPanel({
   onClose,
 }: {
   initialEvent?: Pick<SimulationEvent, 'kind' | 'field'>;
+  fields: ProcessField[];
+  liveFields: boolean;
+  showEventControls: boolean;
   leads: TestLead[];
   stages: StageDefinition[];
   run: Simulation | null;
   onStart: (lead: TestLead, event: SimulationEvent) => void;
+  onFieldChange: (field: string, value: Value) => void;
   onStep: () => void;
   onStop: () => void;
   onResume: (id: string, decision: 'approved' | 'rejected' | 'continue') => void;
@@ -54,8 +63,11 @@ export function SimulationPanel({
     at: '2026-11-08T12:00',
   });
   const [showInput, setShowInput] = useState(false);
+  const [fieldDraft, setFieldDraft] = useState<{ field: string; value: string } | null>(null);
   const active = run && ['running', 'waiting'].includes(run.status);
   const stageTitle = (id: string) => stages.find((stage) => stage.id === id)?.title ?? 'Удалённый этап';
+  const editableFields = fields.filter((field) => field.value !== 'stage');
+  const selectedField = editableFields.find((field) => field.value === fieldDraft?.field);
   return (
     <section className="bp-simulation" aria-label="Симуляция процесса">
       <div className="bp-row bp-section-title">
@@ -78,14 +90,16 @@ export function SimulationPanel({
             setInput(structuredClone(leads.find((lead) => lead.id === id)!));
           }}
         />
-        <Choice
-          label="Тестовое событие"
-          value={event.kind}
-          disabled={!!active}
-          options={eventOptions}
-          onChange={(kind) => setEvent({ ...event, kind: kind as EventKind })}
-        />
-        {['field-changed', 'field-filled'].includes(event.kind) && (
+        {showEventControls && (
+          <Choice
+            label="Тестовое событие"
+            value={event.kind}
+            disabled={!!active}
+            options={eventOptions}
+            onChange={(kind) => setEvent({ ...event, kind: kind as EventKind })}
+          />
+        )}
+        {showEventControls && ['field-changed', 'field-filled'].includes(event.kind) && (
           <Choice
             label="Поле события"
             value={event.field}
@@ -94,17 +108,19 @@ export function SimulationPanel({
             onChange={(field) => setEvent({ ...event, field })}
           />
         )}
-        <Input
-          label="Время события"
-          type="datetime-local"
-          value={event.at}
-          disabled={!!active}
-          onChange={(e) => setEvent({ ...event, at: e.target.value })}
-        />
+        {showEventControls && (
+          <Input
+            label="Время события"
+            type="datetime-local"
+            value={event.at}
+            disabled={!!active}
+            onChange={(e) => setEvent({ ...event, at: e.target.value })}
+          />
+        )}
         <Button
           size={Size.Sm}
           onClick={() => {
-            onPlaying(false);
+            setFieldDraft(null);
             onStart(input, event);
           }}
         >
@@ -125,8 +141,7 @@ export function SimulationPanel({
       </div>
       {showInput && (
         <div className="bp-test-fields">
-          {fields
-            .filter((field) => field.value !== 'stage')
+          {editableFields
             .map((field) => (
               <Input
                 key={field.value}
@@ -151,10 +166,46 @@ export function SimulationPanel({
       {run && (
         <>
           <div className="bp-row" role="status">
-            <Text weight="bold">{statuses[run.status]}</Text>
+            <Text weight="bold">
+              {run.status === 'waiting' && run.pending.some((item) => item.kind === 'automation')
+                ? 'Ожидает заполнения полей'
+                : statuses[run.status]}
+            </Text>
+            <Text>Текущий этап — {stageTitle(run.lead.stageId)}</Text>
             <Text>Виртуальное время — {new Date(run.clock).toLocaleString('ru-RU')}</Text>
             <Text>В очереди — {run.queue.length}</Text>
           </div>
+          {liveFields && !['error', 'stopped'].includes(run.status) && (
+            <form
+              className="bp-row"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (fieldDraft) onFieldChange(fieldDraft.field, fieldDraft.value);
+              }}
+            >
+              <Choice
+                label="Изменить поле кандидата"
+                value={fieldDraft?.field ?? ''}
+                options={editableFields}
+                onChange={(field) => setFieldDraft({ field, value: String(run.lead.fields[field] ?? '') })}
+              />
+              {fieldDraft && selectedField && (
+                <Input
+                  label={selectedField.label}
+                  type={selectedField.type === 'number' ? 'number' : 'text'}
+                  value={fieldDraft.value}
+                  onChange={(event) => setFieldDraft({ field: fieldDraft.field, value: event.target.value })}
+                />
+              )}
+              <Button
+                size={Size.Sm}
+                htmlType="submit"
+                disabled={!fieldDraft || fieldDraft.value === String(run.lead.fields[fieldDraft.field] ?? '')}
+              >
+                Применить
+              </Button>
+            </form>
+          )}
           {run.pending.map((item) => (
             <div className="bp-pending" key={item.id}>
               <Text>{item.message}</Text>
@@ -173,7 +224,7 @@ export function SimulationPanel({
                       Отклонить
                     </Button>
                   </>
-                ) : (
+                ) : item.kind !== 'automation' && (
                   <Button size={Size.Sm} type={Type.Outline} onClick={() => onResume(item.id, 'continue')}>
                     {item.kind === 'duration' ? 'Продвинуть виртуальное время' : 'Отправить тестовое событие'}
                   </Button>

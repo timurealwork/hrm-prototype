@@ -7,13 +7,14 @@ import {
   type Automation,
   type BlockKind,
 } from '../../../../lib/automation/model.ts';
-import { autoLayout, demoAutomation, demoLeads } from '../../../../lib/automation/demo.ts';
+import { autoLayout, demoAutomation, demoLeads, hiringAutomationExample } from '../../../../lib/automation/demo.ts';
 import {
   evaluate,
   resumePending,
   startSimulation,
   stepSimulation,
   stopSimulation,
+  updateSimulationField,
   type Simulation,
 } from '../../../../lib/automation/runtime.ts';
 import { connectionIssue, validateAutomation } from '../../../../lib/automation/validate.ts';
@@ -390,4 +391,123 @@ test('учебная воронка содержит шесть этапов и 
   ensureHiringDemo(restored);
   assert.equal(restored.funnels.filter((item) => item.id === HIRING_DEMO_ID).length, 1);
   assert.equal(funnel.stages[0].title, 'Мой отклик');
+});
+
+test('И ждёт все три поля независимо от порядка, ИЛИ ждёт любое из трёх', () => {
+  const process = linear(['start', 'automation', 'end']);
+  const config = process.nodes[1].config;
+  const watched = ['phone', 'resume', 'documents'];
+  config.triggers = watched.map((field) => ({ id: field, field, event: 'field-filled' }));
+  config.actions![0].stageId = 'interview';
+  const lead = { ...demoLeads('new')[0], fields: {} };
+  for (const order of [watched, [...watched].reverse()]) {
+    let run = drain(startSimulation(process, lead, event, stages));
+    assert.equal(run.status, 'waiting');
+    assert.match(run.log.at(-1)!.message, /Все — И.*Телефон.*не заполнено.*Резюме.*Документы/);
+    run = drain(updateSimulationField(run, order[0], 'Заполнено'));
+    run = drain(updateSimulationField(run, order[1], 'Заполнено'));
+    assert.equal(run.status, 'waiting');
+    assert.equal(run.lead.stageId, 'new');
+    const checks = run.log.length;
+    run = drain(updateSimulationField(run, 'email', 'other@example.test'));
+    assert.equal(run.log.length, checks);
+    run = drain(updateSimulationField(run, order[2], 'Заполнено'));
+    assert.equal(run.status, 'completed');
+    assert.equal(run.lead.stageId, 'interview');
+    assert.equal(run.log.filter((entry) => entry.message.startsWith('Действие')).length, 1);
+    run = drain(updateSimulationField(run, order[0], 'Изменено'));
+    assert.equal(run.log.filter((entry) => entry.message.startsWith('Действие')).length, 1);
+  }
+  config.triggerMode = 'or';
+  let run = drain(startSimulation(process, lead, event, stages));
+  assert.equal(run.status, 'waiting');
+  assert.match(run.log.at(-1)!.message, /Любое — ИЛИ/);
+  run = drain(updateSimulationField(run, 'resume', 'resume.pdf'));
+  assert.equal(run.status, 'completed');
+  assert.equal(run.lead.stageId, 'interview');
+});
+
+test('действия выполняются последовательно и проверяют требования текущего этапа после каждого перевода', () => {
+  const process = linear(['start', 'automation', 'end']);
+  const config = process.nodes[1].config;
+  config.triggers![0].field = 'phone';
+  config.actions = ['interview', 'documents', 'final'].map((stageId) => ({
+    id: stageId, stageId, action: 'stage-transition',
+  }));
+  const definitions = ['new', 'interview', 'documents', 'final'].map((id, order) => ({ id, title: id, order }));
+  const ids = definitions.map((stage) => stage.id);
+  const lead = demoLeads('new')[0];
+  lead.fields.resume = '';
+  const context = { stages: definitions, required: [{ field: 'resume', fromStageId: 'interview' }] };
+  let run = drain(startSimulation(process, lead, event, ids, context));
+  assert.equal(run.status, 'error');
+  assert.equal(run.lead.stageId, 'interview');
+  assert.match(run.log.at(-1)!.message, /Действие 2.*interview.*documents.*Резюме.*Последующие/);
+  assert.ok(!run.log.some((entry) => entry.message.startsWith('Действие 3.')));
+  lead.fields.resume = 'resume.pdf';
+  run = drain(startSimulation(process, lead, event, ids, context));
+  assert.equal(run.status, 'completed');
+  assert.deepEqual(
+    run.log.filter((entry) => entry.message.startsWith('Действие')).map((entry) => entry.lead.stageId),
+    ['interview', 'documents', 'final'],
+  );
+});
+
+test('две ветви не дублируют автоматизацию на одном прохождении, возврат на этап разрешает повторное выполнение', () => {
+  const process = linear(['start', 'parallel-split', 'action', 'automation', 'parallel-join', 'end']);
+  const [, split, first, automation, join] = process.nodes;
+  const delayed = createNode('wait', { x: 200, y: 0 });
+  const returnToStage = createNode('stage-transition', { x: 200, y: 200 });
+  split.config.joinId = join.id;
+  first.config = { action: 'task', message: 'Первая ветка' };
+  automation.config.triggers![0].field = 'phone';
+  automation.config.actions![0].stageId = 'interview';
+  returnToStage.config.stageId = 'new';
+  process.nodes.push(delayed, returnToStage);
+  process.edges.push(
+    { id: 'second', source: split.id, target: delayed.id, branch: 'next', title: '' },
+    { id: 'return', source: delayed.id, target: returnToStage.id, branch: 'next', title: '' },
+    { id: 'repeat', source: returnToStage.id, target: automation.id, branch: 'next', title: '' },
+  );
+  const lead = demoLeads('new')[0];
+  let run = drain(startSimulation(process, lead, event, stages));
+  assert.equal(run.lead.stageId, 'interview');
+  run = drain(resumePending(run, run.pending[0].id, 'continue'));
+  assert.equal(run.status, 'completed');
+  assert.equal(run.log.filter((entry) => entry.message.startsWith('Действие 1.')).length, 2);
+
+  delayed.kind = 'action';
+  delayed.config = { action: 'task', message: 'Вторая ветка' };
+  process.edges.find((edge) => edge.id === 'return')!.target = automation.id;
+  process.edges = process.edges.filter((edge) => edge.id !== 'repeat');
+  process.nodes = process.nodes.filter((node) => node.id !== returnToStage.id);
+  run = drain(startSimulation(process, lead, event, stages));
+  assert.equal(run.status, 'completed');
+  assert.equal(run.log.filter((entry) => entry.message.startsWith('Действие 1.')).length, 1);
+});
+
+test('пример найма проверяет заранее заполненные поля и сохраняет учебные этапы отдельно от воронки', () => {
+  const example = hiringAutomationExample();
+  const { stages: exampleStages, startStageId } = example.example!;
+  const ids = exampleStages.map((stage) => stage.id);
+  const lead = { ...demoLeads(startStageId)[0], fields: {} };
+  let run = drain(startSimulation(example, lead, event, ids));
+  assert.equal(run.status, 'waiting');
+  run = drain(updateSimulationField(run, 'resume', 'resume.pdf'));
+  assert.equal(run.lead.stageId, ids[0]);
+  run = drain(updateSimulationField(run, 'telegram', '@candidate'));
+  assert.equal(run.lead.stageId, ids[2]);
+  run = drain(updateSimulationField(run, 'passport', 'passport.pdf'));
+  assert.equal(run.status, 'waiting');
+  run = drain(updateSimulationField(run, 'medicalCertificate', 'medical.pdf'));
+  assert.equal(run.status, 'completed');
+  assert.deepEqual(
+    run.log.filter((entry) => entry.message.startsWith('Действие')).map((entry) => entry.lead.stageId),
+    ids.slice(1),
+  );
+  const state = createSeed();
+  const before = structuredClone(state.funnels[0].stages);
+  saveAutomation(state, state.funnels[0].id, example, null);
+  assert.deepEqual(state.funnels[0].stages, before);
+  assert.deepEqual(state.funnels[0].automations?.at(-1)?.example, example.example);
 });

@@ -1,12 +1,13 @@
 'use client';
-import { Button, Color, Input, Size, Text, TextArea, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, Color, Segmented, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import {
   actionOptions,
   eventOptions,
-  fields,
+  triggerModes,
   type BlockConfig,
   type TriggerConfig,
   type ActionConfig,
+  type ProcessField,
 } from '@/lib/automation/model';
 import type { StageDefinition } from '@/lib/hrm/model';
 import { Choice } from '../kit-field';
@@ -14,20 +15,24 @@ import { Choice } from '../kit-field';
 export function AutomationProperties({
   config,
   stages,
+  fields,
   onChange,
 }: {
   config: BlockConfig;
   stages: StageDefinition[];
+  fields: ProcessField[];
   onChange: (config: BlockConfig) => void;
 }) {
   const triggers = config.triggers ?? [];
   const actions = config.actions ?? [];
   const stageOptions = stages.map((stage) => ({ value: stage.id, label: stage.title }));
+  const hasLegacyTriggers = triggers.some((trigger) => trigger.event && trigger.event !== 'field-filled');
+  function setTriggers(next: TriggerConfig[]) {
+    const legacy = next.some((trigger) => trigger.event && trigger.event !== 'field-filled');
+    onChange({ ...config, triggers: next, triggerMode: legacy ? undefined : (config.triggerMode ?? 'or') });
+  }
   function triggerChange(id: string, patch: Partial<TriggerConfig>) {
-    onChange({
-      ...config,
-      triggers: triggers.map((trigger) => (trigger.id === id ? { ...trigger, ...patch } : trigger)),
-    });
+    setTriggers(triggers.map((trigger) => (trigger.id === id ? { ...trigger, ...patch } : trigger)));
   }
   function actionChange(id: string, patch: Partial<ActionConfig>) {
     onChange({
@@ -38,37 +43,35 @@ export function AutomationProperties({
   return (
     <div className="bp-stack">
       <Text weight="bold">Когда</Text>
-      <Text>Сработало любое из событий</Text>
+      {triggers.length > 1 && !hasLegacyTriggers && (
+        <Segmented
+          size={Size.Sm}
+          value={config.triggerMode ?? 'or'}
+          options={triggerModes}
+          onChange={(triggerMode) => onChange({ ...config, triggerMode })}
+        />
+      )}
       {triggers.map((trigger, index) => (
         <div className="bp-condition-rule" key={trigger.id}>
-          <Choice
-            label={`Триггер ${index + 1}`}
-            value={trigger.event ?? ''}
-            options={eventOptions}
-            onChange={(event) => triggerChange(trigger.id, { event: event as TriggerConfig['event'] })}
-          />
-          {['field-filled', 'field-changed'].includes(trigger.event ?? '') && (
+          <Text weight="bold">
+            {index + 1}. {eventOptions.find((option) => option.value === trigger.event)?.label ?? 'Поле заполнено'}
+          </Text>
+          {(!trigger.event || trigger.event === 'field-filled' || trigger.event === 'field-changed') && (
             <Choice
               label="Поле"
               value={trigger.field ?? ''}
               options={fields}
-              onChange={(field) => triggerChange(trigger.id, { field })}
+              disabled={trigger.event === 'field-changed'}
+              onChange={(field) => triggerChange(trigger.id, { field, event: 'field-filled' })}
             />
           )}
-          {trigger.event === 'time' && (
-            <Input
-              label="Дата и время"
-              type="datetime-local"
-              value={trigger.scheduledAt ?? ''}
-              onChange={(event) => triggerChange(trigger.id, { scheduledAt: event.target.value })}
-            />
-          )}
+          {trigger.event === 'time' && <Text>{trigger.scheduledAt}</Text>}
           <Button
             size={Size.Xs}
             type={Type.Ghost}
             color={Color.Danger}
             onClick={() =>
-              onChange({ ...config, triggers: triggers.filter((item) => item.id !== trigger.id) })
+              setTriggers(triggers.filter((item) => item.id !== trigger.id))
             }
           >
             Удалить триггер
@@ -79,7 +82,7 @@ export function AutomationProperties({
         size={Size.Sm}
         type={Type.Outline}
         onClick={() =>
-          onChange({ ...config, triggers: [...triggers, { id: crypto.randomUUID(), event: 'field-filled' }] })
+          setTriggers([...triggers, { id: crypto.randomUUID(), event: 'field-filled' }])
         }
       >
         Добавить триггер
@@ -89,58 +92,25 @@ export function AutomationProperties({
       <Text>Выполнить действия по порядку</Text>
       {actions.map((action, index) => (
         <div className="bp-condition-rule" key={action.id}>
-          <Choice
-            label={`Действие ${index + 1}`}
-            value={action.action ?? ''}
-            options={actionOptions}
-            onChange={(kind) => actionChange(action.id, { action: kind as ActionConfig['action'] })}
-          />
-          {action.action === 'stage-transition' && (
+          <Text weight="bold">
+            {index + 1}. {actionOptions.find((option) => option.value === action.action)?.label ?? 'Перевести на этап'}
+          </Text>
+          {(!action.action || action.action === 'stage-transition') && (
             <Choice
               label="Целевой этап"
               value={action.stageId ?? ''}
               options={stageOptions}
-              onChange={(stageId) => actionChange(action.id, { stageId })}
+              onChange={(stageId) => actionChange(action.id, { stageId, action: 'stage-transition' })}
             />
           )}
-          {action.action === 'assign-owner' && (
-            <Input
-              label="Ответственный HR"
-              value={action.owner ?? ''}
-              onChange={(event) => actionChange(action.id, { owner: event.target.value })}
-            />
-          )}
-          {['task', 'notify'].includes(action.action ?? '') && (
-            <TextArea
-              label="Текст"
-              value={action.message ?? ''}
-              onChange={(event) => actionChange(action.id, { message: event.target.value })}
-            />
-          )}
+          {action.owner && <Text>{action.owner}</Text>}
+          {action.message && <Text>{action.message}</Text>}
           {action.action === 'set-field' && (
-            <>
-              <Choice
-                label="Изменить поле"
-                value={action.field ?? ''}
-                options={fields}
-                onChange={(field) => actionChange(action.id, { field, value: '' })}
-              />
-              {action.field === 'stage' ? (
-                <Choice
-                  label="Значение этапа"
-                  value={action.value ?? ''}
-                  options={stageOptions}
-                  onChange={(value) => actionChange(action.id, { value })}
-                />
-              ) : (
-                <Input
-                  label="Новое значение"
-                  type={action.field === 'age' ? 'number' : 'text'}
-                  value={action.value ?? ''}
-                  onChange={(event) => actionChange(action.id, { value: event.target.value })}
-                />
-              )}
-            </>
+            <Text>
+              {fields.find((field) => field.value === action.field)?.label ?? action.field}
+              {' — '}
+              {stageOptions.find((stage) => stage.value === action.value)?.label ?? action.value}
+            </Text>
           )}
           <div className="bp-row">
             <Button

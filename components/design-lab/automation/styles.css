@@ -64,13 +64,14 @@
   display: flex;
   flex-wrap: wrap;
   flex: 1;
-  min-height: calc(var(--generic-spacing-20) * 7);
+  min-height: calc(var(--generic-spacing-20) * 6);
 }
 .alabuga-lab .bp-library {
   display: flex;
   flex-direction: column;
   gap: var(--generic-spacing-3);
   inline-size: calc(var(--generic-spacing-20) * 4);
+  max-block-size: 100%;
   padding: var(--generic-spacing-5);
   background: var(--background-basic-generic);
   border-inline-end: var(--generic-spacing-05) solid var(--line-basic-generic);
@@ -90,7 +91,7 @@
   max-inline-size: 100%;
   background: var(--background-basic-generic);
   border-inline-start: var(--generic-spacing-05) solid var(--line-basic-generic);
-  max-block-size: calc(var(--generic-spacing-20) * 12);
+  max-block-size: min(100%, calc(var(--generic-spacing-20) * 12));
   overflow-y: auto;
 }
 .alabuga-lab .bp-stack {
@@ -131,7 +132,7 @@
   position: relative;
   flex: 1;
   min-inline-size: min(100%, calc(var(--generic-spacing-20) * 6));
-  min-block-size: calc(var(--generic-spacing-20) * 7);
+  min-block-size: calc(var(--generic-spacing-20) * 6);
   background: var(--background-basic-background-page);
 }
 .alabuga-lab .bp-canvas .react-flow {
@@ -179,6 +180,13 @@
   display: block;
   margin-block-start: var(--generic-spacing-3);
   color: var(--text-basic-secondary);
+}
+.alabuga-lab .bp-node-summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 .alabuga-lab .bp-node[data-tone='positive'] {
   border-block-start-color: var(--background-positive-heavy-default);

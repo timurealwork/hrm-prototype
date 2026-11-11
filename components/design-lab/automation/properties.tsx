@@ -14,6 +14,7 @@ import {
   type AutomationNode,
   type BlockConfig,
   type ConditionGroup,
+  type ProcessField,
 } from '@/lib/automation/model';
 import type { StageDefinition } from '@/lib/hrm/model';
 import { Choice } from '../kit-field';
@@ -131,6 +132,7 @@ export function NodeProperties({
   node,
   process,
   stages,
+  processFields,
   onChange,
   onCopy,
   onDelete,
@@ -138,6 +140,7 @@ export function NodeProperties({
   node: AutomationNode;
   process: Automation;
   stages: StageDefinition[];
+  processFields: ProcessField[];
   onChange: (node: AutomationNode) => void;
   onCopy: () => void;
   onDelete: () => void;
@@ -155,6 +158,7 @@ export function NodeProperties({
         <AutomationProperties
           config={config}
           stages={stages}
+          fields={processFields}
           onChange={(next) => onChange({ ...node, config: next })}
         />
       )}

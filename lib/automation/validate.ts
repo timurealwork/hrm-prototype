@@ -9,6 +9,7 @@ import {
   type BlockConfig,
   type ConditionGroup,
   type Issue,
+  type ProcessField,
 } from './model.ts';
 
 export function validateConditions(group: ConditionGroup, depth = 0): string[] {
@@ -61,7 +62,11 @@ export function connectionIssue(
     return 'Этот выход уже подключён. Измените существующую связь.';
   return '';
 }
-export function validateAutomation(process: Automation, stageIds: string[]): Issue[] {
+export function validateAutomation(
+  process: Automation,
+  stageIds: string[],
+  processFields: ProcessField[] = process.example?.fields ?? fields,
+): Issue[] {
   const issues: Issue[] = [];
   function add(message: string, nodeId?: string, edgeId?: string) {
     issues.push({ message, nodeId, edgeId });
@@ -115,7 +120,7 @@ export function validateAutomation(process: Automation, stageIds: string[]): Iss
     for (const port of ports(node))
       if (!outgoing(node.id).some((edge) => edge.branch === port.id))
         fail(`подключите выход «${port.title}».`);
-    for (const message of configIssues(node.kind, config, stageIds)) fail(message);
+    for (const message of configIssues(node.kind, config, stageIds, processFields)) fail(message);
     if (node.kind === 'parallel-split') {
       if (outgoing(node.id).length < 2) fail('подключите минимум две ветви.');
       if (byId.get(config.joinId ?? '')?.kind !== 'parallel-join') fail('выберите блок объединения ветвей.');
@@ -162,7 +167,12 @@ export function validateAutomation(process: Automation, stageIds: string[]): Iss
   return issues;
 }
 
-function configIssues(kind: BlockKind, config: BlockConfig, stageIds: string[]): string[] {
+function configIssues(
+  kind: BlockKind,
+  config: BlockConfig,
+  stageIds: string[],
+  processFields: ProcessField[],
+): string[] {
   const messages: string[] = [];
   const fail = (message: string) => messages.push(message);
   const validField = (field?: string) => fields.some((item) => item.value === field);
@@ -210,13 +220,21 @@ function configIssues(kind: BlockKind, config: BlockConfig, stageIds: string[]):
   if (kind === 'approval' && (!config.owner?.trim() || !config.message?.trim()))
     fail('укажите согласующего и запрос.');
   if (kind === 'automation') {
+    if (config.triggerMode !== undefined && !['and', 'or'].includes(config.triggerMode))
+      fail('выберите правило объединения триггеров.');
     if (!config.triggers?.length) fail('добавьте хотя бы один триггер.');
     if (!config.actions?.length) fail('добавьте хотя бы одно действие.');
-    for (const [index, trigger] of (config.triggers ?? []).entries())
-      for (const message of configIssues('trigger', trigger, stageIds))
-        fail(`Триггер ${index + 1}: ${message}`);
+    for (const [index, trigger] of (config.triggers ?? []).entries()) {
+      if (config.triggerMode || trigger.event === 'field-filled') {
+        if (trigger.event !== 'field-filled' || !processFields.some((field) => field.value === trigger.field))
+          fail(`Триггер ${index + 1}: выберите поле для проверки заполненности.`);
+      } else {
+        for (const message of configIssues('trigger', trigger, stageIds, processFields))
+          fail(`Триггер ${index + 1}: ${message}`);
+      }
+    }
     for (const [index, action] of (config.actions ?? []).entries())
-      for (const message of configIssues('action', action, stageIds))
+      for (const message of configIssues('action', action, stageIds, processFields))
         fail(`Действие ${index + 1}: ${message}`);
   }
   return messages;

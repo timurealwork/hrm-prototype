@@ -10,6 +10,7 @@ import {
   Position,
   ReactFlow,
   applyNodeChanges,
+  useNodesInitialized,
   useUpdateNodeInternals,
   type Connection,
   type Edge,
@@ -38,12 +39,13 @@ import {
   blockCatalog,
   eventOptions,
   actionOptions,
-  fields,
+  triggerModes,
   ports,
   type Automation,
   type AutomationNode,
   type BlockKind,
   type Issue,
+  type ProcessField,
 } from '@/lib/automation/model';
 import { connectionIssue } from '@/lib/automation/validate';
 import type { Simulation } from '@/lib/automation/runtime';
@@ -92,25 +94,33 @@ function BlockView({ id, data, selected }: NodeProps<FlowNode>) {
         <Icon aria-hidden="true" />
         <Text weight="bold">{data.block.title || blockCatalog[data.block.kind].title}</Text>
       </div>
-      <Text className="bp-node-kind">{blockCatalog[data.block.kind].title}</Text>
+      {(data.block.kind !== 'automation' || data.block.title !== blockCatalog.automation.title) && (
+        <Text className="bp-node-kind">{blockCatalog[data.block.kind].title}</Text>
+      )}
       {data.block.kind === 'automation' && (
         <>
           <Text weight="bold" className="bp-node-kind">
-            Когда · любое событие
+            Когда{data.triggers.length > 1 && ` · ${triggerModes.find(
+              (mode) => mode.value === (data.block.config.triggerMode ?? 'or'),
+            )?.label}`}
           </Text>
-          {data.triggers.map((text, index) => (
-            <Text key={index} className="bp-node-kind">
+          {data.triggers.slice(0, 3).map((text, index) => (
+            <Text key={index} className="bp-node-kind bp-node-summary">
               {text}
             </Text>
           ))}
+          {data.triggers.length > 3 && <Text className="bp-node-kind">Ещё триггеров · {data.triggers.length - 3}</Text>}
+          {!data.triggers.length && <Text className="bp-node-kind">Добавьте триггер</Text>}
           <Text weight="bold" className="bp-node-kind">
-            Тогда · по порядку
+            Тогда
           </Text>
-          {data.actions.map((text, index) => (
-            <Text key={index} className="bp-node-kind">
+          {data.actions.slice(0, 2).map((text, index) => (
+            <Text key={index} className="bp-node-kind bp-node-summary">
               {index + 1}. {text}
             </Text>
           ))}
+          {data.actions.length > 2 && <Text className="bp-node-kind">Ещё действий · {data.actions.length - 2}</Text>}
+          {!data.actions.length && <Text className="bp-node-kind">Добавьте действие</Text>}
         </>
       )}
       {data.issue && <Text className="bp-node-error">Требует настройки</Text>}
@@ -136,6 +146,30 @@ function BlockView({ id, data, selected }: NodeProps<FlowNode>) {
   );
 }
 const nodeTypes = { block: BlockView };
+
+function FitOnRequest({
+  instance,
+  request,
+  blocks,
+}: {
+  instance: ReactFlowInstance<FlowNode> | null;
+  request: number;
+  blocks: AutomationNode[];
+}) {
+  const initialized = useNodesInitialized();
+  const fitted = useRef(0);
+  useEffect(() => {
+    if (!instance || !initialized || request === fitted.current) return;
+    const frame = requestAnimationFrame(() => {
+      if (!blocks.every(({ id }) => instance.getNode(id)?.measured?.height)) return;
+      fitted.current = request;
+      void instance.fitView({ padding: 0.2 });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [blocks, initialized, instance, request]);
+  return null;
+}
+
 export function AutomationCanvas({
   process,
   onChange,
@@ -150,6 +184,7 @@ export function AutomationCanvas({
   onConnecting,
   onAdd,
   stages,
+  fields,
 }: {
   process: Automation;
   onChange: (process: Automation) => void;
@@ -164,6 +199,7 @@ export function AutomationCanvas({
   onConnecting: (value: boolean) => void;
   onAdd: (kind: BlockKind, position: { x: number; y: number }) => void;
   stages: StageDefinition[];
+  fields: ProcessField[];
 }) {
   const [instance, setInstance] = useState<ReactFlowInstance<FlowNode> | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -179,26 +215,32 @@ export function AutomationCanvas({
         selected: selected?.kind === 'node' && selected.id === block.id,
         data: {
           block,
-          triggers: (block.config.triggers ?? []).map(
-            (trigger) =>
-              `${eventOptions.find((option) => option.value === trigger.event)?.label ?? 'Выберите событие'}${trigger.field ? ` · ${fields.find((field) => field.value === trigger.field)?.label}` : ''}`,
-          ),
+          triggers: (block.config.triggers ?? []).map((trigger) => {
+            const field = fields.find((option) => option.value === trigger.field)?.label ?? trigger.field;
+            if (trigger.event === 'field-filled') return field ? `«${field}» заполнено` : 'Выберите поле';
+            const event = eventOptions.find((option) => option.value === trigger.event)?.label ?? 'Выберите поле';
+            return field ? `${event} · ${field}` : event;
+          }),
           actions: (block.config.actions ?? []).map(
             (action) =>
-              `${actionOptions.find((option) => option.value === action.action)?.label ?? 'Выберите действие'}${action.stageId ? ` · ${stages.find((stage) => stage.id === action.stageId)?.title ?? 'Этап удалён'}` : ''}`,
+              action.action === 'stage-transition'
+                ? action.stageId
+                  ? `Перевести на этап «${stages.find((stage) => stage.id === action.stageId)?.title ?? 'Удалённый этап'}»`
+                  : 'Выберите целевой этап'
+                : actionOptions.find((option) => option.value === action.action)?.label ?? 'Выберите целевой этап',
           ),
           issue: issues.some((issue) => issue.nodeId === block.id),
           state:
-            run?.activeNodeId === block.id
-              ? 'Текущий блок'
-              : run?.pending.some((item) => item.nodeId === block.id)
-                ? 'Ожидание'
+            run?.pending.some((item) => item.nodeId === block.id)
+              ? 'Ожидание'
+              : run?.activeNodeId === block.id
+                ? 'Текущий блок'
                 : run?.completedNodes.includes(block.id)
                   ? 'Выполнено'
                   : '',
         },
       })),
-    [process.nodes, selected, issues, run, stages],
+    [process.nodes, selected, issues, run, stages, fields],
   );
   const [nodes, setNodes] = useState(projected);
   const nodesRef = useRef(nodes);
@@ -213,13 +255,6 @@ export function AutomationCanvas({
   useEffect(() => {
     if (instance) void instance.setViewport(process.viewport);
   }, [instance, process.viewport]);
-  useEffect(() => {
-    if (!instance || !fitRequest) return;
-    const frame = requestAnimationFrame(() => {
-      void instance.fitView({ padding: 0.2 });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [instance, fitRequest]);
   useEffect(() => {
     if (!instance || !focus) return;
     const node = latest.current.process.nodes.find((item) => item.id === focus.id);
@@ -343,6 +378,7 @@ export function AutomationCanvas({
           'minimap.ariaLabel': 'Миникарта процесса',
         }}
       >
+        <FitOnRequest instance={instance} request={fitRequest} blocks={process.nodes} />
         <Background
           variant={BackgroundVariant.Dots}
           gap={unit / 3}
