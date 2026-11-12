@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { Chips, Size, Tooltip, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Copy } from 'lucide-react';
 
-export function ContactChip({ value, label }: { value: string; label: string }) {
+export function ContactChip({ value, label, showCopyIcon = false, size = Size.Sm }: { value: string; label: string; showCopyIcon?: boolean; size?: Size }) {
   const [message, setMessage] = useState('');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
@@ -14,7 +15,7 @@ export function ContactChip({ value, label }: { value: string; label: string }) 
   }
   return <Tooltip open={!!message} onOpenChange={open => { if (!open) setMessage(''); }}>
     <Tooltip.Trigger>
-      <Chips className="lab-contact-chip" size={Size.Sm} type={Type.Fill} scaling={false}
+      <Chips className="lab-contact-chip" size={size} type={Type.Fill} scaling={false} iconRight={showCopyIcon ? Copy : undefined}
         aria-label={`Копировать ${label}: ${value}`} onDoubleClick={event => event.stopPropagation()}
         onClick={event => { event.stopPropagation(); void copy(); }}>{value}</Chips>
     </Tooltip.Trigger>

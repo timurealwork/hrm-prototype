@@ -11,10 +11,10 @@ import { StageLabel, stageColor } from './stage-label';
 
 type CellProps = { lead: Lead; onSaved: (message: string, undo?: UndoAction) => void };
 
-export function LeadOwnerCell({ lead, onSaved }: CellProps) {
+export function LeadOwnerCell({ lead, onSaved, size = Size.Sm }: CellProps & { size?: Size }) {
   const { state, transact, getState } = useHrm();
   if (lead.archived || lead.technical || state.leads[lead.id]?.closureReason === 'transferred') return <ResponsibleProfile name={lead.owner} />;
-  return <ResponsiblePicker cell value={lead.owner} options={[...owners, ...Object.values(state.leads).map(record => record.owner)]}
+  return <ResponsiblePicker cell size={size} value={lead.owner} options={[...owners, ...Object.values(state.leads).map(record => record.owner)]}
     ariaLabel={`Изменить ответственного: ${lead.name}. Сейчас: ${lead.owner || 'Не назначен'}`} onChange={owner => {
       if (owner === lead.owner) return null;
       try {

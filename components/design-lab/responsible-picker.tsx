@@ -9,8 +9,8 @@ export function ResponsibleProfile({ name, emptyLabel = 'Не назначен' 
   </span>;
 }
 
-export function ResponsiblePicker({ value, options, onChange, label, ariaLabel, cell = false }: {
-  value: string | undefined; options: string[]; onChange: (owner: string) => string | null | void; label?: string; ariaLabel?: string; cell?: boolean;
+export function ResponsiblePicker({ value, options, onChange, label, ariaLabel, cell = false, size = Size.Sm }: {
+  value: string | undefined; options: string[]; onChange: (owner: string) => string | null | void; label?: string; ariaLabel?: string; cell?: boolean; size?: Size;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -36,7 +36,7 @@ export function ResponsiblePicker({ value, options, onChange, label, ariaLabel, 
     {label && <Text as="span" variant="c1">{label}</Text>}
     <Popover open={open} onOpenChange={next => { setOpen(next); setQuery(''); setError(''); }}>
       <Popover.Trigger>{cell
-        ? <Chips type={Type.Fill} size={Size.Sm} scaling={false} className="lab-contact-chip lab-responsible-trigger" aria-label={ariaLabel ?? `${label ?? 'Ответственный'} ${display}`}><ResponsibleProfile name={value ?? ''} emptyLabel={display} /></Chips>
+        ? <Chips type={Type.Fill} size={size} scaling={false} className="lab-contact-chip lab-responsible-trigger" aria-label={ariaLabel ?? `${label ?? 'Ответственный'} ${display}`}><ResponsibleProfile name={value ?? ''} emptyLabel={display} /></Chips>
         : <ListItem iconRight={ChevronDown} aria-label={ariaLabel ?? `${label ?? 'Ответственный'} ${display}`}><ResponsibleProfile name={value ?? ''} emptyLabel={display} /></ListItem>
       }</Popover.Trigger>
       <Popover.Content align="start" className="lab-responsible-popover" aria-label="Выбор ответственного" maxHeight="available">

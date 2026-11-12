@@ -264,7 +264,7 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
         sorting={config.sorting} onSortingChange={next => update({ sorting: typeof next === 'function' ? next(config.sorting) : next })}
         enableColumnFilters={false} enableGlobalFilter={false} stickyHeader onRowClick={row => setViewed(row.original.id)} rowActions={row => rowActions(row.original)}
         emptyState={<div className="lab-empty-actions"><Text>{activityError || invalidPreset ? 'Проверьте условия фильтра' : filtered ? 'Лиды не найдены. Измените поиск или условия фильтра.' : 'Здесь пока нет лидов'}</Text>{filtered ? <Button type={Type.Flat} onClick={reset}>Показать всех лидов</Button> : <Button iconLeft={Plus} onClick={() => setCreateOpen(true)}>Создать первого лида</Button>}</div>} />
-      : <>{toolbar}<LeadKanban leads={visible} stages={funnel.stages} onOpen={setViewed} onCreate={() => setCreateOpen(true)} startStageId={funnel.startStageId} rowActions={rowActions} /></>}
+      : <>{toolbar}<LeadKanban leads={visible} stages={funnel.stages} onOpen={setViewed} onCreate={() => setCreateOpen(true)} startStageId={funnel.startStageId} rowActions={rowActions} onOwnerSaved={(text, undo) => setNotice({ text, undo })} /></>}
       {columnsOpen && <ColumnSettings key={funnel.id} options={allColumns.map(column => ({ id: String(column.id), label: String(column.header) }))}
         value={config.columns} onClose={() => setColumnsOpen(false)}
         onApply={columns => { update({ columns }); setColumnsOpen(false); }} />}

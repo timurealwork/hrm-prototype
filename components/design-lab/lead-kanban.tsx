@@ -2,33 +2,34 @@
 
 import { useState, type CSSProperties } from 'react';
 import {
-  Alert, Avatar, Button, ButtonDrop, Card, Color, IconButton, type ButtonDropItem,
+  Alert, Button, ButtonDrop, Card, Color, Counter, CounterVariant, IconButton, Label, type ButtonDropItem,
   Size, Text, TextColor, TextShade, TextVariant, TextWeight, Type,
 } from '@games-alabuga/ui-kit-dev-redesign';
-import { Circle, CircleCheck, Flag, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import type { Lead } from '@/app/proto/lidy/crud-lidov/data';
 import type { StageDefinition } from '@/lib/hrm/model';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { applyLeadAction } from './lead-model';
+import { LeadOwnerCell } from './lead-cell-editors';
+import { LeadContactActions } from './lead-contact-actions';
+import type { UndoAction } from './undo-action';
 import './lead-kanban.css';
 
 const stageAccents = ['var(--text-basic-hint)', 'var(--text-info-heavy)', 'var(--text-brand-heavy)', 'var(--text-positive-heavy)'];
 
-function displayDate(value: string) {
-  if (!value) return '';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', timeZone: 'Europe/Moscow' });
-}
+const priorities = [
+  { label: 'Высокий', tags: ['приоритет', 'высокий', 'высокий приоритет'] },
+  { label: 'Средний', tags: ['средний', 'средний приоритет'] },
+  { label: 'Низкий', tags: ['низкий', 'низкий приоритет'] },
+];
 
-function LeadCard({ lead, actions, dragged, onDrag, onOpen }: {
+function LeadCard({ lead, actions, dragged, onDrag, onOpen, onOwnerSaved }: {
   lead: Lead; actions: ButtonDropItem[]; dragged: boolean; onDrag: (id: number | null) => void;
-  onOpen: (id: number) => void;
+  onOpen: (id: number) => void; onOwnerSaved: (message: string, undo?: UndoAction) => void;
 }) {
-  const priority = lead.tags.includes('Приоритет');
-  const secondaryTag = lead.tags.find(tag => tag !== 'Приоритет');
-  const initials = lead.owner.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('');
   const name = lead.name || `Лид №${lead.id}`;
-  const created = displayDate(lead.created);
+  const normalizedTags = lead.tags.map(tag => tag.trim().toLocaleLowerCase('ru-RU'));
+  const priority = priorities.find(item => item.tags.some(tag => normalizedTags.includes(tag))) ?? priorities[1];
 
   return <Card size={Size.Xs} className="lab-lead-card" data-dragging={dragged || undefined}
     draggable={!lead.archived} onDragStart={event => {
@@ -37,39 +38,32 @@ function LeadCard({ lead, actions, dragged, onDrag, onOpen }: {
       onDrag(lead.id);
     }} onDragEnd={() => onDrag(null)}>
     <Card.Header className="lab-lead-card-top">
-      <div className="lab-lead-card-labels">
-        <Text as="span" variant={TextVariant.C2} color={TextColor.Basic} shade={TextShade.Complementary}
-          className="lab-lead-card-source" title={lead.source || 'Источник не указан'}>{lead.source || 'Без источника'}</Text>
-        {priority && <Text as="span" variant={TextVariant.C2} color={TextColor.Danger} className="lab-lead-card-priority"><Flag size={11} aria-hidden="true" />Приоритет</Text>}
-      </div>
+      <Button type={Type.Flat} color={Color.Inverse} size={Size.Xs} scaling={false}
+        className="lab-lead-card-name" onClick={() => onOpen(lead.id)}>{name}</Button>
       <ButtonDrop items={actions} iconOnly size={Size.Xs} color={Color.Secondary}
-        type={Type.Ghost} disabled={!actions.length}
+        type={Type.Ghost} disabled={!actions.length} className="lab-lead-card-actions"
         contentClassName="data-[state=closed]:animate-none" />
     </Card.Header>
     <Card.Content className="lab-lead-card-main">
-      <Button type={Type.Flat} color={Color.Inverse} size={Size.Xs} scaling={false}
-        className="lab-lead-card-name" onClick={() => onOpen(lead.id)}>{name}</Button>
-      <Text as="p" variant={TextVariant.B3} color={TextColor.Basic} shade={TextShade.Complementary}
-        className="lab-lead-card-description">{[lead.city, secondaryTag].filter(Boolean).join(' · ') || 'Город не указан'}</Text>
-      <Text as="p" variant={TextVariant.B3} color={TextColor.Basic} shade={TextShade.Complementary}
-        className="lab-lead-card-contact">{lead.phone || lead.telegram || lead.email || 'Контакт не указан'}</Text>
+      <div className="lab-lead-card-labels">
+        <Label type={Type.Flat} size={Size.Xs} color={Color.Warning} title={`${priority.label} приоритет`}>
+          {priority.label}
+        </Label>
+      </div>
+      <div className="lab-lead-card-description">
+        <Text as="p" variant={TextVariant.B2} color={TextColor.Basic} shade={TextShade.Complementary}>{lead.city || 'Город не указан'}</Text>
+      </div>
     </Card.Content>
     <Card.Footer className="lab-lead-card-footer">
-      <div className="lab-lead-card-owner" title={`Ответственный: ${lead.owner || 'Не назначен'}`}>
-        <Avatar size={22} initials={initials || undefined} alt={lead.owner || 'Не назначен'} />
-        <Text as="span" variant={TextVariant.C2} color={TextColor.Basic} shade={TextShade.Complementary}
-          className="lab-lead-card-owner-name">{lead.owner || 'Не назначен'}</Text>
-      </div>
-      {created && <time dateTime={lead.created} title={`Добавлен ${lead.created}`} className="lab-lead-card-date">
-        <Text variant={TextVariant.C2} color={TextColor.Basic} shade={TextShade.Complementary}>{created}</Text>
-      </time>}
+      <div className="lab-lead-card-owner-slot"><LeadOwnerCell lead={lead} onSaved={onOwnerSaved} size={Size.Xs} /></div>
+      <LeadContactActions lead={lead} />
     </Card.Footer>
   </Card>;
 }
 
-export function LeadKanban({ leads, stages, onOpen, onCreate, startStageId, rowActions }: {
+export function LeadKanban({ leads, stages, onOpen, onCreate, startStageId, rowActions, onOwnerSaved }: {
   leads: Lead[]; stages: StageDefinition[]; onOpen: (id: number) => void;
-  onCreate: () => void; startStageId: string; rowActions: (lead: Lead) => ButtonDropItem[];
+  onCreate: () => void; startStageId: string; onOwnerSaved: (message: string, undo?: UndoAction) => void; rowActions: (lead: Lead) => ButtonDropItem[];
 }) {
   const { transact } = useHrm();
   const [error, setError] = useState('');
@@ -95,7 +89,6 @@ export function LeadKanban({ leads, stages, onOpen, onCreate, startStageId, rowA
         const archive = stage.id === '__archive';
         const items = leads.filter(lead => archive ? lead.archived : !lead.archived && lead.stage === stage.title);
         const accent = archive ? 'var(--text-basic-hint)' : stageAccents[Math.min(index, stageAccents.length - 1)];
-        const StatusIcon = !archive && index === stages.length - 1 ? CircleCheck : Circle;
         return <section key={stage.id} className="lab-kanban-column" aria-label={`${stage.title}: ${items.length}`}
           style={{ '--kanban-stage-accent': accent } as CSSProperties} data-drop-target={dropTarget === stage.id || undefined}
           onDragOver={event => {
@@ -110,18 +103,17 @@ export function LeadKanban({ leads, stages, onOpen, onCreate, startStageId, rowA
             finishDrag(null);
           }}>
           <header className="lab-kanban-column-header">
-            <StatusIcon size={14} strokeWidth={1.5} className="lab-kanban-stage-icon" aria-hidden="true" />
-            <Text as="h2" variant={TextVariant.B3} weight={TextWeight.Medium} color={TextColor.Basic}
+            <span className="lab-kanban-stage-icon" aria-hidden="true" />
+            <Text as="h2" variant={TextVariant.B1} weight={TextWeight.Medium} color={TextColor.Basic}
               shade={TextShade.Primary} className="lab-kanban-column-title">{stage.title}</Text>
-            <Text as="span" variant={TextVariant.C2} color={TextColor.Basic} shade={TextShade.Complementary}
-              className="lab-kanban-column-count">{items.length}</Text>
-            {stage.id === startStageId && <IconButton icon={Plus} size={Size.Xs} iconSize={14}
+            <Counter count={items.length} size={Size.Sm} variant={CounterVariant.Neutral} className="lab-preset-counter lab-kanban-column-count" />
+            {stage.id === startStageId && <IconButton icon={Plus} size={Size.Sm}
               type="ghost" color={Color.Inverse} scaling={false} className="lab-kanban-add"
               aria-label={`Создать лида: ${stage.title}`} onClick={onCreate} />}
           </header>
           <div className="lab-kanban-column-cards">
             {items.map(lead => <LeadCard key={lead.id} lead={lead} actions={rowActions(lead)}
-              dragged={dragged === lead.id} onDrag={finishDrag} onOpen={onOpen} />)}
+              dragged={dragged === lead.id} onDrag={finishDrag} onOpen={onOpen} onOwnerSaved={onOwnerSaved} />)}
             {!items.length && <Text as="p" variant={TextVariant.B3} shade={TextShade.Complementary}
               className="lab-kanban-empty">Нет лидов</Text>}
           </div>
