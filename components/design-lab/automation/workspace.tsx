@@ -106,7 +106,7 @@ function Workspace({ funnel, processId, active, onDirtyChange }: { funnel: Funne
   const process = history.present;
   const pristine = useRef(JSON.stringify(process));
   const [baseline, setBaseline] = useState(() =>
-    initialProcess ? JSON.stringify(initialProcess) : '',
+    initialProcess ? JSON.stringify(editorDraft(initialProcess)) : '',
   );
   const expected = useRef<string | null>(
     initialProcess ? JSON.stringify(initialProcess) : null,

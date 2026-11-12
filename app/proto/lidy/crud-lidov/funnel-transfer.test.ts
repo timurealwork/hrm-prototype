@@ -2,9 +2,39 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { assertInvariants } from '../../../../lib/hrm/commands.ts';
 import { funnelStatus, saveFunnel } from '../../../../lib/hrm/funnels.ts';
-import { createSeed } from '../../../../lib/hrm/seed.ts';
+import { createSeed, ensureProgramFunnels } from '../../../../lib/hrm/seed.ts';
+import { isEmploymentFunnel } from '../../../../lib/hrm/funnel-kind.ts';
 import { addCandidateToFunnel, transferFunnelLeads } from '../../../../lib/hrm/transfer.ts';
 import { idForKey } from '../../../../lib/hrm/field-registry.ts';
+
+test('смена процесса перемещает воронку, сохраняя этапы, поля, лидов и автоматизации', () => {
+  const state = createSeed();
+  const funnel = state.funnels.find(item => item.id === 'mass')!;
+  const before = structuredClone({ ...funnel });
+  const leads = structuredClone(state.leads);
+  const definitions = structuredClone(state.definitions);
+  const templates = structuredClone(state.templates);
+  saveFunnel(state, { title: funnel.title, description: funnel.description ?? '' }, 'p-b', funnel.id);
+  assert.equal(funnel.programId, 'p-b');
+  for (const key of ['id', 'stages', 'bindings', 'graph', 'automations', 'templateId', 'startStageId'] as const) assert.deepEqual(funnel[key], before[key]);
+  assert.deepEqual(state.leads, leads);
+  assert.deepEqual(state.definitions, definitions);
+  assert.deepEqual(state.templates, templates);
+  assertInvariants(state);
+  const saved = structuredClone(state);
+  assert.throws(() => saveFunnel(state, { title: 'Изменено', description: '' }, 'missing', funnel.id), /процесс/);
+  assert.deepEqual(state, saved);
+});
+
+test('перемещение воронки трудоустройства сохраняет её специальное поведение', () => {
+  const state = createSeed();
+  ensureProgramFunnels(state, 'p-b');
+  const funnel = state.funnels.find(item => item.id === 'p-b:employment')!;
+  assert.ok(isEmploymentFunnel(funnel));
+  saveFunnel(state, { title: funnel.title, description: '' }, 'p-v', funnel.id);
+  assert.equal(funnel.programId, 'p-v');
+  assert.ok(isEmploymentFunnel(funnel));
+});
 
 test('после выхода из черновика возврат в черновик запрещён', () => {
   for (const status of ['active', 'archived'] as const) {

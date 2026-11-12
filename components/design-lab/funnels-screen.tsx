@@ -199,7 +199,11 @@ export function FunnelsScreen() {
           : <Button iconLeft={Plus} onClick={() => setDialog({})}>Создать первую воронку</Button>}
       </div>} />
     {dialog && <FunnelDetailsDialog funnel={dialog.funnel} initialProject={filters.project || program} onClose={() => setDialog(null)}
-      onSaved={text => { setDialog(null); setNotice({ text }); }} />}
+      onSaved={(text, id) => {
+        const created = !dialog.funnel;
+        setDialog(null); setNotice({ text });
+        if (created) router.push(funnelEditorHref(id));
+      }} />}
     {automationsFunnelId && <FunnelAutomationsDialog funnelId={automationsFunnelId} onClose={() => setAutomationsFunnelId(null)} />}
     {pendingStatus && <FunnelStatusConfirmation {...pendingStatus} onCancel={() => setPendingStatus(null)}
       onConfirm={transfer => updateStatus(pendingStatus.id, pendingStatus.status, transfer)} />}

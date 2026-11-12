@@ -40,6 +40,7 @@ export function saveFunnel(state: HrmState, details: FunnelDetails, programId: s
   if (titleError) throw new Error(titleError);
   const description = details.description.trim();
   if (description.length > FUNNEL_DESCRIPTION_LIMIT) throw new Error('Сократите описание до 512 символов.');
+  if (!HRM_PROGRAMS.some(program => program.id === programId)) throw new Error('Выберите доступный процесс.');
   const title = details.title.trim();
   const updatedAt = new Date().toISOString();
   if (id) {
@@ -48,8 +49,10 @@ export function saveFunnel(state: HrmState, details: FunnelDetails, programId: s
     ensureProgramFunnels(state, funnel.programId);
     const saved = state.funnels.find(item => item.id === id)!;
     if (details.status) changeFunnelStatus(saved, details.status);
-    Object.assign(saved, { title, description, updatedAt });
-    return;
+    // Moving the funnel keeps its stable references, including the employment-specific behavior.
+    if (isEmploymentFunnel(saved)) saved.kind = 'employment';
+    Object.assign(saved, { title, description, programId, updatedAt });
+    return saved;
   }
   ensureProgramFunnels(state, programId);
   const cards = state.templates.filter(card => card.programId === programId);
@@ -57,11 +60,13 @@ export function saveFunnel(state: HrmState, details: FunnelDetails, programId: s
   if (!template) throw new Error('Для проекта нужна карточка кандидата.');
   const newId = crypto.randomUUID();
   const startStageId = newId + ':0';
-  state.funnels.push({
+  const created: FunnelConfig = {
     id: newId, title, description, programId, templateId: template.id,
     createdAt: updatedAt, updatedAt, draft: true,
     startStageId, stages: [{ id: startStageId, title: 'Новый', order: 0 }], bindings: [],
-  });
+  };
+  state.funnels.push(created);
+  return created;
 }
 
 export function duplicateFunnel(state: HrmState, sourceId: string) {

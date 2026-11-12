@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, type CSSProperties } from 'react';
+import { useState } from 'react';
 import {
   Alert, Button, ButtonDrop, Card, Color, Counter, CounterVariant, IconButton, Label, type ButtonDropItem,
-  Size, Text, TextColor, TextShade, TextVariant, TextWeight, Type,
+  Size, Text, TextColor, TextShade, TextVariant, Type,
 } from '@games-alabuga/ui-kit-dev-redesign';
 import { Plus } from 'lucide-react';
 import type { Lead } from '@/app/proto/lidy/crud-lidov/data';
@@ -13,9 +13,8 @@ import { applyLeadAction } from './lead-model';
 import { LeadOwnerCell } from './lead-cell-editors';
 import { LeadContactActions } from './lead-contact-actions';
 import type { UndoAction } from './undo-action';
+import { KanbanColumn, stageAccent } from './kanban-column';
 import './lead-kanban.css';
-
-const stageAccents = ['var(--text-basic-hint)', 'var(--text-info-heavy)', 'var(--text-brand-heavy)', 'var(--text-positive-heavy)'];
 
 const priorities = [
   { label: 'Высокий', tags: ['приоритет', 'высокий', 'высокий приоритет'] },
@@ -82,15 +81,19 @@ export function LeadKanban({ leads, stages, onOpen, onCreate, startStageId, rowA
   const columns = [...stages].sort((a, b) => a.order - b.order);
   if (leads.some(lead => lead.archived)) columns.push({ id: '__archive', title: 'Архив', order: Infinity });
 
-  return <div className="lab-kanban-area themes_light">
+  return <div className="lab-kanban-area">
     {error && <Alert className="lab-inline-alert" type={Color.Danger} title={error} role="alert" />}
     <div className="lab-kanban" aria-label="Канбан лидов">
       {columns.map((stage, index) => {
         const archive = stage.id === '__archive';
         const items = leads.filter(lead => archive ? lead.archived : !lead.archived && lead.stage === stage.title);
-        const accent = archive ? 'var(--text-basic-hint)' : stageAccents[Math.min(index, stageAccents.length - 1)];
-        return <section key={stage.id} className="lab-kanban-column" aria-label={`${stage.title}: ${items.length}`}
-          style={{ '--kanban-stage-accent': accent } as CSSProperties} data-drop-target={dropTarget === stage.id || undefined}
+        const accent = stageAccent(archive ? 'generic' : stage.color, index);
+        return <KanbanColumn key={stage.id} aria-label={`${stage.title}: ${items.length}`}
+          title={stage.title} accent={accent} data-drop-target={dropTarget === stage.id || undefined}
+          trailing={<><Counter count={items.length} size={Size.Sm} variant={CounterVariant.Neutral} className="lab-preset-counter lab-kanban-column-count" />
+            {stage.id === startStageId && <IconButton icon={Plus} size={Size.Sm}
+              type="ghost" color={Color.Inverse} scaling={false} className="lab-kanban-add"
+              aria-label={`Создать лида: ${stage.title}`} onClick={onCreate} />}</>}
           onDragOver={event => {
             if (dragged === null || archive) return;
             event.preventDefault(); event.dataTransfer.dropEffect = 'move'; setDropTarget(stage.id);
@@ -102,22 +105,11 @@ export function LeadKanban({ leads, stages, onOpen, onCreate, startStageId, rowA
             if (lead && !lead.archived && !archive && lead.stage !== stage.title) move(lead.id, stage.title);
             finishDrag(null);
           }}>
-          <header className="lab-kanban-column-header">
-            <span className="lab-kanban-stage-icon" aria-hidden="true" />
-            <Text as="h2" variant={TextVariant.B1} weight={TextWeight.Medium} color={TextColor.Basic}
-              shade={TextShade.Primary} className="lab-kanban-column-title">{stage.title}</Text>
-            <Counter count={items.length} size={Size.Sm} variant={CounterVariant.Neutral} className="lab-preset-counter lab-kanban-column-count" />
-            {stage.id === startStageId && <IconButton icon={Plus} size={Size.Sm}
-              type="ghost" color={Color.Inverse} scaling={false} className="lab-kanban-add"
-              aria-label={`Создать лида: ${stage.title}`} onClick={onCreate} />}
-          </header>
-          <div className="lab-kanban-column-cards">
             {items.map(lead => <LeadCard key={lead.id} lead={lead} actions={rowActions(lead)}
               dragged={dragged === lead.id} onDrag={finishDrag} onOpen={onOpen} onOwnerSaved={onOwnerSaved} />)}
             {!items.length && <Text as="p" variant={TextVariant.B3} shade={TextShade.Complementary}
               className="lab-kanban-empty">Нет лидов</Text>}
-          </div>
-        </section>;
+        </KanbanColumn>;
       })}
     </div>
   </div>;

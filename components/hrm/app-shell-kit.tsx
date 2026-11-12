@@ -21,6 +21,7 @@ import {
 import {
   AppLayout,
   Header,
+  HeaderInside,
   ListItem,
   Select,
   Sidebar,
@@ -35,6 +36,9 @@ import { HrRoleProvider, useHrRole, type HrRole } from '@/components/hrm/hr-role
 import { HRM_USER } from '@/components/hrm/hrm-user';
 import { useNotifications } from './notifications';
 import { ProtoPage } from '@/components/hrm/proto-page';
+import { useHrm } from './hrm-prototype-provider';
+import { InsidePageBackContext } from './inside-page-navigation';
+import { funnelCatalog } from '@/lib/hrm/funnels';
 import { Toaster } from '@/components/hrm/ui/sonner';
 import { cn } from '@/lib/cn';
 import './proto-motion.css';
@@ -169,6 +173,10 @@ export function AppShellKit({
   const router = useRouter();
   const pathname = usePathname();
   const builder = isBuilderRoute(pathname);
+  const { state } = useHrm();
+  const insideId = builder && pathname.match(/\/([^/]+)\/editor\/?$/)?.[1];
+  const insideFunnel = insideId ? funnelCatalog(state).find(funnel => funnel.id === decodeURIComponent(insideId)) : undefined;
+  const [insideBack, setInsideBack] = useState<(() => void) | null>(null);
   const navigation = [
     { id: HRM_HOME, icon: HouseIcon, label: 'Главная' },
     { id: LAB_LEADS, icon: UsersIcon, label: 'Лиды' },
@@ -180,9 +188,10 @@ export function AppShellKit({
   const notifications = useNotifications();
 
   return (
-    <div className={cn(phone ? 'relative h-[700px] overflow-hidden' : 'h-[100svh]', 'hrm-motion', className)}>
+    <div data-layout={insideFunnel ? 'insidePage' : undefined} className={cn(phone ? 'relative h-[700px] overflow-hidden' : 'h-[100svh]', 'hrm-motion', className)}>
       <HrmDeviceProvider value={phone ? { isMobile: true, container: null } : { container: null }}>
         <HrRoleProvider>
+          <InsidePageBackContext.Provider value={setInsideBack}>
           <AppLayout
             container={container}
             size={size}
@@ -194,7 +203,15 @@ export function AppShellKit({
               // Скролл без полосы (! — иначе global.css * { scrollbar-width: thin }).
               '[&_main]:[scrollbar-gutter:auto]! [&_main]:[scrollbar-width:none]! [&_main]:[-ms-overflow-style:none]! [&_main::-webkit-scrollbar]:hidden! [&_main::-webkit-scrollbar]:w-0! [&_main::-webkit-scrollbar]:h-0!',
             )}
-            header={
+            header={insideFunnel ? <HeaderInside
+              title={insideFunnel.title}
+              subtitle={`Процесс: ${allPrograms().find(program => program.id === insideFunnel.programId)?.title ?? 'Недоступен'}`}
+              onBackClick={() => { if (insideBack) insideBack(); else router.replace(LAB_FUNNELS); }}
+              showActionButton={false}
+              showThemeSwitcher showNotification notificationCount={notifications.count}
+              onNotificationClick={notifications.show} accountMenuProps={accountMenuProps}
+              backButtonTestId="funnel-back"
+            /> :
               <Header
                 logo={<HrmKitLogo />}
                 title="HRM"
@@ -223,6 +240,7 @@ export function AppShellKit({
               <ProtoPage>{children}</ProtoPage>
             </div>
           </AppLayout>
+          </InsidePageBackContext.Provider>
           <Toaster position={phone ? 'top-center' : 'bottom-right'} />
           {notifications.content}
         </HrRoleProvider>

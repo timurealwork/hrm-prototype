@@ -1,13 +1,54 @@
-.alabuga-lab .fe-editor { display: flex; flex-direction: column; gap: var(--generic-spacing-5); padding: var(--generic-spacing-7); min-height: 0; height: 100%; }
+.alabuga-lab .fe-editor { display: flex; flex-direction: column; gap: 0; padding: 0; flex: 1; min-height: 0; overflow: hidden; background: var(--background-basic-generic); }
 .alabuga-lab .fe-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--generic-spacing-4); }
+.alabuga-lab .fe-save-status { white-space: nowrap; }
+.alabuga-lab .fe-standalone-header { padding: var(--generic-spacing-5) var(--generic-spacing-7); }
+.alabuga-lab .fe-editor > .lab-inline-alert { flex-shrink: 0; margin: var(--generic-spacing-3) var(--generic-spacing-7); width: auto; }
+.alabuga-lab .fe-editor[data-mode="graph"] > .fe-graph-layout { margin: var(--generic-spacing-7); }
+.alabuga-lab .fe-editor[data-mode="graph"] { overflow: auto; }
 .alabuga-lab .fe-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--generic-spacing-3); }
 .alabuga-lab .fe-stack { display: flex; flex-direction: column; gap: var(--generic-spacing-5); }
-.alabuga-lab .fe-kanban { display: flex; flex: 1; align-items: flex-start; overflow: auto; padding-block: var(--generic-spacing-7); }
-.alabuga-lab .fe-stage-pair { display: flex; align-items: center; gap: var(--generic-spacing-3); flex-shrink: 0; }
-.alabuga-lab .fe-stage { inline-size: calc(var(--generic-spacing-20) * 5); border: var(--generic-spacing-05) solid var(--line-basic-generic); border-radius: var(--radius-scale-3xl); overflow: hidden; background: var(--background-basic-generic); }
-.alabuga-lab .fe-stage-heading { display: flex; align-items: center; gap: var(--generic-spacing-3); padding: var(--generic-spacing-5); }
-.alabuga-lab .fe-stage-heading > :nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.alabuga-lab .fe-stage-body { display: flex; flex-direction: column; gap: var(--generic-spacing-7); padding: var(--generic-spacing-7); min-block-size: calc(var(--generic-spacing-20) * 3); }
+/* The editor uses the same column surface as the leads kanban. */
+.alabuga-lab .fe-board { gap: 0; cursor: grab; align-items: stretch; user-select: none; touch-action: pan-x pan-y; }
+.alabuga-lab .fe-board[data-panning] { cursor: grabbing; }
+.alabuga-lab .fe-board-column { position: relative; flex-basis: 256px; min-inline-size: 0; height: 100%; min-height: 0; transition: opacity 150ms ease; }
+.alabuga-lab .fe-board-column[data-dragging] { opacity: .2; outline: 2px dashed var(--text-brand-heavy); outline-offset: -2px; }
+.alabuga-lab .fe-board[data-reordering] { cursor: grabbing; }
+.alabuga-lab .fe-board[data-reordering] .fe-inserter::before,
+.alabuga-lab .fe-board[data-reordering] .fe-insert-button { opacity: 0; }
+.alabuga-lab .fe-drag-layer { position: fixed; inset: 0; pointer-events: none; z-index: 100; }
+.alabuga-lab .fe-column-drop-marker { position: absolute; z-index: 2; width: 3px; transform: translateX(-50%); background: var(--text-brand-heavy); border-radius: 3px; box-shadow: 0 0 0 2px var(--background-basic-generic); }
+.alabuga-lab .fe-column-drop-marker::before,
+.alabuga-lab .fe-column-drop-marker::after { content: ''; position: absolute; left: 50%; transform: translateX(-50%); width: 9px; height: 9px; border-radius: 50%; background: inherit; }
+.alabuga-lab .fe-column-drop-marker::before { top: -3px; }
+.alabuga-lab .fe-column-drop-marker::after { bottom: -3px; }
+.alabuga-lab .fe-drag-preview { position: absolute; max-height: none; min-height: 0; border: 1px solid var(--text-brand-heavy); box-shadow: var(--shadow-popover); opacity: .94; transform: rotate(-1deg); transform-origin: top left; }
+.alabuga-lab .fe-board-column[data-insert-before]::before { content: ''; position: absolute; inset-block: 0; left: 0; width: 2px; border-radius: 2px; background: var(--text-brand-heavy); }
+.alabuga-lab .fe-board-column .lab-kanban-column-header { position: relative; gap: var(--generic-spacing-2); }
+.alabuga-lab .fe-board-column .lab-kanban-column-title { flex: 1; }
+.alabuga-lab .fe-stage-name-input { min-width: 0; width: 100%; }
+.alabuga-lab .fe-stage-name-control { min-width: 0; font: inherit; }
+.alabuga-lab .fe-stage-name { width: 100%; height: auto; min-height: var(--component-xs-height); justify-content: flex-start; padding: 0; background: transparent; font: inherit; color: inherit; letter-spacing: inherit; white-space: normal; text-align: start; }
+.alabuga-lab .fe-stage-name > span { white-space: normal; overflow-wrap: anywhere; text-align: start; }
+.alabuga-lab .fe-stage-menu { margin-inline-start: auto; flex-shrink: 0; background: transparent; }
+.alabuga-lab .fe-drag-handle { flex-shrink: 0; width: 20px; min-width: 20px; padding: 0; color: var(--text-basic-hint); background: transparent; cursor: grab; touch-action: none; }
+.alabuga-lab .fe-drag-handle:is(:hover, :focus-visible) { color: var(--text-basic-primary); }
+.alabuga-lab .fe-drag-handle:active { cursor: grabbing; }
+.alabuga-lab .fe-inserter { position: relative; display: flex; align-items: center; justify-content: center; flex: 0 0 24px; min-inline-size: 0; align-self: stretch; margin-inline: 4px; }
+.alabuga-lab .fe-inserter::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; border-left: 1px dashed var(--text-basic-hint); opacity: 0; }
+.alabuga-lab .fe-insert-button { z-index: 1; border-radius: var(--br-circle-radius); width: 24px; min-width: 24px; height: 24px; background: var(--background-basic-generic); color: var(--text-basic-hint); opacity: 0; }
+.alabuga-lab .fe-inserter:is(:hover, :focus-within, [data-insertion])::before,
+.alabuga-lab .fe-inserter:is(:hover, :focus-within, [data-insertion]) .fe-insert-button { opacity: 1; }
+.alabuga-lab .fe-insert-button:is(:hover, :focus-visible), .alabuga-lab .fe-inserter[data-insertion] .fe-insert-button { color: var(--text-brand-heavy); background: var(--background-brand-light-default); }
+.alabuga-lab .fe-inserter[data-insertion]::before { border-color: var(--text-brand-heavy); }
+.alabuga-lab .fe-add-stage { flex-shrink: 0; align-self: flex-start; margin-top: var(--generic-spacing-5); margin-inline-end: var(--generic-spacing-7); }
+.alabuga-lab .fe-color-trigger { flex-shrink: 0; position: relative; width: var(--generic-spacing-4); min-width: var(--generic-spacing-4); height: var(--generic-spacing-4); min-height: var(--generic-spacing-4); padding: 0; border-radius: var(--br-circle-radius); background: transparent; }
+.alabuga-lab .fe-color-trigger::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; }
+.alabuga-lab .fe-color-palette { padding: var(--generic-spacing-3); }
+.alabuga-lab .fe-color-options { display: flex; gap: var(--generic-spacing-2); }
+.alabuga-lab .fe-color-swatch { width: 32px; min-width: 32px; padding: 0; border-radius: var(--br-circle-radius); background: transparent; }
+.alabuga-lab .fe-color-swatch .lab-kanban-stage-icon { width: 20px; height: 20px; }
+.alabuga-lab .fe-color-swatch[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--text-brand-heavy); }
+
 .alabuga-lab .fe-editor [data-color="generic"] { background: var(--background-basic-generic-medium); }
 .alabuga-lab .fe-editor [data-color="brand"] { background: var(--background-brand-light-default); }
 .alabuga-lab .fe-editor [data-color="info"] { background: var(--background-info-light-default); }

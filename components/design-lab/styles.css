@@ -12,6 +12,11 @@
 .alabuga-lab .lab-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .alabuga-lab .lab-actions > :first-child { margin-inline-end: auto; }
 .alabuga-lab .lab-create-actions { display: flex; justify-content: flex-end; gap: 12px; width: 100%; }
+.alabuga-lab .lab-funnel-details-dialog { width: min(640px, calc(100vw - 32px)); max-width: calc(100vw - 32px); }
+.alabuga-lab .lab-funnel-description { min-height: 160px; }
+.alabuga-lab .lab-funnel-details-selects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.alabuga-lab .lab-funnel-details-selects > :only-child { grid-column: 1 / -1; }
+@media (max-width: 600px) { .alabuga-lab .lab-funnel-details-selects { grid-template-columns: 1fr; } }
 .alabuga-lab .lab-action-notice { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 60; width: min(480px, calc(100vw - 48px)); }
 .alabuga-lab .lab-condition { display: flex; flex-direction: column; gap: 16px; padding: 16px; border: 1px solid var(--border-basic-generic, currentColor); border-radius: 16px; }
 .alabuga-lab .lab-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; width: 100%; }
