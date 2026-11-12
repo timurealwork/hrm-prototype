@@ -48,7 +48,7 @@ export function FunnelAutomationsDialog({ funnelId, onClose }: { funnelId: strin
           ]} />
       </div>
     </Modal>
-    {form && <Modal open title={form.expected ? 'Название автоматизации' : 'Создать автоматизацию'} onOpenChange={open => { if (!open) setForm(null); }} bottomSlot={<div className="lab-actions"><Button type={Type.Ghost} onClick={() => setForm(null)}>Отмена</Button><Button onClick={save}>Сохранить</Button></div>}>
+    {form && <Modal open title={form.expected ? 'Название автоматизации' : 'Создать автоматизацию'} onOpenChange={open => { if (!open) setForm(null); }} bottomSlot={<div className="lab-actions"><Button type={Type.Flat} onClick={() => setForm(null)}>Отмена</Button><Button onClick={save}>Сохранить</Button></div>}>
       <Input label="Название автоматизации" value={form.process.name} maxLength={100} onChange={event => setForm({ ...form, process: { ...form.process, name: event.target.value } })} />
       {error && <Alert title={error} type={Color.Danger} role="alert" />}
     </Modal>}

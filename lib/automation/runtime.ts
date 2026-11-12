@@ -22,12 +22,12 @@ import { present } from '../hrm/custom-fields.ts';
 import { describeFieldValue, fieldWaitDescription, fieldWaitReady, sameFieldValue } from './field-wait.ts';
 
 type Frame = { group: string; joinId: string; branch: string; expected: number };
-export type Token = { nodeId: string; frames: Frame[]; automationVisit?: number };
+export type Token = { nodeId: string; frames: Frame[]; automationVisit?: number; leadStep?: { groupIds: string[]; groupIndex: number; actionIndex: number } };
 export type Pending = {
   id: string;
   nodeId: string;
   token: Token;
-  kind: 'duration' | 'event' | 'approval' | 'automation' | 'field' | 'task';
+  kind: 'duration' | 'event' | 'approval' | 'automation' | 'field' | 'task' | 'condition';
   due?: number;
   event?: string;
   initialFieldValue?: unknown;
@@ -36,6 +36,8 @@ export type Pending = {
 export type LogEntry = { step: number; nodeId: string; message: string; time: number; lead: TestLead; input?: TestLead };
 export type RuntimeEffect = { id: string; nodeId: string; config: BlockConfig };
 type SimulationContext = {
+  transferred?: boolean;
+  transferPath?: string[];
   stages?: StageDefinition[];
   fields?: ProcessField[];
   required?: { field: string; fromStageId: string }[];
@@ -263,8 +265,43 @@ export function stepSimulation(previous: Simulation): Simulation {
   const input = structuredClone(run.lead);
   try {
     switch (executionKind(node.kind)) {
+      case 'lead': {
+        // Freeze matching groups for this visit; a resumed task continues with
+        // the next action even when earlier actions changed condition fields.
+        let progress = token.leadStep;
+        if (!progress) {
+          const matching = (node.config.groups ?? []).filter(group => !group.condition?.children.length || evaluate(group.condition, run.lead, run.context.fields));
+          progress = { groupIds: (node.config.groupMode === 'all' ? matching : matching.slice(0, 1)).map(group => group.id), groupIndex: 0, actionIndex: 0 };
+        }
+        if (!progress.groupIds.length) {
+          selected = edges.filter(edge => edge.branch === 'default');
+          message = 'Ни одна группа не подошла. Выход «Иначе».';
+          break;
+        }
+        const groups = progress.groupIds.map(id => {
+          const group = node.config.groups?.find(group => group.id === id);
+          if (!group) throw new Error('Группа продолжения удалена.');
+          return group;
+        });
+        for (let groupIndex = progress.groupIndex; groupIndex < groups.length; groupIndex++) {
+          const group = groups[groupIndex];
+          for (let index = groupIndex === progress.groupIndex ? progress.actionIndex : 0; index < group.actions.length; index++) {
+            const action = group.actions[index];
+            const continuation = { ...token, leadStep: { groupIds: progress.groupIds, groupIndex, actionIndex: index + 1 } };
+            record(run, node.id, `${group.title} · действие ${index + 1}. ${applyAction(run, { ...node, config: action }, continuation)}`);
+            if (action.action === 'task' && action.waitForTask) {
+              status(run);
+              return run;
+            }
+          }
+        }
+        selected = edges.filter(edge => groups.some(group => group.outputId === edge.branch));
+        delete token.leadStep;
+        message = `Выполнены группы: ${groups.map(group => group.title).join(', ')}. Продолжаем по их выходам.`;
+        break;
+      }
       case 'trigger': {
-        if (!matchesTrigger(run, node.config)) {
+        if (!(run.context.transferred && entryNodes(run.process)[0]?.id === node.id) && !matchesTrigger(run, node.config)) {
           message = 'Событие не соответствует триггеру. Процесс не запущен.';
           selected = [];
           run.status = 'stopped';
@@ -284,7 +321,7 @@ export function stepSimulation(previous: Simulation): Simulation {
         const stateBased = !!node.config.triggerMode;
         const outsideSourceStage = stateBased && entryNodes(run.process)[0].id === node.id
           && run.process.sourceStageId && run.process.sourceStageId !== run.lead.stageId;
-        if (outsideSourceStage || (!stateBased && !node.config.triggers?.some((trigger) => matchesTrigger(run, trigger)))) {
+        if (outsideSourceStage || (!stateBased && !run.context.transferred && !node.config.triggers?.some((trigger) => matchesTrigger(run, trigger)))) {
           run.status = 'stopped';
           run.queue = [];
           selected = [];
@@ -385,18 +422,32 @@ export function stepSimulation(previous: Simulation): Simulation {
       }
       case 'wait':
       case 'approval': {
+        if (node.kind === 'wait' && node.config.waitMode === 'condition') {
+          if (evaluate(node.config.condition!, run.lead, run.context.fields)) {
+            message = 'Условие ожидания уже выполнено. Продолжаем.';
+            break;
+          }
+          run.pending.push({ id: `pending-${++run.sequence}`, nodeId: node.id, token, kind: 'condition', message: 'Ожидание выполнения условия' });
+          selected = [];
+          message = 'Ожидание выполнения условия';
+          break;
+        }
+        if (node.kind === 'wait' && node.config.waitMode === 'date' && Date.parse(node.config.scheduledAt!) <= run.clock) {
+          message = 'Дата ожидания наступила. Продолжаем.';
+          break;
+        }
         const kind = node.kind === 'approval' ? 'approval' : node.config.waitMode!;
         run.pending.push({
           id: `pending-${++run.sequence}`,
           nodeId: node.id,
           token,
-          kind,
-          due: kind === 'duration' ? run.clock + node.config.minutes! * 60000 : undefined,
+          kind: kind === 'date' ? 'duration' : kind as Pending['kind'],
+          due: kind === 'date' ? Date.parse(node.config.scheduledAt!) : kind === 'duration' ? run.clock + node.config.minutes! * 60000 : undefined,
           event: node.config.event,
           message:
             node.kind === 'approval'
               ? `${node.config.owner} — ${node.config.message}`
-              : kind === 'duration'
+              : kind === 'date' ? `Ожидание до ${new Date(node.config.scheduledAt!).toLocaleString('ru-RU')}` : kind === 'duration'
                 ? `Ожидание ${node.config.minutes} мин.`
                 : `Ожидание события «${eventOptions.find((option) => option.value === node.config.event)?.label}»`,
         });
@@ -406,7 +457,10 @@ export function stepSimulation(previous: Simulation): Simulation {
       }
       case 'end':
         if (token.frames.length) throw new Error('Параллельная ветка завершилась до объединения.');
-        message = 'Ветка процесса завершена.';
+        if (node.config.finishMode && node.config.finishMode !== 'end') {
+          (run.effects ??= []).push({ id: `effect-${++run.sequence}`, nodeId: node.id, config: structuredClone(node.config) });
+          message = node.config.finishMode === 'funnel' ? 'Лид передан в другую воронку.' : 'Управление передано в другой процесс.';
+        } else message = 'Ветка процесса завершена.';
         break;
     }
     run.completedNodes.push(node.id);
@@ -429,14 +483,15 @@ export function resumePending(
   if (!['waiting', 'running'].includes(previous.status)) return previous;
   const run = structuredClone(previous);
   const pending = run.pending.find((item) => item.id === pendingId);
-  if (!pending || ['automation', 'field'].includes(pending.kind)) return previous;
+  if (!pending || ['automation', 'field', 'condition'].includes(pending.kind)) return previous;
   if ((pending.kind === 'approval') === (decision === 'continue')) return previous;
   run.pending = run.pending.filter((item) => item.id !== pendingId);
   if (pending.due) run.clock = Math.max(run.clock, pending.due);
   const edges = run.process.edges.filter(
     (edge) => edge.source === pending.nodeId && (pending.kind !== 'approval' || edge.branch === decision),
   );
-  follow(run, pending.token, edges);
+  if (pending.kind === 'task' && pending.token.leadStep) run.queue.push(pending.token);
+  else follow(run, pending.token, edges);
   run.activeNodeId = pending.nodeId;
   record(
     run,
@@ -452,8 +507,15 @@ export function resumePending(
 }
 function wakeFieldChecks(run: Simulation, field: string) {
   run.pending = run.pending.filter((item) => {
-    if (!['automation', 'field'].includes(item.kind)) return true;
+    if (!['automation', 'field', 'condition'].includes(item.kind)) return true;
     const node = run.process.nodes.find((node) => node.id === item.nodeId);
+    if (item.kind === 'condition') {
+      if (!node || !evaluate(node.config.condition!, run.lead, run.context.fields)) return true;
+      follow(run, item.token, run.process.edges.filter(edge => edge.source === node.id));
+      run.completedNodes.push(node.id);
+      record(run, node.id, 'Условие ожидания выполнено. Продолжаем тот же запуск.');
+      return false;
+    }
     if (!node || !(item.kind === 'field' ? node.config.field === field : node.config.triggers?.some((trigger) => trigger.field === field))) return true;
     if (item.kind === 'field') {
       const value = run.lead.fields[field];
@@ -467,6 +529,13 @@ function wakeFieldChecks(run: Simulation, field: string) {
     run.queue.push(item.token);
     return false;
   });
+}
+export function updateSimulationStage(previous: Simulation, stageId: string): Simulation {
+  if (previous.lead.stageId === stageId || !['running', 'waiting'].includes(previous.status)) return previous;
+  const run = structuredClone(previous);
+  changeStage(run, stageId);
+  status(run);
+  return run;
 }
 function changeField(run: Simulation, field: string, value: Value) {
   if (sameFieldValue(run.lead.fields[field], value, (run.context.fields ?? fields).find(item => item.value === field))) return;

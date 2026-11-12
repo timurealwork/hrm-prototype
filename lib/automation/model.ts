@@ -1,6 +1,7 @@
 import type { StageDefinition, FieldDefinition, FieldType } from '../hrm/model.ts';
 
 export const blockKinds = [
+  'lead',
   'lead-created', 'field-changed', 'stage-changed', 'assign-owner', 'notify', 'task', 'set-field', 'wait-field',
   'start',
   'automation',
@@ -37,8 +38,28 @@ export type ActionConfig = {
   stageId?: string;
   message?: string;
   typedValue?: unknown;
+  subject?: string;
+  recipient?: string;
+  creator?: string;
+  deadline?: string;
+  waitForTask?: boolean;
+};
+export type LeadGroup = {
+  id: string;
+  title: string;
+  condition?: ConditionGroup;
+  actions: ActionConfig[];
+  outputId: string;
 };
 export type BlockConfig = {
+  groups?: LeadGroup[];
+  groupMode?: 'first' | 'all';
+  fallbackTitle?: string;
+  fallbackEnabled?: boolean;
+  finishMode?: 'end' | 'funnel' | 'process';
+  targetFunnelId?: string;
+  targetProcessId?: string;
+  targetStageId?: string;
   triggers?: TriggerConfig[];
   // Saved event-based blocks have no mode. A mode enables checking current field values.
   triggerMode?: 'and' | 'or';
@@ -52,7 +73,7 @@ export type BlockConfig = {
   message?: string;
   condition?: ConditionGroup;
   cases?: { id: string; value: string; title: string }[];
-  waitMode?: 'duration' | 'event';
+  waitMode?: 'duration' | 'date' | 'condition' | 'event';
   minutes?: number;
   scheduledAt?: string;
   joinId?: string;
@@ -146,12 +167,13 @@ export const operators: { value: Operator; label: string }[] = [
 ];
 export const actionOptions: { value: ActionKind; label: string }[] = [
   { value: 'set-field', label: 'Изменить поле' },
-  { value: 'assign-owner', label: 'Назначить HR' },
+  { value: 'assign-owner', label: 'Назначить ответственного' },
   { value: 'stage-transition', label: 'Перевести на этап' },
   { value: 'task', label: 'Создать задачу' },
-  { value: 'notify', label: 'Уведомление' },
+  { value: 'notify', label: 'Отправить уведомление в HRM' },
 ];
 export const blockCatalog: Record<BlockKind, { title: string; description: string; tone: string }> = {
+  lead: { title: 'Лид', description: 'Группы условий, последовательные действия и выходы', tone: 'brand' },
   'lead-created': { title: 'Создан лид', description: 'Запуск при создании участия', tone: 'info' },
   'field-changed': { title: 'Изменено поле', description: 'Запуск при изменении значения', tone: 'info' },
   'stage-changed': { title: 'Смена этапа', description: 'Запуск при реальном переходе', tone: 'info' },
@@ -191,8 +213,17 @@ export function newRule(): Predicate {
 export function newGroup(): ConditionGroup {
   return { id: crypto.randomUUID(), type: 'group', mode: 'and', children: [newRule()] };
 }
+export function newLeadGroup(): LeadGroup {
+  return { id: crypto.randomUUID(), title: 'Группа 1', actions: [], outputId: crypto.randomUUID() };
+}
+export const nodeLibrary: { title: string; kinds: BlockKind[] }[] = [
+  { title: 'Триггеры', kinds: ['lead-created', 'field-changed', 'stage-changed'] },
+  { title: 'Работа с лидом', kinds: ['lead'] },
+  { title: 'Управление процессом', kinds: ['condition', 'switch', 'wait', 'parallel-split', 'parallel-join', 'end'] },
+];
 export function createNode(kind: BlockKind, position: AutomationNode['position']): AutomationNode {
   const defaults: Partial<Record<BlockKind, BlockConfig>> = {
+    lead: { groups: [newLeadGroup()], groupMode: 'first', fallbackTitle: 'Иначе' },
     'lead-created': { event: 'lead-created' },
     'field-changed': { event: 'field-changed' },
     'stage-changed': { event: 'stage-changed' },
@@ -225,6 +256,8 @@ export function createNode(kind: BlockKind, position: AutomationNode['position']
 export function ports(node: AutomationNode): { id: string; title: string }[] {
   if (node.outputs) return node.outputs;
   switch (node.kind) {
+    case 'lead':
+      return [...(node.config.groups ?? []).map(group => ({ id: group.outputId, title: group.title })), ...(node.config.fallbackEnabled === false ? [] : [{ id: 'default', title: node.config.fallbackTitle || 'Иначе' }])];
     case 'end':
       return [];
     case 'condition':
@@ -247,9 +280,9 @@ export function ports(node: AutomationNode): { id: string; title: string }[] {
   }
 }
 export function createAutomation(): Automation {
-  const start = createNode('lead-created', { x: 300, y: 60 });
-  const trigger = createNode('notify', { x: 300, y: 240 });
-  const end = createNode('end', { x: 300, y: 600 });
+  const start = createNode('lead-created', { x: 60, y: 120 });
+  const trigger = createNode('lead', { x: 420, y: 120 });
+  const end = createNode('end', { x: 780, y: 120 });
   return {
     id: crypto.randomUUID(),
     name: 'Новый процесс',
@@ -257,9 +290,9 @@ export function createAutomation(): Automation {
     nodes: [start, trigger, end],
     edges: [
       { id: crypto.randomUUID(), source: start.id, target: trigger.id, branch: 'next', title: '' },
-      { id: crypto.randomUUID(), source: trigger.id, target: end.id, branch: 'next', title: '' },
+      ...ports(trigger).map(port => ({ id: crypto.randomUUID(), source: trigger.id, target: end.id, branch: port.id, title: '' })),
     ],
-    viewport: { x: 0, y: 0, zoom: 1 },
+    viewport: { x: 320, y: 140, zoom: 0.8 },
   };
 }
 

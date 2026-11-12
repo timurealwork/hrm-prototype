@@ -141,7 +141,6 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
   })), [getState]);
   useEffect(() => { setSelection({}); setNotice(null); }, [funnel?.id]);
   const rowActions = (lead: Lead) => [
-    { value: 'open', label: 'Открыть лида', onClick: () => setViewed(lead.id) },
     ...(lead.technical || state.leads[lead.id]?.closureReason === 'transferred' ? [] : lead.archived
       ? [
         { value: 'restore', label: 'Восстановить', onClick: () => openAction('restore', [lead.id]) },
@@ -234,7 +233,7 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
       </div>
       </div>;
   return (
-    <div className="lab-workspace">
+    <div className={`lab-workspace${mode === 'kanban' ? ' lab-workspace-kanban' : ''}`}>
       {mode === 'table' ? <Table toolbarSlot={toolbar} className="lab-leads-table" data={activityError || invalidPreset ? [] : visible} columns={[...new Set(config.columns)].flatMap(id => allColumns.filter(column => column.id === id))} getRowId={lead => String(lead.id)} striped
         enableRowSelection={row => !row.original.technical && state.leads[row.original.id]?.closureReason !== 'transferred'} rowSelection={selection} onRowSelectionChange={setSelection}
         popoverAction={{
@@ -265,7 +264,7 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
         sorting={config.sorting} onSortingChange={next => update({ sorting: typeof next === 'function' ? next(config.sorting) : next })}
         enableColumnFilters={false} enableGlobalFilter={false} stickyHeader onRowClick={row => setViewed(row.original.id)} rowActions={row => rowActions(row.original)}
         emptyState={<div className="lab-empty-actions"><Text>{activityError || invalidPreset ? 'Проверьте условия фильтра' : filtered ? 'Лиды не найдены. Измените поиск или условия фильтра.' : 'Здесь пока нет лидов'}</Text>{filtered ? <Button type={Type.Flat} onClick={reset}>Показать всех лидов</Button> : <Button iconLeft={Plus} onClick={() => setCreateOpen(true)}>Создать первого лида</Button>}</div>} />
-      : <>{toolbar}<LeadKanban leads={visible} stages={funnel.stages} onOpen={setViewed} /></>}
+      : <>{toolbar}<LeadKanban leads={visible} stages={funnel.stages} onOpen={setViewed} onCreate={() => setCreateOpen(true)} startStageId={funnel.startStageId} rowActions={rowActions} /></>}
       {columnsOpen && <ColumnSettings key={funnel.id} options={allColumns.map(column => ({ id: String(column.id), label: String(column.header) }))}
         value={config.columns} onClose={() => setColumnsOpen(false)}
         onApply={columns => { update({ columns }); setColumnsOpen(false); }} />}

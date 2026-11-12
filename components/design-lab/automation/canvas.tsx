@@ -4,7 +4,6 @@ import {
   Background,
   BackgroundVariant,
   Handle,
-  MarkerType,
   MiniMap,
   Panel,
   Position,
@@ -18,7 +17,7 @@ import {
   type NodeProps,
   type ReactFlowInstance,
 } from '@xyflow/react';
-import { Button, Card, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, Card, Color, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import {
   CirclePlay,
   CircleStop,
@@ -30,16 +29,17 @@ import {
   Zap,
   ArrowDownToLine,
   Workflow,
+  UserRound,
   ListFilter,
   Plus,
   Minus,
   Focus,
+  Map,
 } from 'lucide-react';
 import {
   blockCatalog,
   eventOptions,
   actionOptions,
-  triggerModes,
   ports,
   inputPorts,
   type Automation,
@@ -55,6 +55,7 @@ import type { StageDefinition } from '@/lib/hrm/model';
 import '@xyflow/react/dist/style.css';
 
 export const blockIcons = {
+  lead: UserRound,
   'lead-created': Zap, 'field-changed': Zap, 'stage-changed': Zap,
   'assign-owner': Workflow, notify: Workflow, task: Workflow, 'set-field': Workflow, 'wait-field': Clock,
   automation: Zap,
@@ -78,78 +79,27 @@ type FlowNode = Node<
 function BlockView({ id, data, selected }: NodeProps<FlowNode>) {
   const outputs = ports(data.block);
   const inputs = inputPorts(data.block);
-  const signature = [...inputs, ...outputs].map((port) => port.id).join(',');
+  const hasPorts = outputs.length > 1 || inputs.length > 1 || data.block.kind === 'lead';
+  const signature = [...inputs, ...outputs].map(port => port.id).join(',') + hasPorts;
   const update = useUpdateNodeInternals();
-  useEffect(() => {
-    update(id);
-  }, [id, signature, update]);
+  useEffect(() => { update(id); }, [id, signature, update]);
   const Icon = blockIcons[data.block.kind];
-  return (
-    <Card
-      size={Size.Xs}
-      className="bp-node"
-      data-tone={blockCatalog[data.block.kind].tone}
-      data-selected={selected}
-      data-issue={data.issue}
-      data-state={data.state}
-    >
-      {inputs.map((port, index) => <Handle key={port.id} type="target" position={Position.Top} id={port.id} style={{ left: `${((index + 0.5) / inputs.length) * 100}%` }} aria-label={`Вход ${port.title}`} />)}
-      {inputs.length > 1 && <div className="bp-node-outputs">{inputs.map(port => <Text key={port.id}>{port.title}</Text>)}</div>}
-      <div className="bp-node-heading">
-        <Icon aria-hidden="true" />
-        <Text weight="bold">{data.block.title || blockCatalog[data.block.kind].title}</Text>
-      </div>
-      {(data.block.kind !== 'automation' || data.block.title !== blockCatalog.automation.title) && (
-        <Text className="bp-node-kind">{blockCatalog[data.block.kind].title}</Text>
-      )}
-      {data.summary && <Text className="bp-node-kind bp-node-summary">{data.summary}</Text>}
-      {data.block.kind === 'automation' && (
-        <>
-          <Text weight="bold" className="bp-node-kind">
-            Когда{data.triggers.length > 1 && ` · ${triggerModes.find(
-              (mode) => mode.value === (data.block.config.triggerMode ?? 'or'),
-            )?.label}`}
-          </Text>
-          {data.triggers.slice(0, 3).map((text, index) => (
-            <Text key={index} className="bp-node-kind bp-node-summary">
-              {text}
-            </Text>
-          ))}
-          {data.triggers.length > 3 && <Text className="bp-node-kind">Ещё триггеров · {data.triggers.length - 3}</Text>}
-          {!data.triggers.length && <Text className="bp-node-kind">Добавьте триггер</Text>}
-          <Text weight="bold" className="bp-node-kind">
-            Тогда
-          </Text>
-          {data.actions.slice(0, 2).map((text, index) => (
-            <Text key={index} className="bp-node-kind bp-node-summary">
-              {index + 1}. {text}
-            </Text>
-          ))}
-          {data.actions.length > 2 && <Text className="bp-node-kind">Ещё действий · {data.actions.length - 2}</Text>}
-          {!data.actions.length && <Text className="bp-node-kind">Добавьте действие</Text>}
-        </>
-      )}
-      {data.issue && <Text className="bp-node-error">Требует настройки</Text>}
-      {data.state && <Text className="bp-node-kind">{data.state}</Text>}
-      {outputs.length > 0 && (
-        <div className="bp-node-outputs">
-          {outputs.map((port) => (
-            <Text key={port.id}>{port.title}</Text>
-          ))}
-        </div>
-      )}
-      {outputs.map((port, index) => (
-        <Handle
-          key={port.id}
-          type="source"
-          position={Position.Bottom}
-          id={port.id}
-          style={{ left: `${((index + 0.5) / outputs.length) * 100}%` }}
-          aria-label={`Выход ${port.title}`}
-        />
-      ))}
-    </Card>
-  );
+  const rows = Math.max(inputs.length, outputs.length);
+  return <Card size={Size.Xs} className="bp-node" data-tone={blockCatalog[data.block.kind].tone} data-selected={selected} data-issue={data.issue} data-state={data.state}>
+    {data.block.description && <Text className="bp-node-caption" variant="c2">{data.block.description}</Text>}
+    <div className="bp-node-heading"><span className="bp-node-icon"><Icon aria-hidden="true" /></span><Text weight="medium">{data.block.title || blockCatalog[data.block.kind].title}</Text></div>
+    {hasPorts && <div className="bp-node-port-table">
+      <div className="bp-node-port-labels"><Text variant="c2">Вход</Text><Text variant="c2">Выход</Text></div>
+      {Array.from({ length: rows }, (_, index) => <div className="bp-node-port-row" key={index}>
+        <Text variant="c2" title={inputs[index]?.title}>{inputs[index] ? inputs.length === 1 ? 'G1' : inputs[index].title : ''}</Text>
+        <Text variant="c2" title={outputs[index]?.title}>{outputs[index]?.title ?? ''}</Text>
+      </div>)}
+    </div>}
+    {inputs.map((port, index) => <Handle key={port.id} type="target" position={Position.Left} id={port.id} style={{ top: hasPorts ? 84 + index * 28 : '50%' }} aria-label={`Вход ${port.title}`} />)}
+    {outputs.map((port, index) => <Handle key={port.id} type="source" position={Position.Right} id={port.id} style={{ top: hasPorts ? 84 + index * 28 : '50%' }} aria-label={`Выход ${port.title}`} />)}
+    {data.issue && <Text className="bp-node-error" variant="c2">Требует настройки</Text>}
+    {data.state && <Text className="bp-node-kind" variant="c2">{data.state}</Text>}
+  </Card>;
 }
 const nodeTypes = { block: BlockView };
 
@@ -209,6 +159,8 @@ export function AutomationCanvas({
 }) {
   const [instance, setInstance] = useState<ReactFlowInstance<FlowNode> | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const [showMap, setShowMap] = useState(false);
+  const [zoom, setZoom] = useState(process.viewport.zoom);
   const [unit, setUnit] = useState(60);
   const latest = useRef({ process, onChange });
   latest.current = { process, onChange };
@@ -221,7 +173,7 @@ export function AutomationCanvas({
         selected: selected?.kind === 'node' && selected.id === block.id,
         data: {
           block,
-          summary: block.kind === 'parallel-join'
+          summary: block.kind === 'lead' ? `${block.config.groups?.length ?? 0} групп · ${block.config.groups?.reduce((sum, group) => sum + group.actions.length, 0) ?? 0} действий · ${block.config.groupMode === 'all' ? 'все подходящие' : 'первая подходящая'}` : block.kind === 'wait' ? block.config.waitMode === 'condition' ? 'До выполнения условия' : block.config.waitMode === 'date' ? `До ${block.config.scheduledAt ? new Date(block.config.scheduledAt).toLocaleString('ru-RU') : 'выбора даты'}` : `Через ${block.config.minutes ?? 0} мин.` : block.kind === 'end' && block.config.finishMode === 'funnel' ? 'Передача в другую воронку' : block.kind === 'end' && block.config.finishMode === 'process' ? 'Передача в другой процесс' : block.kind === 'parallel-join'
             ? `Слияние: ${block.config.joinMode === 'or' ? 'ИЛИ · первая ветка' : 'И · все ветки'}`
             : block.kind === 'wait-field'
               ? fieldWaitDescription(block.config, fields.find(field => field.value === block.config.field))
@@ -279,13 +231,13 @@ export function AutomationCanvas({
     ...edge,
     sourceHandle: edge.branch,
     targetHandle: edge.targetPort ?? 'input',
-    type: 'smoothstep',
+    type: 'default',
     selected: selected?.kind === 'edge' && selected.id === edge.id,
     label:
       edge.title ||
       (process.nodes.find((node) => node.id === edge.source) ? ports(process.nodes.find((node) => node.id === edge.source)!) : []).find((port) => port.id === edge.branch)
         ?.title,
-    markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--text-basic-complementary)' },
+
     className: run?.traversedEdges.includes(edge.id)
       ? 'bp-edge-traversed'
       : issues.some((issue) => issue.edgeId === edge.id)
@@ -380,9 +332,10 @@ export function AutomationCanvas({
         }}
         onReconnectStart={() => onConnecting(true)}
         onReconnectEnd={() => onConnecting(false)}
-        onNodeClick={(_, node) => onSelect({ kind: 'node', id: node.id })}
+        onNodeClick={(_, node) => { onSelect({ kind: 'node', id: node.id }); void instance?.setCenter(node.position.x + 120, node.position.y + 60, { zoom: instance.getZoom(), duration: 160 }); }}
         onEdgeClick={(_, edge) => onSelect({ kind: 'edge', id: edge.id })}
         onPaneClick={() => onSelect(null)}
+        onMove={(_, viewport) => setZoom(viewport.zoom)}
         onMoveEnd={(_, viewport) => {
           const current = latest.current.process;
           if (!locked && JSON.stringify(viewport) !== JSON.stringify(current.viewport))
@@ -397,47 +350,49 @@ export function AutomationCanvas({
         <FitOnRequest instance={instance} request={fitRequest} blocks={process.nodes} />
         <Background
           variant={BackgroundVariant.Dots}
-          gap={unit / 3}
-          size={unit / 60}
-          color="var(--line-basic-generic)"
+          gap={24}
+          size={1}
+          color="var(--text-basic-hint)"
         />
         {process.nodes.length === 0 && (
           <Panel position="top-left">
             <div className="bp-stack">
               <Text>Добавьте первый блок процесса.</Text>
-              <Button size={Size.Sm} onClick={() => onAdd('start', { x: 300, y: 60 })}>
+              <Button size={Size.Sm} onClick={() => onAdd('lead-created', { x: 300, y: 60 })}>
                 Добавить начало
               </Button>
             </div>
           </Panel>
         )}
-        <MiniMap
-          position="bottom-left"
+        {showMap && <MiniMap
+          position="bottom-right"
           pannable
           zoomable
           className="bp-minimap"
           nodeColor="var(--background-brand-medium-default)"
           maskColor="var(--background-basic-overlay)"
-        />
+        />}
         <Panel position="bottom-right">
           <div className="bp-canvas-tools">
+            <Button size={Size.Sm} type={Type.Flat} color={Color.Secondary} iconOnly={Map} aria-label="Миникарта" aria-pressed={showMap} onClick={() => setShowMap(value => !value)} />
+            <Text variant="c2">{Math.round(zoom * 100)}%</Text>
             <Button
               size={Size.Sm}
-              type={Type.Ghost}
+              type={Type.Flat}
               iconOnly={Plus}
               aria-label="Увеличить"
               onClick={() => instance?.zoomIn()}
             />
             <Button
               size={Size.Sm}
-              type={Type.Ghost}
+              type={Type.Flat}
               iconOnly={Minus}
               aria-label="Уменьшить"
               onClick={() => instance?.zoomOut()}
             />
             <Button
               size={Size.Sm}
-              type={Type.Ghost}
+              type={Type.Flat}
               iconOnly={Focus}
               aria-label="Показать всю схему"
               onClick={() => instance?.fitView({ padding: 0.2 })}

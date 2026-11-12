@@ -33,6 +33,11 @@ export function cloneAutomation(source: Automation, stageIds?: Map<string, strin
       message: template(node.config.message),
       subject: template(node.config.subject),
       triggers: node.config.triggers?.map(trigger => ({ ...trigger, field: field(trigger.field) })),
+      groups: node.config.groups?.map(group => ({
+        ...group,
+        condition: group.condition ? remapGroup(group.condition) : undefined,
+        actions: group.actions.map(action => ({ ...action, field: field(action.field), subject: template(action.subject), message: template(action.message), stageId: action.stageId ? stageIds?.get(action.stageId) ?? action.stageId : undefined, value: action.field === 'stage' && action.value ? stageIds?.get(action.value) ?? action.value : action.value })),
+      })),
       fromStageId: node.config.fromStageId ? stageIds?.get(node.config.fromStageId) ?? node.config.fromStageId : undefined,
       actions: node.config.actions?.map((action) => ({
         ...action,

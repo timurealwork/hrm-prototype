@@ -141,29 +141,15 @@ export function autoLayout(process: Automation): Automation {
       if (incoming.get(edge.target) === 0) queue.push(edge.target);
     }
   }
-  const rows = new Map<number, number>();
-  const heights = new Map<number, number>();
-  for (const node of process.nodes) {
-    const rank = ranks.get(node.id) ?? 0;
-    const height =
-      node.kind === 'automation'
-        ? 160 + (Math.min(node.config.triggers?.length ?? 0, 4) + Math.min(node.config.actions?.length ?? 0, 3)) * 24
-        : 180;
-    heights.set(rank, Math.max(heights.get(rank) ?? 0, height));
-  }
-  const rowY = new Map<number, number>();
-  let y = 0;
-  for (const rank of [...heights.keys()].sort((a, b) => a - b)) {
-    rowY.set(rank, y);
-    y += heights.get(rank)! + 80;
-  }
+  const rowOffsets = new Map<number, number>();
   return {
     ...process,
-    nodes: process.nodes.map((node) => {
+    nodes: process.nodes.map(node => {
       const rank = ranks.get(node.id) ?? 0;
-      const column = rows.get(rank) ?? 0;
-      rows.set(rank, column + 1);
-      return { ...node, position: { x: column * 340, y: rowY.get(rank) ?? 0 } };
+      const y = rowOffsets.get(rank) ?? 80;
+      const count = Math.max(node.inputs?.length ?? 1, node.kind === 'lead' ? (node.config.groups?.length ?? 0) + (node.config.fallbackEnabled === false ? 0 : 1) : node.outputs?.length ?? node.config.cases?.length ?? 1);
+      rowOffsets.set(rank, y + Math.max(140, 100 + count * 28));
+      return { ...node, position: { x: 360 * rank + 80, y } };
     }),
   };
 }

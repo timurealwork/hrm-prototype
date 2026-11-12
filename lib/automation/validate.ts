@@ -205,6 +205,25 @@ function configIssues(
   kind = executionKind(kind);
   const fail = (message: string) => messages.push(message);
   const validField = (field?: string) => processFields.some((item) => item.value === field);
+  if (kind === 'lead') {
+    if (config.groupMode && !['first', 'all'].includes(config.groupMode)) fail('выберите режим выполнения групп.');
+    if (!config.groups?.length) fail('добавьте группу действий.');
+    const groups = config.groups ?? [];
+    if (new Set(groups.map(group => group.id)).size !== groups.length || groups.some(group => !group.id)) fail('идентификаторы групп должны быть уникальными.');
+    if (new Set(groups.map(group => group.outputId)).size !== groups.length || groups.some(group => !group.outputId || group.outputId === 'default')) fail('выходы групп должны быть уникальными.');
+    for (const group of groups) {
+      if (!group.title.trim()) fail('назовите группу и её выход.');
+      if (group.condition?.children.length) for (const message of validateConditions(group.condition, 0, processFields, stageIds)) fail(`${group.title}: ${message}`);
+      for (const [index, action] of group.actions.entries()) {
+        const actionKind = action.action === 'task' || action.action === 'notify' ? action.action : 'action';
+        for (const message of configIssues(actionKind, action, stageIds, processFields)) fail(`${group.title}, действие ${index + 1}: ${message}`);
+      }
+    }
+  }
+  if (kind === 'end') {
+    if (config.finishMode === 'funnel' && (!config.targetFunnelId || !config.targetStageId)) fail('выберите целевую воронку и этап.');
+    if (config.finishMode === 'process' && !config.targetProcessId) fail('выберите целевой процесс.');
+  }
   if (originalKind === 'wait-field') {
     const issue = fieldWaitIssue(config, processFields.find(field => field.value === config.field));
     if (issue) fail(issue);
@@ -261,7 +280,9 @@ function configIssues(
   }
   for (const text of [config.message, config.subject]) for (const match of text?.matchAll(/\{\{([^}]+)\}\}/g) ?? []) if (!['lead.id', 'process.name', 'run.id'].includes(match[1]) && !validField(match[1])) fail(`поле подстановки «${match[1]}» отсутствует.`);
   if (kind === 'wait') {
-    if (!['duration', 'event'].includes(config.waitMode ?? '')) fail('выберите режим ожидания.');
+    if (!['duration', 'date', 'condition', 'event'].includes(config.waitMode ?? '')) fail('выберите режим ожидания.');
+    if (config.waitMode === 'date' && !Number.isFinite(Date.parse(config.scheduledAt ?? ''))) fail('укажите дату ожидания.');
+    if (config.waitMode === 'condition') for (const message of config.condition ? validateConditions(config.condition, 0, processFields, stageIds) : ['Настройте условие ожидания.']) fail(message);
     if (config.waitMode === 'duration' && (!Number.isFinite(config.minutes) || config.minutes! <= 0))
       fail('укажите положительное число минут.');
     if (config.waitMode === 'event' && !config.event) fail('выберите ожидаемое событие.');

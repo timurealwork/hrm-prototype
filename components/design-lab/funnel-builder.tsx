@@ -34,13 +34,15 @@ export function FunnelBuilder({ id }: { id: string }) {
     const next = new URLSearchParams(params.toString()); next.set('tab', value);
     router.replace(`${funnelEditorHref(id)}?${next}`, { scroll: false });
   }
-  return <div className="fb-builder">
+  return <div className="fb-builder" data-automation={tab === 'automation'}>
+    <div className="fb-navigation">
     <header className="fb-header">
-      <Button size={Size.Sm} type={Type.Ghost} iconLeft={ArrowLeft} aria-label="Назад к воронкам" onClick={() => { if (stagesDirty || automationDirty) setLeaving(true); else router.push(LAB_FUNNELS); }}>Назад</Button>
+      <Button size={Size.Sm} type={Type.Flat} iconLeft={ArrowLeft} aria-label="Назад к воронкам" onClick={() => { if (stagesDirty || automationDirty) setLeaving(true); else router.push(LAB_FUNNELS); }}>Назад</Button>
       <Text as="h1" variant="h4" weight="bold">{funnel.title}</Text>
       <Text variant="c2">Процесс: {allPrograms().find(program => program.id === funnel.programId)?.title ?? 'Недоступен'}</Text>
     </header>
     <TabsOverflow className="fb-tabs" aria-label="Разделы конструктора воронки" items={tabs} value={tab} onValueChange={selectTab} size={Size.Sm} />
+    </div>
     <div className="fb-panel" role="tabpanel" aria-label="Этапы воронки" hidden={tab !== 'stages'}>
       <FunnelEditor id={id} embedded onDirtyChange={setStagesDirty} />
     </div>
@@ -50,7 +52,7 @@ export function FunnelBuilder({ id }: { id: string }) {
     <div className="fb-panel" role="tabpanel" aria-label="Автоматизация воронки" hidden={tab !== 'automation'}>
       <AutomationWorkspace funnelId={id} processId={params.get('process') || undefined} active={tab === 'automation'} onDirtyChange={setAutomationDirty} />
     </div>
-    {leaving && <Modal open title="Выйти без сохранения?" onOpenChange={setLeaving} bottomSlot={<div className="lab-actions"><Button type={Type.Ghost} onClick={() => setLeaving(false)}>Остаться</Button><Button asChild color={Color.Danger}><Link href={LAB_FUNNELS}>Выйти без сохранения</Link></Button></div>}>
+    {leaving && <Modal open title="Выйти без сохранения?" onOpenChange={setLeaving} bottomSlot={<div className="lab-actions"><Button type={Type.Flat} onClick={() => setLeaving(false)}>Остаться</Button><Button asChild color={Color.Danger}><Link href={LAB_FUNNELS}>Выйти без сохранения</Link></Button></div>}>
       <Text>Несохранённые изменения этапов или автоматизации будут потеряны. Переключение вкладок сохраняет черновики до выхода из конструктора.</Text>
     </Modal>}
   </div>;

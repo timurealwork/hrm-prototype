@@ -4,7 +4,8 @@ import { importProjection, setField } from '../hrm/commands.ts';
 import { projectLead } from '../hrm/selectors.ts';
 import { applyLeadAction } from '../../components/design-lab/lead-model.ts';
 import { entryNodes, executionKind, type Automation, type SimulationEvent, type TestLead } from './model.ts';
-import { resumePending, startSimulation, stepSimulation, updateSimulationField, type RuntimeEffect, type Simulation } from './runtime.ts';
+import { resumePending, startSimulation, stepSimulation, updateSimulationField, updateSimulationStage, type RuntimeEffect, type Simulation } from './runtime.ts';
+import { addCandidateToFunnel } from '../hrm/transfer.ts';
 import { validateAutomation } from './validate.ts';
 import { fieldWaitDescription, sameFieldValue } from './field-wait.ts';
 
@@ -57,6 +58,20 @@ function template(text: string | undefined, state: HrmState, record: ProcessRun)
 function applyEffect(state: HrmState, record: ProcessRun, effect: RuntimeEffect) {
   const lead = state.leads[record.leadId]; const config = effect.config;
   const id = `${record.id}:${effect.id}`; const now = new Date().toISOString();
+  if (config.finishMode === 'funnel') {
+    addCandidateToFunnel(state, lead.candidateId, config.targetFunnelId!, { confirmed: true, stageId: config.targetStageId, expectedSourceLeadId: lead.id, expectedSourceStageId: lead.stageId, comment: `Автоматизация «${record.simulation.process.name}»` });
+    return;
+  }
+  if (config.finishMode === 'process') {
+    const funnel = state.funnels.find(item => item.id === lead.funnelId)!;
+    const process = funnel.automations?.find(item => item.id === config.targetProcessId)?.published;
+    if (!process || process.id === record.automationId) throw new Error('Целевой процесс не опубликован или совпадает с текущим.');
+    const transferPath = record.simulation.context.transferPath ?? [record.automationId];
+    if (transferPath.includes(process.id)) throw new Error('Обнаружен цикл передачи между процессами.');
+    const run = startSimulation(process, leadContext(state, lead), { kind: 'lead-created', field: '', at: now, source: 'automation', sourceRunId: record.id, sourceNodeId: effect.nodeId }, funnel.stages.map(stage => stage.id), { transferred: true, transferPath: [...transferPath, process.id], stages: funnel.stages, fields: processFields(state, lead.funnelId), required: funnel.bindings.filter(binding => binding.enabled && binding.required).map(binding => ({ field: state.definitions[binding.fieldId]?.source === 'custom' ? binding.fieldId : state.definitions[binding.fieldId]?.key ?? binding.fieldId, fromStageId: binding.fromStageId })) });
+    state.runs![id] = { id, leadId: lead.id, funnelId: lead.funnelId, automationId: process.id, createdAt: now, simulation: packRun(run) };
+    return;
+  }
   switch (config.action) {
     case 'assign-owner': {
       const result = applyLeadAction(state, { kind: 'owner', ids: [lead.id], value: config.owner!, comment: '' });
@@ -85,7 +100,7 @@ function applyEffect(state: HrmState, record: ProcessRun, effect: RuntimeEffect)
     case 'task':
       if (!state.tasks![id]) state.tasks![id] = { id, leadId: lead.id, runId: record.id, nodeId: effect.nodeId,
         title: template(config.subject || config.message, state, record), description: template(config.message, state, record),
-        creator: config.creator || lead.owner, assignee: config.owner || lead.owner, startsAt: config.startsAt, endsAt: config.endsAt,
+        creator: config.creator && config.creator !== '{{owner}}' ? config.creator : lead.owner, assignee: config.owner && config.owner !== '{{owner}}' ? config.owner : lead.owner, startsAt: config.startsAt, endsAt: config.endsAt,
         deadline: config.deadline, important: !!config.important, allowDeadlineChange: !!config.allowDeadlineChange,
         plannedMinutes: config.plannedMinutes ?? 0, tags: (config.tags ?? []).map(tag => tag.trim()).filter(Boolean), status: 'open', createdAt: now };
       break;
@@ -157,7 +172,7 @@ export function reconcileAutomations(before: HrmState, state: HrmState, detectCh
           if (pending.kind === 'field' && node) pending.message = fieldWaitDescription(node.config, currentFields.find(field => field.value === node.config.field));
         }
         for (const field of currentFields) if (field.value !== 'stage') run = updateSimulationField(run, field.value, readField(state, lead, field.value));
-        run.lead.stageId = lead.stageId;
+        run = updateSimulationStage(run, lead.stageId);
         for (const pending of [...run.pending]) {
           const node = run.process.nodes.find(node => node.id === pending.nodeId);
           if (pending.kind === 'task' && state.tasks[`${record.id}:${pending.id}`]?.status === 'completed') run = resumePending(run, pending.id, 'continue');

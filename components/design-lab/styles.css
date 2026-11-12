@@ -225,9 +225,6 @@
 .lab-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--generic-spacing-3); }
 .lab-task { display: flex; flex-direction: column; gap: var(--generic-spacing-3); }
 .lab-candidate { min-width: 0; }
-.lab-kanban-area { flex: 1; min-height: 0; overflow: auto; padding: var(--generic-spacing-5); }
-.lab-kanban { display: flex; align-items: stretch; gap: var(--generic-spacing-5); min-height: 100%; }
-.lab-kanban-column { display: flex; flex-direction: column; flex: 0 0 280px; gap: var(--generic-spacing-5); padding: var(--generic-spacing-5); border-radius: var(--radius-rounded-3, 12px); background: var(--background-basic-background-page); }
 .lab-markdown { padding: var(--generic-spacing-5); border: var(--generic-spacing-05) solid var(--line-basic-generic); border-radius: var(--radius-rounded-3, 12px); overflow-wrap: anywhere; }
 .lab-markdown ul { list-style: disc; padding-inline-start: var(--generic-spacing-8); }
 .lab-markdown ol { list-style: decimal; padding-inline-start: var(--generic-spacing-8); }

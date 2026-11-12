@@ -4,6 +4,21 @@ import { ensureProgramFunnels } from '../hrm/seed.ts';
 import type { Automation } from './model.ts';
 import { validateAutomation } from './validate.ts';
 import { processFields } from '../hrm/custom-fields.ts';
+import { availableTransferStages } from '../hrm/transfer.ts';
+
+export function validateTransferTargets(state: HrmState, funnelId: string, process: Automation) {
+  for (const node of process.nodes) {
+    const config = node.config;
+    if (config.finishMode === 'funnel') {
+      const target = state.funnels.find(funnel => funnel.id === config.targetFunnelId);
+      if (!target || target.id === funnelId || target.archived || target.draft || target.canReceive === false || !availableTransferStages(target).some(stage => stage.id === config.targetStageId)) throw new Error(`${node.title}: целевая воронка или её этап недоступны.`);
+    }
+    if (config.finishMode === 'process') {
+      const target = state.funnels.find(funnel => funnel.id === funnelId)?.automations?.find(item => item.id === config.targetProcessId);
+      if (!target?.published || target.id === process.id) throw new Error(`${node.title}: выберите другой опубликованный процесс этой воронки.`);
+    }
+  }
+}
 
 export function saveAutomation(
   state: HrmState,
@@ -31,6 +46,7 @@ export function publishAutomation(state: HrmState, funnelId: string, process: Au
   if (process.example) throw new Error('Учебный снимок можно симулировать. Для публикации создайте процесс с этапами текущей воронки.');
   const issues = validateAutomation(process, funnel.stages.map(stage => stage.id), processFields(state, funnelId));
   if (issues.length) throw new Error(issues.map(issue => issue.message).join('\n'));
+  validateTransferTargets(state, funnelId, process);
   const snapshot = structuredClone(process); delete snapshot.published; delete snapshot.publishedAt;
   const next = { ...process, published: snapshot, publishedAt: new Date().toISOString() };
   saveAutomation(state, funnelId, next, expected);

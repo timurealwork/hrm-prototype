@@ -236,8 +236,8 @@ test('копирование воронки обновляет ссылки ав
   const layout = autoLayout(process);
   for (const edge of layout.edges)
     assert.ok(
-      layout.nodes.find((node) => node.id === edge.source)!.position.y <
-        layout.nodes.find((node) => node.id === edge.target)!.position.y,
+      layout.nodes.find((node) => node.id === edge.source)!.position.x <
+        layout.nodes.find((node) => node.id === edge.target)!.position.x,
     );
 });
 

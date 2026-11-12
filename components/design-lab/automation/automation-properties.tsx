@@ -68,7 +68,7 @@ export function AutomationProperties({
           {trigger.event === 'time' && <Text>{trigger.scheduledAt}</Text>}
           <Button
             size={Size.Xs}
-            type={Type.Ghost}
+            type={Type.Flat}
             color={Color.Danger}
             onClick={() =>
               setTriggers(triggers.filter((item) => item.id !== trigger.id))
@@ -115,7 +115,7 @@ export function AutomationProperties({
           <div className="bp-row">
             <Button
               size={Size.Xs}
-              type={Type.Ghost}
+              type={Type.Flat}
               disabled={index === 0}
               onClick={() => {
                 const next = [...actions];
@@ -127,7 +127,7 @@ export function AutomationProperties({
             </Button>
             <Button
               size={Size.Xs}
-              type={Type.Ghost}
+              type={Type.Flat}
               disabled={index === actions.length - 1}
               onClick={() => {
                 const next = [...actions];
@@ -139,7 +139,7 @@ export function AutomationProperties({
             </Button>
             <Button
               size={Size.Xs}
-              type={Type.Ghost}
+              type={Type.Flat}
               color={Color.Danger}
               onClick={() =>
                 onChange({ ...config, actions: actions.filter((item) => item.id !== action.id) })

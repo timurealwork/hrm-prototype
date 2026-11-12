@@ -1,5 +1,8 @@
 'use client';
 import { useState } from 'react';
+import { ConditionEditor } from './condition-editor';
+import { LeadProperties } from './lead-properties';
+import { availableTransferStages } from '@/lib/hrm/transfer';
 import { AutomationProperties } from './automation-properties';
 
 import { Button, CheckBox, Color, Input, InputNumber, Modal, Select, Size, Text, TextArea, Type } from '@games-alabuga/ui-kit-dev-redesign';
@@ -7,11 +10,8 @@ import {
   actionOptions,
   blockCatalog,
   eventOptions,
-  fields,
   fieldWaitModes,
   newGroup,
-  newRule,
-  operators,
   operatorsForType,
   executionKind,
   ports,
@@ -19,7 +19,6 @@ import {
   type Automation,
   type AutomationNode,
   type BlockConfig,
-  type ConditionGroup,
   type ProcessField,
   type AutomationEdge,
 } from '@/lib/automation/model';
@@ -29,125 +28,8 @@ import type { StageDefinition } from '@/lib/hrm/model';
 import { describeFieldValue, fieldWaitDescription } from '@/lib/automation/field-wait';
 import { Choice } from '../kit-field';
 
-export function ConditionEditor({
-  group,
-  onChange,
-  depth = 0,
-  processFields = fields,
-  stages = [],
-}: {
-  group: ConditionGroup;
-  onChange: (group: ConditionGroup) => void;
-  depth?: number;
-  processFields?: ProcessField[];
-  stages?: StageDefinition[];
-}) {
-  const { state } = useHrm();
-  return (
-    <div className="bp-condition-group">
-      <Choice
-        label="Объединить условия"
-        value={group.mode}
-        options={[
-          { value: 'and', label: 'Все условия — И' },
-          { value: 'or', label: 'Любое условие — ИЛИ' },
-        ]}
-        onChange={(mode) => onChange({ ...group, mode: mode as 'and' | 'or' })}
-      />
-      {group.children.map((child) => (
-        <div key={child.id} className="bp-condition-rule">
-          {child.type === 'group' ? (
-            <ConditionEditor
-              depth={depth + 1}
-              processFields={processFields}
-              stages={stages}
-              group={child}
-              onChange={(next) =>
-                onChange({
-                  ...group,
-                  children: group.children.map((item) => (item.id === child.id ? next : item)),
-                })
-              }
-            />
-          ) : (
-            <>
-              <Choice
-                label="Поле"
-                value={child.field}
-                options={processFields}
-                onChange={(field) =>
-                  onChange({
-                    ...group,
-                    children: group.children.map((item) =>
-                      item.id === child.id ? { ...child, field, operator: 'filled', value: '' } : item,
-                    ),
-                  })
-                }
-              />
-              <Choice
-                label="Сравнение"
-                value={child.operator}
-                options={operators.filter(operator => operatorsForType(processFields.find(field => field.value === child.field)?.type ?? 'text').includes(operator.value))}
-                onChange={(operator) =>
-                  onChange({
-                    ...group,
-                    children: group.children.map((item) =>
-                      item.id === child.id ? { ...child, operator: operator as typeof child.operator } : item,
-                    ),
-                  })
-                }
-              />
-              {!['filled', 'empty'].includes(child.operator) && (
-                <FieldValueEditor
-                  label="Значение"
-                  state={state}
-                  definition={{ ...(processFields.find(field => field.value === child.field)?.definition ?? { id: child.field, key: child.field, label: 'Значение', type: processFields.find(field => field.value === child.field)?.type === 'number' ? 'number' : 'text', scope: 'lead', source: 'system', section: '' }), ...(processFields.find(field => field.value === child.field)?.type === 'money' ? { type: 'number' as const } : {}), ...(child.field === 'stage' ? { type: 'enum' as const, choices: stages.map(stage => ({ id: stage.id, label: stage.title })) } : {}), required: false, multiple: child.operator === 'in' }}
-                  value={child.operator === 'in' ? child.value.split(',').filter(Boolean) : processFields.find(field => field.value === child.field)?.type === 'boolean' ? child.value === 'true' ? true : child.value === 'false' ? false : null : ['number', 'money'].includes(processFields.find(field => field.value === child.field)?.type ?? '') ? child.value === '' ? null : Number(child.value) : child.value}
-                  onChange={(value) =>
-                    onChange({
-                      ...group,
-                      children: group.children.map((item) =>
-                        item.id === child.id ? { ...child, value: Array.isArray(value) ? value.join(',') : value == null ? '' : String(value) } : item,
-                      ),
-                    })
-                  }
-                />
-              )}
-            </>
-          )}
-          <Button
-            size={Size.Xs}
-            type={Type.Ghost}
-            color={Color.Danger}
-            onClick={() =>
-              onChange({ ...group, children: group.children.filter((item) => item.id !== child.id) })
-            }
-          >
-            Удалить условие
-          </Button>
-        </div>
-      ))}
-      <div className="bp-row">
-        <Button
-          size={Size.Xs}
-          type={Type.Flat}
-          onClick={() => onChange({ ...group, children: [...group.children, newRule()] })}
-        >
-          + Условие
-        </Button>
-        <Button
-          size={Size.Xs}
-          type={Type.Ghost}
-          disabled={depth >= 7}
-          onClick={() => onChange({ ...group, children: [...group.children, newGroup()] })}
-        >
-          + Группа
-        </Button>
-      </div>
-    </div>
-  );
-}
 export function NodeProperties({
+  funnelId,
   node,
   process,
   stages,
@@ -157,6 +39,7 @@ export function NodeProperties({
   onDelete,
   onPortsChange,
 }: {
+  funnelId: string;
   node: AutomationNode;
   process: Automation;
   stages: StageDefinition[];
@@ -177,7 +60,7 @@ export function NodeProperties({
       <Text as="h2" variant="h4">
         {blockCatalog[node.kind].title}
       </Text>
-      <Input label="Название ноды" value={node.title} onChange={event => onChange({ ...node, title: event.target.value })} />
+      <Input size={Size.Xs} label="Название ноды" value={node.title} onChange={event => onChange({ ...node, title: event.target.value })} />
       {node.kind === 'field-changed' && <Choice label="Поле события" value={config.field ?? ''} options={processFields} onChange={field => patch({ field })} />}
       {node.kind === 'stage-changed' && <><Choice label="Исходный этап" value={config.fromStageId ?? ''} options={[{ value: '', label: 'Любой этап' }, ...stageOptions]} onChange={fromStageId => patch({ fromStageId: fromStageId || undefined })} /><Choice label="Целевой этап" value={config.stageId ?? ''} options={[{ value: '', label: 'Любой этап' }, ...stageOptions]} onChange={stageId => patch({ stageId: stageId || undefined })} /></>}
       {node.kind === 'wait-field' && <>
@@ -216,6 +99,7 @@ export function NodeProperties({
         </>}
         <Select label="Вставить поле в текст" value={null} options={[...processFields, { value: 'lead.id', label: 'ID лида' }, { value: 'process.name', label: 'Название процесса' }, { value: 'run.id', label: 'ID запуска' }]} onValueChange={field => { if (field) patch({ message: (config.message ?? '') + `{{${field}}}` }); }} />
       </>}
+      {node.kind === 'lead' && <LeadProperties node={node} process={process} stages={stages} fields={processFields} onChange={(next, edges) => onPortsChange ? onPortsChange(next, edges) : onChange(next)} />}
       {node.kind === 'automation' && (
         <AutomationProperties
           config={config}
@@ -344,7 +228,7 @@ export function NodeProperties({
               />
               <Button
                 size={Size.Xs}
-                type={Type.Ghost}
+                type={Type.Flat}
                 color={Color.Danger}
                 onClick={() => patch({ cases: config.cases!.filter((other) => other.id !== item.id) })}
               >
@@ -371,12 +255,14 @@ export function NodeProperties({
             label="Ожидать"
             value={config.waitMode ?? 'duration'}
             options={[
-              { value: 'duration', label: 'Время' },
-              { value: 'event', label: 'Событие' },
+              { value: 'duration', label: 'Через время' },
+              { value: 'date', label: 'До даты' },
+              { value: 'condition', label: 'До выполнения условия' },
+              ...(config.waitMode === 'event' ? [{ value: 'event', label: 'Событие (сохранённая схема)' }] : []),
             ]}
-            onChange={(mode) => patch({ waitMode: mode as 'duration' | 'event' })}
+            onChange={(mode) => patch({ waitMode: mode as BlockConfig['waitMode'], ...(mode === 'condition' && !config.condition ? { condition: newGroup() } : {}) })}
           />
-          {config.waitMode === 'event' ? (
+          {config.waitMode === 'date' ? <DateTimeField label="Продолжить в" value={config.scheduledAt} onChange={scheduledAt => patch({ scheduledAt })} /> : config.waitMode === 'condition' ? <ConditionEditor group={config.condition ?? newGroup()} processFields={processFields} stages={stages} onChange={condition => patch({ condition })} /> : config.waitMode === 'event' ? (
             <Choice
               label="Событие"
               value={config.event ?? ''}
@@ -394,6 +280,14 @@ export function NodeProperties({
           )}
         </>
       )}
+      {node.kind === 'end' && <>
+        <Choice label="После завершения" value={config.finishMode ?? 'end'} options={[{ value: 'end', label: 'Завершить процесс' }, { value: 'funnel', label: 'Передать в другую воронку' }, { value: 'process', label: 'Передать в другой процесс' }]} onChange={finishMode => patch({ finishMode: finishMode as BlockConfig['finishMode'], targetFunnelId: undefined, targetStageId: undefined, targetProcessId: undefined })} />
+        {config.finishMode === 'funnel' && <>
+          <Choice label="Целевая воронка" value={config.targetFunnelId ?? ''} options={state.funnels.filter(funnel => !funnel.archived && !funnel.draft && funnel.canReceive !== false && funnel.id !== funnelId).map(funnel => ({ value: funnel.id, label: funnel.title }))} onChange={targetFunnelId => patch({ targetFunnelId, targetStageId: undefined })} />
+          <Choice label="Стартовый этап" value={config.targetStageId ?? ''} options={state.funnels.filter(funnel => funnel.id === config.targetFunnelId).flatMap(funnel => availableTransferStages(funnel).map(stage => ({ value: stage.id, label: stage.title })))} onChange={targetStageId => patch({ targetStageId })} />
+        </>}
+        {config.finishMode === 'process' && <Choice label="Целевой процесс" value={config.targetProcessId ?? ''} options={state.funnels.find(funnel => funnel.id === funnelId)?.automations?.filter(item => item.id !== process.id && item.published).map(item => ({ value: item.id, label: item.name })) ?? []} onChange={targetProcessId => patch({ targetProcessId })} />}
+      </>}
       {node.kind === 'parallel-split' && (
         <Choice
           label="Объединить ветки в блоке"
@@ -414,5 +308,5 @@ function PortEditor({ node, process, onChange }: { node: AutomationNode; process
   const output = node.kind === 'parallel-split'; const key = output ? 'outputs' : 'inputs'; const list = output ? ports(node) : inputPorts(node);
   const connected = (id: string) => process.edges.filter(edge => output ? edge.source === node.id && edge.branch === id : edge.target === node.id && (edge.targetPort ?? 'input') === id);
   function remove(id: string) { onChange({ ...node, [key]: list.filter(port => port.id !== id) }, process.edges.filter(edge => !connected(id).some(link => link.id === edge.id))); setRemoving(null); }
-  return <div className="bp-stack"><Text weight="bold">{output ? 'Выходы' : 'Входы'}</Text>{list.map(port => <div className="bp-condition-rule" key={port.id}><Input label="Название порта" value={port.title} onChange={event => onChange({ ...node, [key]: list.map(item => item.id === port.id ? { ...item, title: event.target.value } : item) }, process.edges)} /><Button size={Size.Xs} type={Type.Ghost} color={Color.Danger} disabled={list.length <= 2} onClick={() => connected(port.id).length ? setRemoving(port.id) : remove(port.id)}>Удалить порт</Button></div>)}<Button type={Type.Flat} size={Size.Sm} onClick={() => onChange({ ...node, [key]: [...list, { id: crypto.randomUUID(), title: `Ветка ${list.length + 1}` }] }, process.edges)}>+ Добавить {output ? 'выход' : 'вход'}</Button>{removing && <Modal open title="Удалить подключённый порт?" onOpenChange={open => { if (!open) setRemoving(null); }} bottomSlot={<div className="bp-row"><Button type={Type.Ghost} onClick={() => setRemoving(null)}>Отмена</Button><Button color={Color.Danger} onClick={() => remove(removing)}>Удалить порт и связи</Button></div>}><Text>Будут удалены связи: {connected(removing).length}. Проверьте схему перед публикацией.</Text></Modal>}</div>;
+  return <div className="bp-stack"><Text weight="bold">{output ? 'Выходы' : 'Входы'}</Text>{list.map(port => <div className="bp-condition-rule" key={port.id}><Input label="Название порта" value={port.title} onChange={event => onChange({ ...node, [key]: list.map(item => item.id === port.id ? { ...item, title: event.target.value } : item) }, process.edges)} /><Button size={Size.Xs} type={Type.Flat} color={Color.Danger} disabled={list.length <= 2} onClick={() => connected(port.id).length ? setRemoving(port.id) : remove(port.id)}>Удалить порт</Button></div>)}<Button type={Type.Flat} size={Size.Sm} onClick={() => onChange({ ...node, [key]: [...list, { id: crypto.randomUUID(), title: `Ветка ${list.length + 1}` }] }, process.edges)}>+ Добавить {output ? 'выход' : 'вход'}</Button>{removing && <Modal open title="Удалить подключённый порт?" onOpenChange={open => { if (!open) setRemoving(null); }} bottomSlot={<div className="bp-row"><Button type={Type.Flat} onClick={() => setRemoving(null)}>Отмена</Button><Button color={Color.Danger} onClick={() => remove(removing)}>Удалить порт и связи</Button></div>}><Text>Будут удалены связи: {connected(removing).length}. Проверьте схему перед публикацией.</Text></Modal>}</div>;
 }

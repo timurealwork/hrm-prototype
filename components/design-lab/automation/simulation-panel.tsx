@@ -61,7 +61,7 @@ export function SimulationPanel({
   const [event, setEvent] = useState<SimulationEvent>({
     kind: initialEvent?.kind ?? 'lead-created',
     field: initialEvent?.field ?? 'phone',
-    at: '2026-11-08T12:00',
+    at: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16),
   });
   const [showInput, setShowInput] = useState(false);
   const [fieldDraft, setFieldDraft] = useState<{ field: string; value: Value } | null>(null);
@@ -76,7 +76,7 @@ export function SimulationPanel({
           Симуляция
         </Text>
         <Text>Тестовая копия лида</Text>
-        <Button size={Size.Sm} type={Type.Ghost} onClick={onClose}>
+        <Button size={Size.Sm} type={Type.Flat} onClick={onClose}>
           Закрыть
         </Button>
       </div>
@@ -96,7 +96,7 @@ export function SimulationPanel({
             label="Тестовое событие"
             value={event.kind}
             disabled={!!active}
-            options={eventOptions}
+            options={eventOptions.filter(option => ['lead-created', 'field-changed', 'stage-changed'].includes(option.value) || option.value === initialEvent?.kind)}
             onChange={(kind) => setEvent({ ...event, kind: kind as EventKind })}
           />
         )}
@@ -130,13 +130,13 @@ export function SimulationPanel({
         <Button size={Size.Sm} type={Type.Flat} disabled={run?.status !== 'running'} onClick={onStep}>
           Следующий шаг
         </Button>
-        <Button size={Size.Sm} type={Type.Ghost} disabled={!active} onClick={() => onPlaying(!playing)}>
+        <Button size={Size.Sm} type={Type.Flat} disabled={!active} onClick={() => onPlaying(!playing)}>
           {playing ? 'Пауза' : 'Автопрогон'}
         </Button>
-        <Button size={Size.Sm} type={Type.Ghost} color={Color.Danger} disabled={!active} onClick={onStop}>
+        <Button size={Size.Sm} type={Type.Flat} color={Color.Danger} disabled={!active} onClick={onStop}>
           Остановить
         </Button>
-        <Button size={Size.Sm} type={Type.Ghost} onClick={() => setShowInput((value) => !value)}>
+        <Button size={Size.Sm} type={Type.Flat} onClick={() => setShowInput((value) => !value)}>
           {showInput ? 'Скрыть данные' : 'Данные теста'}
         </Button>
       </div>
@@ -226,7 +226,7 @@ export function SimulationPanel({
                       Отклонить
                     </Button>
                   </>
-                ) : !['automation', 'field'].includes(item.kind) && (
+                ) : !['automation', 'field', 'condition'].includes(item.kind) && (
                   <Button size={Size.Sm} type={Type.Flat} onClick={() => onResume(item.id, 'continue')}>
                     {item.kind === 'task' ? 'Завершить тестовую задачу' : item.kind === 'duration' ? 'Продвинуть виртуальное время' : 'Отправить тестовое событие'}
                   </Button>
@@ -242,7 +242,7 @@ export function SimulationPanel({
                   run.log.map((entry) => (
                     <Button
                       key={entry.step}
-                      type={Type.Ghost}
+                      type={Type.Flat}
                       size={Size.Sm}
                       onClick={() => onFocus(entry.nodeId)}
                     >
