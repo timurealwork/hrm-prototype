@@ -11,13 +11,14 @@ import {
   applyNodeChanges,
   useNodesInitialized,
   useUpdateNodeInternals,
+  useNodeConnections,
   type Connection,
   type Edge,
   type Node,
   type NodeProps,
   type ReactFlowInstance,
 } from '@xyflow/react';
-import { Button, Card, Color, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, Color, IconButton, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import {
   CirclePlay,
   CircleStop,
@@ -51,6 +52,8 @@ import {
 import { connectionIssue } from '@/lib/automation/validate';
 import { joinProgress, type Simulation } from '@/lib/automation/runtime';
 import { fieldWaitDescription } from '@/lib/automation/field-wait';
+import { AutomationNodeActions } from '@/components/design-system/automation-node-actions';
+import { AutomationNode as AutomationNodeView } from '@/components/design-system/automation-node';
 import type { StageDefinition } from '@/lib/hrm/model';
 import '@xyflow/react/dist/style.css';
 
@@ -73,10 +76,11 @@ export const blockIcons = {
 };
 export type Selected = { kind: 'node' | 'edge'; id: string } | null;
 type FlowNode = Node<
-  { block: AutomationNode; triggers: string[]; actions: string[]; summary: string; issue: boolean; state: string },
+  { block: AutomationNode; triggers: string[]; actions: string[]; summary: string; issue: boolean; state: string; locked: boolean; onDelete: () => void },
   'block'
 >;
 function BlockView({ id, data, selected }: NodeProps<FlowNode>) {
+  const connections = useNodeConnections();
   const outputs = ports(data.block);
   const inputs = inputPorts(data.block);
   const hasPorts = outputs.length > 1 || inputs.length > 1 || data.block.kind === 'lead';
@@ -84,22 +88,17 @@ function BlockView({ id, data, selected }: NodeProps<FlowNode>) {
   const update = useUpdateNodeInternals();
   useEffect(() => { update(id); }, [id, signature, update]);
   const Icon = blockIcons[data.block.kind];
-  const rows = Math.max(inputs.length, outputs.length);
-  return <Card size={Size.Xs} className="bp-node" data-tone={blockCatalog[data.block.kind].tone} data-selected={selected} data-issue={data.issue} data-state={data.state}>
-    {data.block.description && <Text className="bp-node-caption" variant="c2">{data.block.description}</Text>}
-    <div className="bp-node-heading"><span className="bp-node-icon"><Icon aria-hidden="true" /></span><Text weight="medium">{data.block.title || blockCatalog[data.block.kind].title}</Text></div>
-    {hasPorts && <div className="bp-node-port-table">
-      <div className="bp-node-port-labels"><Text variant="c2">Вход</Text><Text variant="c2">Выход</Text></div>
-      {Array.from({ length: rows }, (_, index) => <div className="bp-node-port-row" key={index}>
-        <Text variant="c2" title={inputs[index]?.title}>{inputs[index] ? inputs.length === 1 ? 'G1' : inputs[index].title : ''}</Text>
-        <Text variant="c2" title={outputs[index]?.title}>{outputs[index]?.title ?? ''}</Text>
-      </div>)}
-    </div>}
-    {inputs.map((port, index) => <Handle key={port.id} type="target" position={Position.Left} id={port.id} style={{ top: hasPorts ? 84 + index * 28 : '50%' }} aria-label={`Вход ${port.title}`} />)}
-    {outputs.map((port, index) => <Handle key={port.id} type="source" position={Position.Right} id={port.id} style={{ top: hasPorts ? 84 + index * 28 : '50%' }} aria-label={`Выход ${port.title}`} />)}
-    {data.issue && <Text className="bp-node-error" variant="c2">Требует настройки</Text>}
-    {data.state && <Text className="bp-node-kind" variant="c2">{data.state}</Text>}
-  </Card>;
+  return <AutomationNodeView
+    title={data.block.title || blockCatalog[data.block.kind].title}
+    icon={Icon}
+    selected={selected}
+    issue={data.issue}
+    state={data.state}
+    showPorts={hasPorts}
+    actions={<AutomationNodeActions disabled={data.locked} onDelete={data.onDelete} />}
+    inputs={inputs.map(port => ({ ...port, handle: <Handle key={port.id} type="target" position={Position.Left} id={port.id} data-connected={connections.some(connection => connection.target === id && connection.targetHandle === port.id)} aria-label={`Вход ${port.title}`} /> }))}
+    outputs={outputs.map(port => ({ ...port, handle: <Handle key={port.id} type="source" position={Position.Right} id={port.id} data-connected={connections.some(connection => connection.source === id && connection.sourceHandle === port.id)} aria-label={`Выход ${port.title}`} /> }))}
+  />;
 }
 const nodeTypes = { block: BlockView };
 
@@ -173,6 +172,17 @@ export function AutomationCanvas({
         selected: selected?.kind === 'node' && selected.id === block.id,
         data: {
           block,
+          locked,
+          onDelete: () => {
+            if (locked) return;
+            const current = latest.current.process;
+            latest.current.onChange({
+              ...current,
+              nodes: current.nodes.filter(node => node.id !== block.id),
+              edges: current.edges.filter(edge => edge.source !== block.id && edge.target !== block.id),
+            });
+            onSelect(null);
+          },
           summary: block.kind === 'lead' ? `${block.config.groups?.length ?? 0} групп · ${block.config.groups?.reduce((sum, group) => sum + group.actions.length, 0) ?? 0} действий · ${block.config.groupMode === 'all' ? 'все подходящие' : 'первая подходящая'}` : block.kind === 'wait' ? block.config.waitMode === 'condition' ? 'До выполнения условия' : block.config.waitMode === 'date' ? `До ${block.config.scheduledAt ? new Date(block.config.scheduledAt).toLocaleString('ru-RU') : 'выбора даты'}` : `Через ${block.config.minutes ?? 0} мин.` : block.kind === 'end' && block.config.finishMode === 'funnel' ? 'Передача в другую воронку' : block.kind === 'end' && block.config.finishMode === 'process' ? 'Передача в другой процесс' : block.kind === 'parallel-join'
             ? `Слияние: ${block.config.joinMode === 'or' ? 'ИЛИ · первая ветка' : 'И · все ветки'}`
             : block.kind === 'wait-field'
@@ -207,7 +217,7 @@ export function AutomationCanvas({
                   : '',
         },
       })),
-    [process.nodes, selected, issues, run, stages, fields],
+    [process.nodes, selected, issues, run, stages, fields, locked, onSelect],
   );
   const [nodes, setNodes] = useState(projected);
   const nodesRef = useRef(nodes);
@@ -288,6 +298,7 @@ export function AutomationCanvas({
       }}
     >
       <ReactFlow<FlowNode>
+        proOptions={{ hideAttribution: true }}
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
@@ -295,7 +306,19 @@ export function AutomationCanvas({
         defaultViewport={process.viewport}
         minZoom={0.1}
         maxZoom={2.5}
-        deleteKeyCode={null}
+        deleteKeyCode={locked ? null : ['Delete', 'Backspace']}
+        onDelete={({ nodes: deletedNodes, edges: deletedEdges }) => {
+          if (locked) return;
+          const current = latest.current.process;
+          const nodeIds = new Set(deletedNodes.map(node => node.id));
+          const edgeIds = new Set(deletedEdges.map(edge => edge.id));
+          latest.current.onChange({
+            ...current,
+            nodes: current.nodes.filter(node => !nodeIds.has(node.id)),
+            edges: current.edges.filter(edge => !edgeIds.has(edge.id) && !nodeIds.has(edge.source) && !nodeIds.has(edge.target)),
+          });
+          onSelect(null);
+        }}
         panOnDrag={[0, 1]}
         multiSelectionKeyCode={null}
         nodesDraggable={!locked}
@@ -332,7 +355,7 @@ export function AutomationCanvas({
         }}
         onReconnectStart={() => onConnecting(true)}
         onReconnectEnd={() => onConnecting(false)}
-        onNodeClick={(_, node) => { onSelect({ kind: 'node', id: node.id }); void instance?.setCenter(node.position.x + 120, node.position.y + 60, { zoom: instance.getZoom(), duration: 160 }); }}
+        onNodeClick={(_, node) => { onSelect({ kind: 'node', id: node.id }); void instance?.setCenter(node.position.x + 120, node.position.y + 26, { zoom: instance.getZoom(), duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 160 }); }}
         onEdgeClick={(_, edge) => onSelect({ kind: 'edge', id: edge.id })}
         onPaneClick={() => onSelect(null)}
         onMove={(_, viewport) => setZoom(viewport.zoom)}
@@ -374,26 +397,36 @@ export function AutomationCanvas({
         />}
         <Panel position="bottom-right">
           <div className="bp-canvas-tools">
-            <Button size={Size.Sm} type={Type.Flat} color={Color.Secondary} iconOnly={Map} aria-label="Миникарта" aria-pressed={showMap} onClick={() => setShowMap(value => !value)} />
-            <Text variant="c2">{Math.round(zoom * 100)}%</Text>
-            <Button
-              size={Size.Sm}
+            <IconButton size={Size.Md} iconSize={16} type={Type.Flat} color={Color.Secondary} icon={Map} aria-label="Миникарта" aria-pressed={showMap} onClick={() => setShowMap(value => !value)} />
+            <span className="bp-tool-separator" aria-hidden="true" />
+            <div className="bp-zoom-controls">
+            <IconButton
+              size={Size.Md}
+              iconSize={16}
+              color={Color.Secondary}
               type={Type.Flat}
-              iconOnly={Plus}
-              aria-label="Увеличить"
-              onClick={() => instance?.zoomIn()}
-            />
-            <Button
-              size={Size.Sm}
-              type={Type.Flat}
-              iconOnly={Minus}
+              icon={Minus}
               aria-label="Уменьшить"
               onClick={() => instance?.zoomOut()}
             />
-            <Button
-              size={Size.Sm}
+            <Text className="bp-zoom-value" variant="b3">{Math.round(zoom * 100)}%</Text>
+            <IconButton
+              size={Size.Md}
+              iconSize={16}
+              color={Color.Secondary}
               type={Type.Flat}
-              iconOnly={Focus}
+              icon={Plus}
+              aria-label="Увеличить"
+              onClick={() => instance?.zoomIn()}
+            />
+            </div>
+            <span className="bp-tool-separator" aria-hidden="true" />
+            <IconButton
+              size={Size.Md}
+              iconSize={16}
+              color={Color.Secondary}
+              type={Type.Flat}
+              icon={Focus}
               aria-label="Показать всю схему"
               onClick={() => instance?.fitView({ padding: 0.2 })}
             />

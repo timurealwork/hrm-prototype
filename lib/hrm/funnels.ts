@@ -92,6 +92,7 @@ export function duplicateFunnel(state: HrmState, sourceId: string) {
     automations: source.automations?.map(process => cloneAutomation(process, stageIds, fieldIds)),
     graph: source.graph ? {
       ...structuredClone(source.graph),
+      ...(source.graph.tunnels ? { tunnels: source.graph.tunnels.filter(tunnel => !tunnel.sourceFunnelId || tunnel.sourceFunnelId === source.id).map(tunnel => ({ ...tunnel, id: crypto.randomUUID(), sourceFunnelId: id, sourceStageId: stageIds.get(tunnel.sourceStageId)!, targetFunnelId: tunnel.targetFunnelId })) } : {}),
       nodes: source.graph.nodes.map(node => ({ ...node, id: id + ':' + node.id, stageId: stageIds.get(node.stageId)! })),
       edges: source.graph.edges.map(edge => ({ ...edge, id: id + ':' + edge.id, source: id + ':' + edge.source, target: id + ':' + edge.target })),
     } : undefined,

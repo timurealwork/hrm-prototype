@@ -1,10 +1,11 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Alert,
   Button,
-  ButtonDrop,
-  ListItem,
+  Sidebar,
+  type SidebarItem,
   IconButton,
   Color,
   Input,
@@ -15,8 +16,6 @@ import {
   Type,
 } from '@games-alabuga/ui-kit-dev-redesign';
 import {
-  PanelLeft,
-  ChevronRight,
   ArrowLeft,
   Search,
   GitBranch,
@@ -25,14 +24,9 @@ import {
   CheckCircle2,
   Undo2,
   Redo2,
-  LayoutGrid,
-  CheckCheck,
-  FlaskConical,
-  Braces,
   Copy,
   Trash2,
   X,
-  List,
 } from 'lucide-react';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { funnelCatalog } from '@/lib/hrm/funnels';
@@ -56,7 +50,7 @@ import {
   type Value,
 } from '@/lib/automation/model';
 import { editorDraft } from '@/lib/automation/editor-draft';
-import { autoLayout, demoLeads } from '@/lib/automation/demo';
+import { demoLeads } from '@/lib/automation/demo';
 import { connectionIssue, validateAutomation } from '@/lib/automation/validate';
 import { saveAutomation, publishAutomation } from '@/lib/automation/storage';
 import { processFields as registeredFields } from '@/lib/hrm/custom-fields';
@@ -79,10 +73,10 @@ function testValue(value: unknown): Value {
   return value == null ? null : structuredClone(value);
 }
 
-type WorkspaceOptions = { active?: boolean; onDirtyChange?: (dirty: boolean) => void };
+type WorkspaceOptions = { active?: boolean; onDirtyChange?: (dirty: boolean) => void; toolbarHost?: HTMLElement | null };
 function contentSnapshot(process: Automation) { return JSON.stringify({ ...process, viewport: undefined }); }
 
-export function AutomationWorkspace({ funnelId, processId, active = true, onDirtyChange }: { funnelId: string; processId?: string } & WorkspaceOptions) {
+export function AutomationWorkspace({ funnelId, processId, active = true, onDirtyChange, toolbarHost }: { funnelId: string; processId?: string } & WorkspaceOptions) {
   const { state } = useHrm();
 
   const funnel = funnelCatalog(state).find((item) => item.id === funnelId);
@@ -90,12 +84,12 @@ export function AutomationWorkspace({ funnelId, processId, active = true, onDirt
     return <Alert title="Автоматизация не найдена" type={Color.Warning} />;
   }
   return funnel ? (
-    <Workspace key={`${funnelId}:${processId ?? ''}`} funnel={funnel} processId={processId} active={active} onDirtyChange={onDirtyChange} />
+    <Workspace key={`${funnelId}:${processId ?? ''}`} funnel={funnel} processId={processId} active={active} onDirtyChange={onDirtyChange} toolbarHost={toolbarHost} />
   ) : (
     <Alert title="Воронка не найдена" type={Color.Warning} />
   );
 }
-function Workspace({ funnel, processId, active, onDirtyChange }: { funnel: FunnelConfig; processId?: string } & WorkspaceOptions) {
+function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { funnel: FunnelConfig; processId?: string } & WorkspaceOptions) {
   const { state, transact } = useHrm();
   const initialProcess = funnel.automations?.find(item => item.id === processId)
     ?? funnel.automations?.find(item => entryNodes(item).some(node => node.kind === 'lead-created' || node.kind === 'start' || node.config.event === 'lead-created'))
@@ -112,7 +106,6 @@ function Workspace({ funnel, processId, active, onDirtyChange }: { funnel: Funne
     initialProcess ? JSON.stringify(initialProcess) : null,
   );
   const [selected, setSelected] = useState<Selected>(null);
-  const [libraryOpen, setLibraryOpen] = useState(true);
   const [showIssues, setShowIssues] = useState(false);
   const [showJson, setShowJson] = useState(false);
   const [showSimulation, setShowSimulation] = useState(false);
@@ -298,62 +291,41 @@ function Workspace({ funnel, processId, active, onDirtyChange }: { funnel: Funne
       setError((cause as Error).message);
     }
   }
-  return (
-    <div className="bp-workspace">
-      <header className="bp-header">
-        <div className="bp-header-title"><Text weight="bold">{process.name}</Text><Text variant="c2">Автоматизация</Text></div>
-        <div className="bp-header-save">
+  const toolbar = <div className="bp-header-save" aria-label="Действия автоматизации">
           <Text className="bp-save-status" variant="c2"><CheckCircle2 size={16} aria-hidden="true" />{dirty ? 'Есть изменения' : 'Сохранено'}</Text>
           {dirty && <Button size={Size.Sm} type={Type.Flat} disabled={pending || locked} onClick={save}>Сохранить</Button>}
-          <ButtonDrop type={Type.Flat} color={Color.Secondary} size={Size.Sm} placeholder="Меню" items={[
-            { value: 'layout', label: 'Выровнять схему', icon: LayoutGrid, disabled: locked, onClick: () => { change(autoLayout(process)); setFitRequest(value => value + 1); } },
-            { value: 'check', label: 'Проверить схему', icon: CheckCheck, onClick: () => { setShowIssues(value => !value); setMessage(issues.length ? '' : 'Схема готова к симуляции.'); } },
-            { value: 'simulation', label: 'Симуляция', icon: FlaskConical, onClick: () => setShowSimulation(true) },
-            { value: 'runs', label: 'Журнал запусков', icon: List, onClick: () => setShowRuns(true) },
-            { value: 'json', label: 'Открыть JSON', icon: Braces, onClick: () => setShowJson(true) },
-          ]} />
           <Button size={Size.Sm} type={Type.Fill} disabled={pending || locked} onClick={publish}>Опубликовать</Button>
-        </div>
-      </header>
+        </div>;
+  return (
+    <div className="bp-workspace">
+      {toolbarHost === undefined ? <header className="bp-header">{toolbar}</header> : active && toolbarHost && createPortal(toolbar, toolbarHost)}
       {error && <Alert className="lab-inline-alert" role="alert" type={Color.Danger} title={error} />}
       {message && <Alert className="lab-inline-alert" role="status" title={message} />}
-      <div className="bp-editor-layout" data-library={libraryOpen}>
+      <div className="bp-editor-layout">
         <div className="bp-floating-tools" aria-label="Инструменты конструктора">
-          <Button size={Size.Sm} type={Type.Flat} iconOnly={PanelLeft} aria-label={libraryOpen ? 'Скрыть библиотеку' : 'Показать библиотеку'} aria-pressed={libraryOpen} onClick={() => setLibraryOpen(value => !value)} />
-          <div className="bp-history-tools">
-            <Button size={Size.Sm} type={Type.Flat} color={Color.Secondary} iconOnly={Undo2} aria-label="Отменить изменение" disabled={!history.past.length || locked} onClick={() => { setHistory(current => ({ past: current.past.slice(0, -1), present: current.past.at(-1)!, future: [current.present, ...current.future] })); setRun(null); }} />
-            <Button size={Size.Sm} type={Type.Flat} color={Color.Secondary} iconOnly={Redo2} aria-label="Повторить изменение" disabled={!history.future.length || locked} onClick={() => { setHistory(current => ({ past: [...current.past, current.present], present: current.future[0], future: current.future.slice(1) })); setRun(null); }} />
+          <div className="bp-history-tools bp-canvas-tools">
+            <IconButton size={Size.Md} iconSize={16} type={Type.Flat} color={Color.Secondary} icon={Undo2} aria-label="Отменить изменение" disabled={!history.past.length || locked} onClick={() => { setHistory(current => ({ past: current.past.slice(0, -1), present: current.past.at(-1)!, future: [current.present, ...current.future] })); setRun(null); }} />
+            <IconButton size={Size.Md} iconSize={16} type={Type.Flat} color={Color.Secondary} icon={Redo2} aria-label="Повторить изменение" disabled={!history.future.length || locked} onClick={() => { setHistory(current => ({ past: [...current.past, current.present], present: current.future[0], future: current.future.slice(1) })); setRun(null); }} />
           </div>
         </div>
-        {libraryOpen && (
-          <aside className="bp-library" aria-label="Библиотека блоков">
-            <div className="bp-library-heading">
-              {libraryCategory && <IconButton icon={ArrowLeft} type={Type.Flat} size={Size.Xs} color={Color.Secondary} aria-label="Назад к разделам библиотеки" onClick={() => { setLibraryCategory(null); setLibrarySearch(''); }} />}
-              <Text weight="bold">{libraryCategory ?? 'Библиотека нод'}</Text>
-              <IconButton icon={X} type={Type.Flat} size={Size.Xs} color={Color.Secondary} aria-label="Скрыть библиотеку" onClick={() => setLibraryOpen(false)} />
-            </div>
-            <div className="bp-library-search"><Input
-              size={Size.Xs}
-              iconLeft={Search}
-              label={libraryCategory ? "Поиск в разделе" : "Поиск нод"}
-              value={librarySearch}
-              onChange={(event) => setLibrarySearch(event.target.value)}
-            /></div>
-            <nav className="bp-library-nav" aria-label={libraryCategory ?? 'Разделы библиотеки'}>
-            {nodeLibrary.filter(category => !libraryCategory || category.title === libraryCategory).map(category => {
-              const kinds = category.kinds.filter(kind => blockCatalog[kind].title.toLocaleLowerCase('ru-RU').includes(librarySearch.toLocaleLowerCase('ru-RU')));
-              if (!kinds.length) return null;
-              return <div className="bp-library-group" key={category.title}>
-                {!librarySearch && !libraryCategory ? <ListItem size={Size.Sm} wrapText={false} iconLeft={category.title === 'Триггеры' ? Zap : category.title === 'Работа с лидом' ? UserRound : GitBranch} iconRight={ChevronRight} onClick={() => setLibraryCategory(category.title)}>{category.title}</ListItem> : <>
-                  {librarySearch && !libraryCategory && <Text className="bp-library-category" variant="c2">{category.title}</Text>}
-                  {kinds.map(kind => <ListItem key={kind} className="bp-library-item" size={Size.Sm} wrapText={false} iconLeft={blockIcons[kind]} draggable={!locked} disabled={locked} onDragStart={event => { event.dataTransfer.setData('application/hrm-block', kind); event.dataTransfer.effectAllowed = 'copy'; }} onClick={() => add(kind)}>{blockCatalog[kind].title}</ListItem>)}
-                </>}
-              </div>;
-            })}
-            {librarySearch && !nodeLibrary.filter(category => !libraryCategory || category.title === libraryCategory).some(category => category.kinds.some(kind => blockCatalog[kind].title.toLocaleLowerCase('ru-RU').includes(librarySearch.toLocaleLowerCase('ru-RU')))) && <Text variant="c2">Ноды не найдены</Text>}
-            </nav>
-          </aside>
-        )}
+        <div className="bp-library" data-navigation={!libraryCategory && !librarySearch}>
+          <Sidebar
+            className="bp-library-menu"
+            aria-label="Библиотека блоков"
+            items={[
+              ...(libraryCategory ? [{ id: 'back', icon: ArrowLeft, label: 'Назад к разделам', onClick: () => { setLibraryCategory(null); setLibrarySearch(''); } }] : []),
+              ...nodeLibrary.filter(category => !libraryCategory || category.title === libraryCategory).flatMap<SidebarItem>(category => {
+                const kinds = category.kinds.filter(kind => blockCatalog[kind].title.toLocaleLowerCase('ru-RU').includes(librarySearch.toLocaleLowerCase('ru-RU')));
+                if (!librarySearch && !libraryCategory) return [{ id: category.title, icon: category.title === 'Триггеры' ? Zap : category.title === 'Работа с лидом' ? UserRound : GitBranch, label: category.title, onClick: () => setLibraryCategory(category.title) }];
+                return kinds.map(kind => ({ id: kind, icon: blockIcons[kind], label: <span draggable={!locked} title={blockCatalog[kind].title} onDragStart={event => { event.dataTransfer.setData('application/hrm-block', kind); event.dataTransfer.effectAllowed = 'copy'; }}>{blockCatalog[kind].title}</span>, disabled: locked, onClick: () => add(kind) }));
+              }),
+            ]}
+          />
+          <div className="bp-library-head">
+            <Text weight="bold">{libraryCategory ?? 'Библиотека нод'}</Text>
+            <Input size={Size.Xs} iconLeft={Search} label="Поиск" value={librarySearch} onChange={event => setLibrarySearch(event.target.value)} />
+          </div>
+        </div>
         <AutomationCanvas
           process={liveRun?.process ?? process}
           onChange={change}

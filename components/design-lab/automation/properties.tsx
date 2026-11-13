@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ConditionEditor } from './condition-editor';
 import { LeadProperties } from './lead-properties';
 import { availableTransferStages } from '@/lib/hrm/transfer';
+import { outgoingTunnels } from '@/lib/hrm/tunnels';
 import { AutomationProperties } from './automation-properties';
 
 import { Button, CheckBox, Color, Input, InputNumber, Modal, Select, Size, Text, TextArea, Type } from '@games-alabuga/ui-kit-dev-redesign';
@@ -50,6 +51,7 @@ export function NodeProperties({
   onPortsChange?: (node: AutomationNode, edges: AutomationEdge[]) => void;
 }) {
   const { state } = useHrm();
+  const savedTunnels = outgoingTunnels(state, funnelId);
   const config = node.config;
   const patch = (updates: Partial<BlockConfig>) => onChange({ ...node, config: { ...config, ...updates } });
   const stageOptions = stages.map((stage) => ({ value: stage.id, label: stage.title }));
@@ -283,6 +285,15 @@ export function NodeProperties({
       {node.kind === 'end' && <>
         <Choice label="После завершения" value={config.finishMode ?? 'end'} options={[{ value: 'end', label: 'Завершить процесс' }, { value: 'funnel', label: 'Передать в другую воронку' }, { value: 'process', label: 'Передать в другой процесс' }]} onChange={finishMode => patch({ finishMode: finishMode as BlockConfig['finishMode'], targetFunnelId: undefined, targetStageId: undefined, targetProcessId: undefined })} />
         {config.finishMode === 'funnel' && <>
+          {!!savedTunnels.length && <Choice label="Сохранённый туннель" value={savedTunnels.find(tunnel => tunnel.targetFunnelId === config.targetFunnelId && tunnel.targetStageId === config.targetStageId)?.id ?? ''}
+            options={savedTunnels.map(tunnel => {
+              const target = state.funnels.find(funnel => funnel.id === tunnel.targetFunnelId);
+              const source = state.funnels.find(funnel => funnel.id === funnelId)?.stages.find(stage => stage.id === tunnel.sourceStageId);
+              return { value: tunnel.id, label: `${source?.title ?? 'Этап удалён'} → ${target?.title ?? 'Воронка недоступна'} / ${target?.stages.find(stage => stage.id === tunnel.targetStageId)?.title ?? 'Этап удалён'}` };
+            })} onChange={id => {
+              const tunnel = savedTunnels.find(item => item.id === id);
+              if (tunnel) patch({ targetFunnelId: tunnel.targetFunnelId, targetStageId: tunnel.targetStageId });
+            }} />}
           <Choice label="Целевая воронка" value={config.targetFunnelId ?? ''} options={state.funnels.filter(funnel => !funnel.archived && !funnel.draft && funnel.canReceive !== false && funnel.id !== funnelId).map(funnel => ({ value: funnel.id, label: funnel.title }))} onChange={targetFunnelId => patch({ targetFunnelId, targetStageId: undefined })} />
           <Choice label="Стартовый этап" value={config.targetStageId ?? ''} options={state.funnels.filter(funnel => funnel.id === config.targetFunnelId).flatMap(funnel => availableTransferStages(funnel).map(stage => ({ value: stage.id, label: stage.title })))} onChange={targetStageId => patch({ targetStageId })} />
         </>}

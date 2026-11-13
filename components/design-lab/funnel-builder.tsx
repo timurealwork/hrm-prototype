@@ -31,6 +31,7 @@ export function FunnelBuilder({ id }: { id: string }) {
   const [leaving, setLeaving] = useState(false);
   const [settings, setSettings] = useState(false);
   const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null);
+  const [automationToolbarHost, setAutomationToolbarHost] = useState<HTMLDivElement | null>(null);
   const back = useCallback(() => {
     if (stagesDirty || automationDirty) setLeaving(true);
     else router.replace(LAB_FUNNELS);
@@ -47,18 +48,18 @@ export function FunnelBuilder({ id }: { id: string }) {
     <div className="fb-topbar">
       <TabsOverflow className="fb-tabs" aria-label="Разделы конструктора воронки" items={tabs} value={tab} onValueChange={selectTab} size={Size.Sm} />
       <div className="fb-editor-actions">
-        {tab !== 'stages' && tab !== 'graph' && <Button iconOnly={Pencil} className="fb-funnel-edit" size={Size.Sm} type={Type.Flat} color={Color.Secondary} aria-label="Настройки воронки" title="Настройки воронки" onClick={() => setSettings(true)} />}
-        <div ref={setToolbarHost} hidden={tab !== 'stages' && tab !== 'graph'} />
+        <div ref={setToolbarHost} hidden={tab !== 'stages' && tab !== 'graph' && tab !== 'tunnels'} />
+        <div ref={setAutomationToolbarHost} hidden={tab !== 'automation'} />
       </div>
     </div>
-    <div className="fb-panel" role="tabpanel" aria-label="Этапы воронки" hidden={tab !== 'stages' && tab !== 'graph'}>
-      <FunnelEditor id={id} embedded view={tab === 'graph' ? 'graph' : 'stages'} onRequestStages={() => selectTab('stages')} onSettings={() => setSettings(true)} toolbarHost={toolbarHost} onDirtyChange={setStagesDirty} />
+    <div className="fb-panel" role="tabpanel" aria-label="Этапы воронки" hidden={tab !== 'stages' && tab !== 'graph' && tab !== 'tunnels'}>
+      <FunnelEditor id={id} embedded view={tab === 'tunnels' ? 'tunnels' : tab === 'graph' ? 'graph' : 'stages'} onRequestStages={() => selectTab('stages')} onSettings={tab === 'stages' ? () => setSettings(true) : undefined} toolbarHost={toolbarHost} onDirtyChange={setStagesDirty} />
     </div>
     <div className="fb-panel" role="tabpanel" aria-label="Поля воронки" hidden={tab !== 'fields'}>
       <FunnelFields funnelId={id} />
     </div>
     <div className="fb-panel" role="tabpanel" aria-label="Автоматизация воронки" hidden={tab !== 'automation'}>
-      <AutomationWorkspace funnelId={id} processId={params.get('process') || undefined} active={tab === 'automation'} onDirtyChange={setAutomationDirty} />
+      <AutomationWorkspace funnelId={id} processId={params.get('process') || undefined} active={tab === 'automation'} onDirtyChange={setAutomationDirty} toolbarHost={automationToolbarHost} />
     </div>
     {settings && <FunnelDetailsDialog funnel={funnel} initialProject={funnel.programId} onClose={() => setSettings(false)} onSaved={() => setSettings(false)} />}
     {leaving && <Modal open title="Выйти без сохранения?" onOpenChange={setLeaving} bottomSlot={<div className="lab-actions"><Button type={Type.Flat} onClick={() => setLeaving(false)}>Остаться</Button><Button asChild color={Color.Danger}><Link replace href={LAB_FUNNELS}>Выйти без сохранения</Link></Button></div>}>

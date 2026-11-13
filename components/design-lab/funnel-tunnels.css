@@ -1,0 +1,25 @@
+.alabuga-lab .ft-workspace { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.alabuga-lab .ft-toolbar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+.alabuga-lab .ft-toolbar > :first-child { flex: 1; color: var(--text-basic-complementary); }
+.alabuga-lab .ft-scroll { flex: 1; min-height: 0; overflow: auto; padding: 0 16px 16px; }
+.alabuga-lab .ft-canvas { position: relative; width: max-content; min-width: 100%; min-height: 100%; }
+.alabuga-lab .ft-row { display: flex; align-items: flex-start; gap: 24px; min-height: 210px; padding: 32px 12px 90px; border-bottom: 1px solid var(--line-basic-generic); }
+.alabuga-lab .ft-row-heading { display: flex; flex-direction: column; flex: 0 0 220px; gap: 6px; max-width: 220px; }
+.alabuga-lab .ft-row-heading > :not(:first-child) { color: var(--text-basic-complementary); }
+.alabuga-lab .ft-stages { display: flex; gap: 16px; }
+.alabuga-lab .ft-stage { position: relative; width: 176px; }
+.alabuga-lab .ft-stage-card { width: 100%; min-height: 48px; height: auto; justify-content: flex-start; text-align: left; padding: 12px; background: var(--background-basic-generic-medium); }
+.alabuga-lab .ft-stage-card > span { white-space: normal; }
+.alabuga-lab .ft-stage[data-selected] .ft-stage-card { box-shadow: inset 0 0 0 2px var(--text-brand-heavy); }
+.alabuga-lab .ft-port { position: absolute; left: calc(50% - 10px); width: 20px; min-width: 20px; height: 20px; padding: 0; border: 2px solid var(--background-basic-generic); border-radius: 50%; background: var(--background-brand-light-default); }
+.alabuga-lab .ft-port-source { touch-action: none; cursor: crosshair; }
+.alabuga-lab .ft-stage[data-connectable] .ft-stage-card { box-shadow: inset 0 0 0 1px var(--line-brand-heavy); }
+.alabuga-lab .ft-stage[data-connectable]:hover .ft-stage-card { background: var(--background-brand-light-default); }
+.alabuga-lab .ft-add-row { position: sticky; left: 0; width: 244px; padding: 24px 12px; }
+.alabuga-lab .ft-connection-preview { stroke-dasharray: none; stroke-width: 3; }
+.alabuga-lab .ft-port svg { width: 12px; height: 12px; }
+.alabuga-lab .ft-port-source { bottom: -10px; }
+.alabuga-lab .ft-port-target { top: -10px; }
+.alabuga-lab .ft-connections { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; color: var(--text-brand-heavy); }
+.alabuga-lab .ft-connection { fill: none; stroke: currentColor; stroke-width: 2; stroke-dasharray: 6 4; }
+.alabuga-lab .ft-tunnel-actions { position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 4px; padding: 4px 8px; background: var(--background-basic-generic); border: 1px solid var(--line-basic-generic); border-radius: var(--br-2xl-radius); box-shadow: var(--shadow-popover); }

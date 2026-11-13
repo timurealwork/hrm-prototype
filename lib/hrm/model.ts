@@ -17,7 +17,8 @@ export type LeadRecord = { id: number; candidateId: number; funnelId: string; st
 export type StageDefinition = { id: string; title: string; order: number; transferEntry?: boolean; color?: string };
 export type ProcessNode = { id: string; kind: 'stage'; stageId: string; x: number; y: number };
 export type ProcessEdge = { id: string; source: string; target: string; title: string };
-export type ProcessGraph = { nodes: ProcessNode[]; edges: ProcessEdge[]; viewport: { x: number; y: number; zoom: number } };
+export type FunnelTunnel = { id: string; sourceFunnelId?: string; sourceStageId: string; targetFunnelId: string; targetStageId: string };
+export type ProcessGraph = { nodes: ProcessNode[]; edges: ProcessEdge[]; viewport: { x: number; y: number; zoom: number }; tunnels?: FunnelTunnel[] };
 export type FieldBinding = { fieldId: string; fromStageId: string; required: boolean; enabled: boolean; hrOnly?: boolean };
 export type FunnelConfig = {
   id: string; title: string; description?: string; programId: string; templateId: string;

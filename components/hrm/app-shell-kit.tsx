@@ -205,7 +205,6 @@ export function AppShellKit({
             )}
             header={insideFunnel ? <HeaderInside
               title={insideFunnel.title}
-              subtitle={`Процесс: ${allPrograms().find(program => program.id === insideFunnel.programId)?.title ?? 'Недоступен'}`}
               onBackClick={() => { if (insideBack) insideBack(); else router.replace(LAB_FUNNELS); }}
               showActionButton={false}
               showThemeSwitcher showNotification notificationCount={notifications.count}

@@ -7,3 +7,6 @@
 .alabuga-lab .fb-panel[hidden] { display: none; }
 .fb-automations-list { display: flex; flex-direction: column; min-block-size: 0; block-size: min(60vh, calc(var(--generic-spacing-20) * 9)); }
 .alabuga-lab .fb-funnel-edit > svg { color: var(--text-basic-complementary); }
+@media (max-width: 1000px) {
+  .alabuga-lab .fb-builder[data-automation="true"] .fb-tabs { flex-basis: 100%; }
+}

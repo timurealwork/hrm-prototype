@@ -1,6 +1,7 @@
 import type { FunnelConfig, HrmState, ProcessGraph, StageDefinition } from './model.ts';
 import { funnelCatalog } from './funnels.ts';
 import { ensureProgramFunnels } from './seed.ts';
+import { isEmploymentFunnel } from './funnel-kind.ts';
 
 export type EditorDraft = { stages: StageDefinition[]; graph: ProcessGraph; redirects: Record<string, string> };
 export const stageColors = [
@@ -30,6 +31,9 @@ export function syncStages(draft: EditorDraft, stages: StageDefinition[]): Edito
   const nodeIds = new Set(nodes.map(node => node.id));
   return { ...draft, stages: stages.map((stage, order) => ({ ...stage, order })), graph: {
     ...draft.graph, nodes, edges: draft.graph.edges.filter(edge => nodeIds.has(edge.source) && nodeIds.has(edge.target)),
+    ...(draft.graph.tunnels ? { tunnels: draft.graph.tunnels.filter(tunnel =>
+      (!draft.stages.some(stage => stage.id === tunnel.sourceStageId) || ids.has(tunnel.sourceStageId)) &&
+      (!draft.stages.some(stage => stage.id === tunnel.targetStageId) || ids.has(tunnel.targetStageId))) } : {}),
   } };
 }
 export function graphErrors(graph: ProcessGraph): string[] {
@@ -75,6 +79,20 @@ export function saveEditor(state: HrmState, id: string, draft: EditorDraft, expe
   if (errors.length) throw new Error(errors.join(' '));
   if (draft.graph.nodes.length !== draft.stages.length || draft.stages.some(stage => draft.graph.nodes.filter(node => node.stageId === stage.id).length !== 1)) throw new Error('Состав графа не соответствует этапам.');
   const ids = new Set(draft.stages.map(stage => stage.id));
+  const tunnelSources = new Set(funnelCatalog(state).filter(owner => owner.id !== id).flatMap(owner => (owner.graph?.tunnels ?? []).map(tunnel => (tunnel.sourceFunnelId ?? owner.id) + ':' + tunnel.sourceStageId)));
+  for (const tunnel of draft.graph.tunnels ?? []) {
+    const target = funnelCatalog(state).find(item => item.id === tunnel.targetFunnelId);
+    const sourceId = tunnel.sourceFunnelId ?? id;
+    const source = sourceId === id ? { ...current, stages: draft.stages } : funnelCatalog(state).find(item => item.id === sourceId);
+    if (source?.canTransferOut === false) throw new Error('Из исходной воронки нельзя передавать лидов.');
+    const targetStages = target?.id === id ? draft.stages : target?.stages;
+    if (!source?.stages.some(stage => stage.id === tunnel.sourceStageId) || !target || target.id === sourceId || !targetStages?.some(stage => stage.id === tunnel.targetStageId)) throw new Error('Проверьте этапы туннеля и воронку назначения.');
+    if (target.archived || target.draft || target.canReceive === false) throw new Error('Воронка назначения недоступна для приёма лидов.');
+    if (target.stages.find(stage => stage.id === tunnel.targetStageId)?.transferEntry === false) throw new Error('Этап назначения недоступен для передачи.');
+    if (isEmploymentFunnel(target) && ['Утверждены', 'Не утверждены'].includes(target.stages.find(stage => stage.id === tunnel.targetStageId)!.title)) throw new Error('Этап назначения недоступен для передачи.');
+    if (tunnelSources.has(sourceId + ':' + tunnel.sourceStageId)) throw new Error('У этапа может быть только один исходящий туннель.');
+    tunnelSources.add(sourceId + ':' + tunnel.sourceStageId);
+  }
   function destination(stageId: string) {
     const visited = new Set<string>();
     while (!ids.has(stageId)) {
@@ -88,6 +106,12 @@ export function saveEditor(state: HrmState, id: string, draft: EditorDraft, expe
   const leads = Object.values(state.leads).filter(lead => lead.funnelId === id).map(lead => ({ lead, stageId: destination(lead.stageId) }));
   const bindings = current.bindings.map(binding => ({ ...binding, fromStageId: destination(binding.fromStageId) }));
   ensureProgramFunnels(state, current.programId);
+  for (const tunnel of draft.graph.tunnels ?? []) {
+    const target = funnelCatalog(state).find(item => item.id === tunnel.targetFunnelId)!;
+    ensureProgramFunnels(state, target.programId);
+    const source = funnelCatalog(state).find(item => item.id === (tunnel.sourceFunnelId ?? id))!;
+    ensureProgramFunnels(state, source.programId);
+  }
   const saved = state.funnels.find(funnel => funnel.id === id)!;
   saved.stages = draft.stages.map((stage, order) => ({ ...stage, title: stage.title.trim(), order }));
   saved.startStageId = saved.stages[0].id;

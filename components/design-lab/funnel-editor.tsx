@@ -14,16 +14,17 @@ import { LAB_FUNNELS } from './navigation';
 import { Choice } from './kit-field';
 import { FunnelGraph } from './funnel-graph';
 import { FunnelStageBoard } from './funnel-stage-board';
+import { FunnelTunnels } from './funnel-tunnels';
 import './funnel-editor.css';
 
-export function FunnelEditor({ id, embedded = false, onDirtyChange, toolbarHost, view = 'stages', onRequestStages, onSettings }: { id: string; embedded?: boolean; onDirtyChange?: (dirty: boolean) => void; toolbarHost?: HTMLElement | null; view?: 'stages' | 'graph'; onRequestStages?: () => void; onSettings?: () => void }) {
+export function FunnelEditor({ id, embedded = false, onDirtyChange, toolbarHost, view = 'stages', onRequestStages, onSettings }: { id: string; embedded?: boolean; onDirtyChange?: (dirty: boolean) => void; toolbarHost?: HTMLElement | null; view?: 'stages' | 'graph' | 'tunnels'; onRequestStages?: () => void; onSettings?: () => void }) {
   const { state } = useHrm();
   const funnel = funnelCatalog(state).find(item => item.id === id);
   if (!funnel) return <Alert title="Воронка не найдена" type={Color.Warning} />;
   return <Editor key={id} funnel={funnel} embedded={embedded} onDirtyChange={onDirtyChange} toolbarHost={toolbarHost} mode={view} onRequestStages={onRequestStages} onSettings={onSettings} />;
 }
 
-function Editor({ funnel, embedded, onDirtyChange, toolbarHost, mode, onRequestStages, onSettings }: { funnel: FunnelConfig; embedded: boolean; onDirtyChange?: (dirty: boolean) => void; toolbarHost?: HTMLElement | null; mode: 'stages' | 'graph'; onRequestStages?: () => void; onSettings?: () => void }) {
+function Editor({ funnel, embedded, onDirtyChange, toolbarHost, mode, onRequestStages, onSettings }: { funnel: FunnelConfig; embedded: boolean; onDirtyChange?: (dirty: boolean) => void; toolbarHost?: HTMLElement | null; mode: 'stages' | 'graph' | 'tunnels'; onRequestStages?: () => void; onSettings?: () => void }) {
   const router = useRouter();
   const { state, transact } = useHrm();
   const [baseDraft, setBaseDraft] = useState<EditorDraft>(() => editorDraft(funnel));
@@ -109,7 +110,7 @@ function Editor({ funnel, embedded, onDirtyChange, toolbarHost, mode, onRequestS
       onRename={(id, title) => { change(syncStages(draft, draft.stages.map(stage => stage.id === id ? { ...stage, title } : stage))); setEditing(null); }}
       onAdd={add} onEdit={editStage} onMove={move}
       onColor={(id, color) => change(syncStages(draft, draft.stages.map(stage => stage.id === id ? { ...stage, color } : stage)))}
-      onDelete={id => { setTarget(''); setDeleting(id); }} /> : <FunnelGraph draft={draft} onChange={change} onEditStage={editStage} onPendingChange={setPendingLink} />}
+      onDelete={id => { setTarget(''); setDeleting(id); }} /> : mode === 'tunnels' ? <FunnelTunnels funnel={funnel} draft={draft} onChange={change} /> : <FunnelGraph draft={draft} onChange={change} onEditStage={editStage} onPendingChange={setPendingLink} />}
     {mode === 'graph' && warnings.length > 0 && <Alert className="lab-inline-alert" type={Color.Warning} title="Граф требует внимания" description={warnings.join(' · ')} />}
     {deleting && <Modal open size={Size.Md} title="Удалить этап?" onOpenChange={open => { if (!open) setDeleting(null); }} bottomSlot={<div className="fe-row">
       <Button size={Size.Sm} type={Type.Flat} onClick={() => setDeleting(null)}>Отмена</Button>

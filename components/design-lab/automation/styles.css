@@ -18,16 +18,10 @@
   background: var(--background-basic-generic);
   border-bottom: var(--generic-spacing-05) solid var(--line-basic-generic);
 }
-.alabuga-lab .bp-header-title {
-  display: flex;
-  align-items: baseline;
-  gap: var(--generic-spacing-5);
-  min-inline-size: 0;
-}
 .alabuga-lab .bp-header-save {
   display: flex;
   align-items: center;
-  gap: var(--generic-spacing-7);
+  gap: var(--generic-spacing-4);
   margin-inline-start: auto;
 }
 .alabuga-lab .bp-editor-layout {
@@ -37,7 +31,7 @@
   isolation: isolate;
   overflow: hidden;
 }
-.alabuga-lab .bp-library, .alabuga-lab .bp-inspector {
+.alabuga-lab .bp-inspector {
   position: absolute;
   z-index: 6;
   display: flex;
@@ -49,11 +43,6 @@
   border-radius: var(--radius-xl);
   box-shadow: 0 2px 6px var(--background-basic-overlay);
   overflow-y: auto;
-}
-.alabuga-lab .bp-library {
-  inset: 12px auto 12px 12px;
-  width: 280px;
-  max-width: calc(100% - 24px);
 }
 .alabuga-lab .bp-inspector {
   inset: 12px 12px 12px auto;
@@ -67,14 +56,6 @@
   gap: var(--generic-spacing-3);
   z-index: 5;
 }
-.alabuga-lab .bp-floating-tools > button,
-.alabuga-lab .bp-history-tools {
-  background: var(--background-basic-generic);
-  border: 1px solid var(--line-basic-generic);
-  border-radius: var(--radius-xl);
-  box-shadow: 0 1px 3px var(--background-basic-overlay);
-}
-.alabuga-lab .bp-history-tools { display: flex; }
 .alabuga-lab .bp-editor-layout:has(.bp-inspector) .bp-floating-tools { right: 404px; }
 .alabuga-lab .bp-editor-layout:has(.bp-inspector) .react-flow__panel.bottom.right { right: 404px; }
 .alabuga-lab .bp-save-status { display: flex; align-items: center; gap: var(--generic-spacing-3); }
@@ -138,87 +119,6 @@
   --xy-selection-border: var(--generic-spacing-05) solid var(--line-brand-heavy);
   --xy-attribution-background-color: var(--background-basic-generic);
 }
-.alabuga-lab .bp-node {
-  position: relative;
-  width: 240px;
-  padding: 8px;
-  border: 1px solid var(--line-basic-generic);
-  border-radius: var(--radius-lg);
-  background: var(--background-basic-generic);
-  color: var(--text-basic-primary);
-  box-shadow: 0 1px 2px var(--background-basic-overlay);
-}
-.alabuga-lab .bp-node-heading { display: flex; align-items: center; gap: 10px; height: 40px; }
-.alabuga-lab .bp-node-heading > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.alabuga-lab .bp-node-icon { display: grid; place-items: center; flex-shrink: 0; width: 36px; height: 36px; border-radius: var(--radius-md); background: var(--background-info-light-default); color: var(--text-info-heavy); }
-.alabuga-lab .bp-node-icon svg { width: 20px; height: 20px; }
-.alabuga-lab .bp-node[data-tone='warning'] .bp-node-icon { background: var(--background-warning-light-default); color: var(--text-warning-heavy); }
-.alabuga-lab .bp-node[data-tone='positive'] .bp-node-icon { background: var(--background-positive-light-default); color: var(--text-positive-heavy); }
-.alabuga-lab .bp-node-port-table { background: var(--background-basic-generic-medium); border-radius: var(--radius-md); }
-.alabuga-lab .bp-node-port-labels, .alabuga-lab .bp-node-port-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-inline: 8px; align-items: center; }
-.alabuga-lab .bp-node-port-labels { height: 22px; color: var(--text-basic-hint); }
-.alabuga-lab .bp-node-port-row { height: 28px; }
-.alabuga-lab .bp-node-port-row > *, .alabuga-lab .bp-node-port-labels > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.alabuga-lab .bp-node-port-labels > :last-child, .alabuga-lab .bp-node-port-row > :last-child { text-align: end; }
-.alabuga-lab .bp-node-caption { position: absolute; bottom: calc(100% + 4px); left: 0; width: 240px; color: var(--text-basic-complementary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.alabuga-lab .bp-node-kind {
-  display: block;
-  margin-block-start: var(--generic-spacing-3);
-  color: var(--text-basic-secondary);
-}
-.alabuga-lab .bp-node-summary {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-.alabuga-lab .bp-node[data-tone='positive'] {
-  border-block-start-color: var(--background-positive-heavy-default);
-}
-.alabuga-lab .bp-node[data-tone='brand'] {
-  border-block-start-color: var(--background-brand-heavy-default);
-}
-.alabuga-lab .bp-node[data-tone='info'] {
-  border-block-start-color: var(--background-info-heavy-default);
-}
-.alabuga-lab .bp-node[data-tone='warning'] {
-  border-block-start-color: var(--background-warning-heavy-default);
-}
-.alabuga-lab .bp-node[data-selected='true'],
-.alabuga-lab .bp-canvas .react-flow__node:focus-visible .bp-node {
-  outline: var(--generic-spacing-05) solid var(--line-brand-heavy);
-  outline-offset: var(--generic-spacing-05);
-}
-.alabuga-lab .bp-node[data-issue='true'] {
-  border-color: var(--background-danger-heavy-default);
-}
-.alabuga-lab .bp-node-error {
-  display: block;
-  color: var(--text-danger-heavy);
-  margin-block-start: var(--generic-spacing-3);
-}
-.alabuga-lab .bp-node[data-state='Выполнено'] {
-  background: var(--background-positive-light-default);
-}
-.alabuga-lab .bp-node[data-state='Ожидание'] {
-  background: var(--background-warning-light-default);
-}
-.alabuga-lab .bp-node[data-state='Текущий блок'] {
-  background: var(--background-brand-light-default);
-  outline: var(--generic-spacing-05) solid var(--line-brand-heavy);
-}
-.alabuga-lab .bp-node .react-flow__handle {
-  inline-size: var(--generic-spacing-5);
-  block-size: var(--generic-spacing-5);
-  min-inline-size: 0;
-  min-block-size: 0;
-  border: 1px solid var(--line-basic-generic);
-  background: var(--background-basic-generic);
-}
-.alabuga-lab .bp-node .react-flow__handle:hover {
-  outline: var(--generic-spacing-05) solid var(--line-brand-heavy);
-}
 .alabuga-lab .bp-canvas .bp-edge-traversed .react-flow__edge-path {
   stroke: var(--text-positive-heavy);
 }
@@ -234,9 +134,15 @@
   gap: var(--generic-spacing-2);
   padding: var(--generic-spacing-2);
   border: var(--generic-spacing-05) solid var(--line-basic-generic);
-  border-radius: var(--radius-scale-3xl);
+  border-radius: var(--radius-xl);
   background: var(--background-basic-generic);
+  box-shadow: 0 1px 3px var(--background-basic-overlay);
 }
+.alabuga-lab .bp-canvas-tools > button { background: transparent; }
+.alabuga-lab .bp-canvas-tools > button:hover:not(:disabled) { background: var(--background-basic-background-page); }
+.alabuga-lab .bp-tool-separator { align-self: stretch; width: 1px; margin: var(--generic-spacing-2); background: var(--line-basic-generic); }
+.alabuga-lab .bp-zoom-value { display: inline-flex; align-items: center; justify-content: center; min-width: 56px; height: 28px; padding-inline: var(--generic-spacing-3); white-space: nowrap; color: var(--text-basic-complementary); border: 1px solid var(--line-basic-generic); border-radius: var(--radius-md); font-variant-numeric: tabular-nums; }
+.bp-actions-menu { min-width: 240px; width: max-content; max-width: calc(100vw - 24px); }
 .alabuga-lab .bp-canvas .react-flow__panel {
   margin: var(--generic-spacing-7);
 }
@@ -334,32 +240,15 @@
   overflow-wrap: anywhere;
 }
 
-.alabuga-lab .bp-library-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--generic-spacing-3);
-}
-.alabuga-lab .bp-library-item {
-  text-align: start;
-  white-space: normal;
-  height: auto;
-  min-height: var(--generic-spacing-10);
-}
-.alabuga-lab .bp-library-item > svg:last-child {
-  margin-inline-start: auto;
-}
 .alabuga-lab .bp-inspector {
   flex-shrink: 0;
 }
 
 .alabuga-lab .bp-canvas .bp-minimap { bottom: 68px; }
-.alabuga-lab .bp-header-title { flex: 1; min-width: 0; flex-direction: column; align-items: flex-start; gap: 0; }
-.alabuga-lab .bp-header-title > :first-child { max-width: 100%; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 @media (max-width: 900px) {
-  .alabuga-lab .bp-library { width: 240px; }
+
   .alabuga-lab .bp-editor-layout:has(.bp-inspector) .bp-library { display: none; }
   .alabuga-lab .bp-editor-layout:has(.bp-inspector) .bp-floating-tools { right: auto; left: 12px; }
-  .alabuga-lab .bp-header-title > :last-child { display: none; }
 }
 @media (max-width: 600px) {
   .alabuga-lab .bp-save-status { display: none; }
@@ -369,13 +258,28 @@
 }
 
 .alabuga-lab .bp-save-status { white-space: nowrap; }
-.alabuga-lab .bp-library-search { flex: 0 0 auto; }
-.alabuga-lab .bp-library-group { flex-shrink: 0; }
 
-.alabuga-lab .bp-library { gap: 16px; }
-.alabuga-lab .bp-library-heading { display: flex; align-items: center; gap: 8px; min-height: 32px; flex-shrink: 0; }
-.alabuga-lab .bp-library-heading > span { flex: 1; min-width: 0; }
-.alabuga-lab .bp-library-heading > :last-child { margin-inline-start: auto; }
-.alabuga-lab .bp-library-nav { display: flex; flex-direction: column; gap: 4px; }
-.alabuga-lab .bp-library-category { padding: 12px 12px 4px; }
-.alabuga-lab .bp-library-item { min-height: 40px; }
+.alabuga-lab .bp-zoom-controls { display: flex; align-items: center; gap: 0; }
+.alabuga-lab .bp-canvas-tools { gap: 0; padding: 3px; }
+.alabuga-lab .bp-tool-separator { margin: 4px; }
+.alabuga-lab .bp-zoom-controls > button { background: transparent; }
+.alabuga-lab .bp-zoom-value { min-width: 48px; padding-inline: 4px; }
+
+.alabuga-lab .bp-library { position: absolute; inset: 12px auto 12px 12px; z-index: 6; max-width: calc(100% - 24px); }
+.alabuga-lab .bp-library-menu { position: relative; inset: auto; height: 100%; min-height: 0; }
+.alabuga-lab .bp-library-menu > nav { padding-top: 112px; }
+.alabuga-lab .bp-library-head { position: absolute; z-index: 31; top: 16px; left: 12px; right: 12px; display: flex; flex-direction: column; gap: 12px; }
+.alabuga-lab .bp-library:has([aria-label="Развернуть меню"]) .bp-library-head { display: none; }
+.alabuga-lab .bp-library-menu:has([aria-label="Развернуть меню"]) > nav { padding-top: var(--spacing-5); }
+.alabuga-lab .bp-library[data-navigation="true"] .bp-library-menu > nav > button::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  margin-inline-start: auto;
+  border-top: 1.5px solid currentColor;
+  border-right: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  opacity: 0.6;
+}
+.alabuga-lab .bp-library-menu:has([aria-label="Развернуть меню"]) > nav > button::after { display: none; }
