@@ -43,6 +43,8 @@ import {
   actionOptions,
   ports,
   inputPorts,
+  defaultOutputPorts,
+  outputBranch,
   type Automation,
   type AutomationNode,
   type BlockKind,
@@ -52,6 +54,7 @@ import {
 import { connectionIssue } from '@/lib/automation/validate';
 import { joinProgress, type Simulation } from '@/lib/automation/runtime';
 import { fieldWaitDescription } from '@/lib/automation/field-wait';
+import { addNodePort, canAddPort, portLabel, type PortDirection } from '@/lib/automation/ports';
 import { AutomationNodeActions } from '@/components/design-system/automation-node-actions';
 import { AutomationNode as AutomationNodeView } from '@/components/design-system/automation-node';
 import type { StageDefinition } from '@/lib/hrm/model';
@@ -76,14 +79,14 @@ export const blockIcons = {
 };
 export type Selected = { kind: 'node' | 'edge'; id: string } | null;
 type FlowNode = Node<
-  { block: AutomationNode; triggers: string[]; actions: string[]; summary: string; issue: boolean; state: string; locked: boolean; onDelete: () => void },
+  { block: AutomationNode; triggers: string[]; actions: string[]; summary: string; issue: boolean; state: string; locked: boolean; onDelete: () => void; onAddPort: (direction: PortDirection) => void },
   'block'
 >;
 function BlockView({ id, data, selected }: NodeProps<FlowNode>) {
   const connections = useNodeConnections();
   const outputs = ports(data.block);
   const inputs = inputPorts(data.block);
-  const hasPorts = outputs.length > 1 || inputs.length > 1 || data.block.kind === 'lead';
+  const hasPorts = inputs.length > 0 || outputs.length > 0;
   const signature = [...inputs, ...outputs].map(port => port.id).join(',') + hasPorts;
   const update = useUpdateNodeInternals();
   useEffect(() => { update(id); }, [id, signature, update]);
@@ -95,9 +98,16 @@ function BlockView({ id, data, selected }: NodeProps<FlowNode>) {
     issue={data.issue}
     state={data.state}
     showPorts={hasPorts}
+    locked={data.locked}
+    onAddInput={canAddPort(data.block, 'input') ? () => data.onAddPort('input') : undefined}
+    onAddOutput={canAddPort(data.block, 'output') ? () => data.onAddPort('output') : undefined}
     actions={<AutomationNodeActions disabled={data.locked} onDelete={data.onDelete} />}
-    inputs={inputs.map(port => ({ ...port, handle: <Handle key={port.id} type="target" position={Position.Left} id={port.id} data-connected={connections.some(connection => connection.target === id && connection.targetHandle === port.id)} aria-label={`Вход ${port.title}`} /> }))}
-    outputs={outputs.map(port => ({ ...port, handle: <Handle key={port.id} type="source" position={Position.Right} id={port.id} data-connected={connections.some(connection => connection.source === id && connection.sourceHandle === port.id)} aria-label={`Выход ${port.title}`} /> }))}
+    inputs={inputs.map((port, index) => ({ ...port, handle: <Handle key={port.id} type="target" position={Position.Left} id={port.id} data-connected={connections.some(connection => connection.target === id && connection.targetHandle === port.id)} aria-label={`Вход ${portLabel('input', index)} · ${port.title}`} /> }))}
+    outputs={outputs.map((port, index) => {
+      const route = port.branch ? defaultOutputPorts(data.block).find(branch => branch.id === outputBranch(data.block, port.id))?.title : undefined;
+      const title = route ? `${port.title} · ${route}` : port.title;
+      return { ...port, title, handle: <Handle key={port.id} type="source" position={Position.Right} id={port.id} data-connected={connections.some(connection => connection.source === id && connection.sourceHandle === port.id)} aria-label={`Выход ${portLabel('output', index)} · ${title}`} /> };
+    })}
   />;
 }
 const nodeTypes = { block: BlockView };
@@ -173,6 +183,11 @@ export function AutomationCanvas({
         data: {
           block,
           locked,
+          onAddPort: (direction) => {
+            if (locked) return;
+            const current = latest.current.process;
+            latest.current.onChange({ ...current, nodes: current.nodes.map(node => node.id === block.id ? addNodePort(node, direction) : node) });
+          },
           onDelete: () => {
             if (locked) return;
             const current = latest.current.process;
@@ -355,7 +370,7 @@ export function AutomationCanvas({
         }}
         onReconnectStart={() => onConnecting(true)}
         onReconnectEnd={() => onConnecting(false)}
-        onNodeClick={(_, node) => { onSelect({ kind: 'node', id: node.id }); void instance?.setCenter(node.position.x + 120, node.position.y + 26, { zoom: instance.getZoom(), duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 160 }); }}
+        onNodeClick={(_, node) => { onSelect({ kind: 'node', id: node.id }); void instance?.setCenter(node.position.x + 120, node.position.y + (node.measured?.height ?? 52) / 2, { zoom: instance.getZoom(), duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 160 }); }}
         onEdgeClick={(_, edge) => onSelect({ kind: 'edge', id: edge.id })}
         onPaneClick={() => onSelect(null)}
         onMove={(_, viewport) => setZoom(viewport.zoom)}

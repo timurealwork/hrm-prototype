@@ -93,7 +93,7 @@ export type BlockConfig = {
   waitForTask?: boolean;
   joinMode?: 'and' | 'or';
 };
-export type Port = { id: string; title: string };
+export type Port = { id: string; title: string; branch?: string };
 export type AutomationNode = {
   id: string;
   kind: BlockKind;
@@ -253,8 +253,7 @@ export function createNode(kind: BlockKind, position: AutomationNode['position']
     config: defaults[kind] ?? {},
   };
 }
-export function ports(node: AutomationNode): { id: string; title: string }[] {
-  if (node.outputs) return node.outputs;
+export function defaultOutputPorts(node: AutomationNode): Port[] {
   switch (node.kind) {
     case 'lead':
       return [...(node.config.groups ?? []).map(group => ({ id: group.outputId, title: group.title })), ...(node.config.fallbackEnabled === false ? [] : [{ id: 'default', title: node.config.fallbackTitle || 'Иначе' }])];
@@ -278,6 +277,22 @@ export function ports(node: AutomationNode): { id: string; title: string }[] {
     default:
       return [{ id: 'next', title: node.kind === 'parallel-split' ? 'Ветки' : 'Далее' }];
   }
+}
+export function hasOutputBranches(node: AutomationNode): boolean {
+  return ['lead', 'condition', 'switch', 'approval'].includes(node.kind);
+}
+export function ports(node: AutomationNode): Port[] {
+  const defaults = defaultOutputPorts(node);
+  if (!node.outputs) return defaults;
+  if (!hasOutputBranches(node)) return node.outputs;
+  // Configured outcomes always keep their original IDs; extra ports can share an outcome.
+  return [
+    ...defaults.map(port => ({ ...port, ...node.outputs!.find(item => item.id === port.id) })),
+    ...node.outputs.filter(port => !defaults.some(item => item.id === port.id)),
+  ];
+}
+export function outputBranch(node: AutomationNode, portId: string): string {
+  return ports(node).find(port => port.id === portId)?.branch ?? portId;
 }
 export function createAutomation(): Automation {
   const start = createNode('lead-created', { x: 60, y: 120 });

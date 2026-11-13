@@ -1,0 +1,152 @@
+.automation-node {
+  position: relative;
+  box-sizing: border-box;
+  width: calc(var(--generic-spacing-20) * 4);
+  padding: var(--generic-spacing-3);
+  border: 0;
+  border-radius: var(--br-md-radius);
+  background: var(--background-basic-generic);
+  color: var(--text-basic-primary);
+  /* Figma's inside stroke does not consume layout space. */
+  box-shadow: inset 0 0 0 1px var(--line-basic-generic), 0 1px 2px var(--colors-light-black-70);
+  transition: box-shadow 180ms ease, background-color 180ms ease;
+}
+.automation-node:hover {
+  box-shadow: inset 0 0 0 1px var(--line-basic-generic-hover), 0 1px 2px var(--colors-light-black-70);
+}
+.automation-node[data-issue='true'] {
+  box-shadow: inset 0 0 0 1px var(--line-danger-heavy), 0 1px 2px var(--colors-light-black-70);
+}
+.automation-node[data-selected='true'],
+.automation-node:focus-within,
+.react-flow__node:focus-visible .automation-node {
+  box-shadow: inset 0 0 0 1px var(--line-brand-light), 0 1px 2px var(--colors-light-black-70);
+}
+.automation-node-heading {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--generic-spacing-3);
+  height: var(--generic-spacing-14);
+}
+.automation-node-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: var(--generic-spacing-14);
+  height: var(--generic-spacing-14);
+  border-radius: var(--br-sm-radius);
+  background: var(--background-brand-light-default);
+  color: var(--text-brand-medium);
+}
+.automation-node-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.automation-node-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.automation-node-actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  width: 0;
+  margin-inline-start: calc(-1 * var(--generic-spacing-3));
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 180ms ease, visibility 180ms ease, width 180ms ease, margin-inline-start 180ms ease;
+}
+.automation-node:is(:hover, :focus-within, [data-selected='true']) .automation-node-actions {
+  width: var(--generic-spacing-9);
+  margin-inline-start: 0;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+.automation-node-actions > button {
+  width: var(--generic-spacing-9);
+  height: var(--generic-spacing-9);
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+}
+.automation-node-actions > button:hover:not(:disabled) { background: var(--background-danger-light-hover); }
+.automation-node-ports {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: var(--generic-spacing-7);
+  margin-block-start: var(--generic-spacing-3);
+  padding-block: var(--generic-spacing-1);
+  border-radius: var(--br-sm-radius);
+  background: var(--background-basic-generic-medium);
+}
+.automation-node-port-column { display: flex; flex-direction: column; min-width: 0; }
+.automation-node-port-label {
+  display: flex;
+  align-items: center;
+  height: var(--generic-spacing-9);
+  margin-inline: var(--generic-spacing-3);
+}
+.automation-node-port-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: var(--generic-spacing-13);
+}
+.automation-node-port-title {
+  display: block;
+  min-width: 0;
+  margin-inline: var(--generic-spacing-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.automation-node-port-column[data-direction='output'] .automation-node-port-label { justify-content: flex-end; }
+.automation-node-port-column[data-direction='output'] .automation-node-port-row { justify-content: flex-end; }
+.automation-node-port-column[data-direction='output'] .automation-node-port-title { text-align: end; }
+.automation-node-port-row:hover .automation-node-port-title {
+  color: var(--text-basic-primary);
+}
+.automation-node-add-port {
+  display: flex;
+  align-items: center;
+  min-height: var(--generic-spacing-12);
+  margin-block-start: auto;
+  padding-inline: var(--generic-spacing-3);
+}
+.automation-node-port-column[data-direction='output'] .automation-node-add-port { justify-content: flex-end; }
+.automation-node-add-port > button {
+  width: var(--generic-spacing-9);
+  height: var(--generic-spacing-9);
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+}
+.automation-node-add-port > button:hover:not(:disabled) { background: var(--background-brand-light-hover); }
+.automation-node-error, .automation-node-state { display: block; margin-block-start: var(--generic-spacing-3); }
+.automation-node-state { color: var(--text-basic-secondary); }
+.automation-node[data-state='Выполнено'] { background: var(--background-positive-light-default); }
+.automation-node[data-state='Ожидание'] { background: var(--background-warning-light-default); }
+.automation-node[data-state='Текущий блок'] {
+  background: var(--background-brand-light-default);
+  box-shadow: inset 0 0 0 1px var(--line-brand-light), 0 1px 2px var(--colors-light-black-70);
+}
+.automation-node .react-flow__handle {
+  box-sizing: border-box;
+  width: var(--generic-spacing-5);
+  height: var(--generic-spacing-5);
+  min-width: 0;
+  min-height: 0;
+  top: 50%;
+  border: 0.8px solid var(--line-basic-generic);
+  border-radius: var(--br-xl-radius);
+  background: var(--background-basic-generic);
+  transition: border-color 180ms ease;
+}
+.automation-node .react-flow__handle-left { left: calc(-1 * var(--generic-spacing-3)); }
+.automation-node .react-flow__handle-right { right: calc(-1 * var(--generic-spacing-3)); }
+.automation-node .react-flow__handle[data-connected='true'],
+.automation-node .react-flow__handle:is(:hover, .connecting, .valid) { border-color: var(--line-brand-light); }
+@media (hover: none) {
+  .automation-node .automation-node-actions { width: var(--generic-spacing-9); margin-inline-start: 0; opacity: 1; visibility: visible; pointer-events: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .automation-node, .automation-node-actions, .automation-node-actions > button, .automation-node-add-port > button,
+  .automation-node .react-flow__handle { transition: none; }
+}

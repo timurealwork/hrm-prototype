@@ -7,6 +7,9 @@ import {
   inputPorts,
   executionKind,
   operatorsForType,
+  defaultOutputPorts,
+  hasOutputBranches,
+  outputBranch,
   type Automation,
   type BlockKind,
   type BlockConfig,
@@ -75,7 +78,7 @@ export function connectionIssue(
     others.some((edge) => edge.source === source && edge.branch === branch)
   )
     return 'Этот выход уже подключён. Измените существующую связь.';
-  if (targetPort && to.inputs && others.some(edge => edge.target === target && (edge.targetPort ?? 'input') === targetPort)) return 'Этот вход уже подключён.';
+  if (targetPort && to.kind === 'parallel-join' && to.inputs && others.some(edge => edge.target === target && (edge.targetPort ?? 'input') === targetPort)) return 'Этот вход уже подключён.';
   const visited = new Set<string>();
   function reaches(id: string): boolean { if (id === source) return true; if (visited.has(id)) return false; visited.add(id); return others.filter(edge => edge.source === id).some(edge => reaches(edge.target)); }
   if (reaches(target)) return 'Обнаружен цикл. Обратная связь недопустима.';
@@ -138,8 +141,13 @@ export function validateAutomation(
     for (const list of [inputPorts(node), ports(node)]) {
       if (new Set(list.map(port => port.id)).size !== list.length || list.some(port => !port.id || !port.title.trim())) fail('порты должны иметь уникальные ID и названия.');
     }
-    if (node.inputs && node.kind !== 'parallel-join') fail('изменяемые входы разрешены только у слияния.');
-    if (node.outputs && node.kind !== 'parallel-split') fail('изменяемые выходы разрешены только у разветвления.');
+    if (node.inputs?.length && ['start', 'lead-created', 'field-changed', 'stage-changed'].includes(node.kind)) fail('точка запуска не принимает входы.');
+    if (node.outputs?.length && node.kind === 'end') fail('завершение не имеет выходов.');
+    if (node.inputs && !node.inputs.length && inputPorts({ ...node, inputs: undefined }).length) fail('добавьте минимум один вход.');
+    if (node.outputs && !node.outputs.length && defaultOutputPorts(node).length) fail('добавьте минимум один выход.');
+    if (hasOutputBranches(node)) for (const port of ports(node)) {
+      if (!defaultOutputPorts(node).some(branch => branch.id === outputBranch(node, port.id))) fail(`выберите результат для выхода «${port.title}».`);
+    }
     if (node.kind === 'parallel-join' && node.inputs) for (const port of node.inputs) if (!process.edges.some(edge => edge.target === node.id && (edge.targetPort ?? 'input') === port.id)) fail(`подключите вход «${port.title}».`);
     if (!node.title.trim()) fail('введите название блока.');
     if (![node.position.x, node.position.y].every(Number.isFinite)) fail('некорректное положение.');

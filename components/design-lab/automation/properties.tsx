@@ -6,7 +6,9 @@ import { availableTransferStages } from '@/lib/hrm/transfer';
 import { outgoingTunnels } from '@/lib/hrm/tunnels';
 import { AutomationProperties } from './automation-properties';
 
-import { Button, CheckBox, Color, Input, InputNumber, Modal, Select, Size, Text, TextArea, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, CheckBox, Color, IconButton, Input, InputNumber, Modal, Select, Size, Text, TextArea, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Plus } from 'lucide-react';
+import { addNodePort, canAddPort, canRemovePort, portLabel, type PortDirection } from '@/lib/automation/ports';
 import {
   actionOptions,
   blockCatalog,
@@ -17,6 +19,8 @@ import {
   executionKind,
   ports,
   inputPorts,
+  defaultOutputPorts,
+  hasOutputBranches,
   type Automation,
   type AutomationNode,
   type BlockConfig,
@@ -309,15 +313,28 @@ export function NodeProperties({
           onChange={(joinId) => patch({ joinId })}
         />
       )}
-      {['parallel-split', 'parallel-join'].includes(node.kind) && onPortsChange && <PortEditor node={node} process={process} onChange={onPortsChange} />}
+      {onPortsChange && <>
+        {canAddPort(node, 'input') && <PortEditor key={`${node.id}:input`} direction="input" node={node} process={process} onChange={onPortsChange} />}
+        {canAddPort(node, 'output') && <PortEditor key={`${node.id}:output`} direction="output" node={node} process={process} onChange={onPortsChange} />}
+      </>}
     </div>
   );
 }
 
-function PortEditor({ node, process, onChange }: { node: AutomationNode; process: Automation; onChange: (node: AutomationNode, edges: AutomationEdge[]) => void }) {
+function PortEditor({ node, process, direction, onChange }: { node: AutomationNode; process: Automation; direction: PortDirection; onChange: (node: AutomationNode, edges: AutomationEdge[]) => void }) {
   const [removing, setRemoving] = useState<string | null>(null);
-  const output = node.kind === 'parallel-split'; const key = output ? 'outputs' : 'inputs'; const list = output ? ports(node) : inputPorts(node);
+  const output = direction === 'output'; const key = output ? 'outputs' : 'inputs'; const list = output ? ports(node) : inputPorts(node);
   const connected = (id: string) => process.edges.filter(edge => output ? edge.source === node.id && edge.branch === id : edge.target === node.id && (edge.targetPort ?? 'input') === id);
   function remove(id: string) { onChange({ ...node, [key]: list.filter(port => port.id !== id) }, process.edges.filter(edge => !connected(id).some(link => link.id === edge.id))); setRemoving(null); }
-  return <div className="bp-stack"><Text weight="bold">{output ? 'Выходы' : 'Входы'}</Text>{list.map(port => <div className="bp-condition-rule" key={port.id}><Input label="Название порта" value={port.title} onChange={event => onChange({ ...node, [key]: list.map(item => item.id === port.id ? { ...item, title: event.target.value } : item) }, process.edges)} /><Button size={Size.Xs} type={Type.Flat} color={Color.Danger} disabled={list.length <= 2} onClick={() => connected(port.id).length ? setRemoving(port.id) : remove(port.id)}>Удалить порт</Button></div>)}<Button type={Type.Flat} size={Size.Sm} onClick={() => onChange({ ...node, [key]: [...list, { id: crypto.randomUUID(), title: `Ветка ${list.length + 1}` }] }, process.edges)}>+ Добавить {output ? 'выход' : 'вход'}</Button>{removing && <Modal open title="Удалить подключённый порт?" onOpenChange={open => { if (!open) setRemoving(null); }} bottomSlot={<div className="bp-row"><Button type={Type.Flat} onClick={() => setRemoving(null)}>Отмена</Button><Button color={Color.Danger} onClick={() => remove(removing)}>Удалить порт и связи</Button></div>}><Text>Будут удалены связи: {connected(removing).length}. Проверьте схему перед публикацией.</Text></Modal>}</div>;
+  return <div className="bp-stack" data-port-editor={direction}>
+    <Text weight="bold">{output ? 'Выходы' : 'Входы'}</Text>
+    {list.map((port, index) => <div className="bp-condition-rule" key={port.id}>
+      <Text weight="medium">{portLabel(direction, index)}</Text>
+      <Input label="Название порта" value={port.title} onChange={event => onChange({ ...node, [key]: list.map(item => item.id === port.id ? { ...item, title: event.target.value } : item) }, process.edges)} />
+      {output && hasOutputBranches(node) && port.branch !== undefined && <Choice label="Результат ветки" value={port.branch} options={defaultOutputPorts(node).map(branch => ({ value: branch.id, label: branch.title }))} onChange={branch => onChange({ ...node, outputs: list.map(item => item.id === port.id ? { ...item, branch } : item) }, process.edges)} />}
+      <Button size={Size.Xs} type={Type.Flat} color={Color.Danger} disabled={!canRemovePort(node, direction, port.id)} onClick={() => connected(port.id).length ? setRemoving(port.id) : remove(port.id)}>Удалить порт</Button>
+    </div>)}
+    <IconButton icon={Plus} iconSize={16} size={Size.Sm} type={Type.Flat} color={Color.Secondary} aria-label={output ? 'Добавить выход' : 'Добавить вход'} title={output ? 'Добавить выход' : 'Добавить вход'} onClick={() => onChange(addNodePort(node, direction), process.edges)} />
+    {removing && <Modal open title="Удалить подключённый порт?" onOpenChange={open => { if (!open) setRemoving(null); }} bottomSlot={<div className="bp-row"><Button type={Type.Flat} onClick={() => setRemoving(null)}>Отмена</Button><Button color={Color.Danger} onClick={() => remove(removing)}>Удалить порт и связи</Button></div>}><Text>Будут удалены связи: {connected(removing).length}. Проверьте схему перед публикацией.</Text></Modal>}
+  </div>;
 }

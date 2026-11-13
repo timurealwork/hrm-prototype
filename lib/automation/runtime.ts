@@ -5,6 +5,7 @@ import {
   triggerModes,
   operators,
   executionKind,
+  outputBranch,
   type BlockConfig,
   type Automation,
   type AutomationEdge,
@@ -274,7 +275,7 @@ export function stepSimulation(previous: Simulation): Simulation {
           progress = { groupIds: (node.config.groupMode === 'all' ? matching : matching.slice(0, 1)).map(group => group.id), groupIndex: 0, actionIndex: 0 };
         }
         if (!progress.groupIds.length) {
-          selected = edges.filter(edge => edge.branch === 'default');
+          selected = edges.filter(edge => outputBranch(node, edge.branch) === 'default');
           message = 'Ни одна группа не подошла. Выход «Иначе».';
           break;
         }
@@ -295,7 +296,7 @@ export function stepSimulation(previous: Simulation): Simulation {
             }
           }
         }
-        selected = edges.filter(edge => groups.some(group => group.outputId === edge.branch));
+        selected = edges.filter(edge => groups.some(group => group.outputId === outputBranch(node, edge.branch)));
         delete token.leadStep;
         message = `Выполнены группы: ${groups.map(group => group.title).join(', ')}. Продолжаем по их выходам.`;
         break;
@@ -351,7 +352,7 @@ export function stepSimulation(previous: Simulation): Simulation {
       }
       case 'condition': {
         const result = evaluate(node.config.condition!, run.lead, run.context.fields);
-        selected = edges.filter((edge) => edge.branch === String(result));
+        selected = edges.filter((edge) => outputBranch(node, edge.branch) === String(result));
         const describe = (group: ConditionGroup): string => group.children.map(rule => {
           if (rule.type === 'group') return `(${describe(rule)})`;
           const field = (run.context.fields ?? fields).find(field => field.value === rule.field);
@@ -365,7 +366,7 @@ export function stepSimulation(previous: Simulation): Simulation {
       case 'switch': {
         const value = node.config.field === 'stage' ? run.lead.stageId : run.lead.fields[node.config.field!];
         const branch = node.config.cases!.find((item) => item.value === String(value))?.id ?? 'default';
-        selected = edges.filter((edge) => edge.branch === branch);
+        selected = edges.filter((edge) => outputBranch(node, edge.branch) === branch);
         message = `Вариант — ${node.config.cases!.find((item) => item.id === branch)?.title ?? 'Иначе'}`;
         break;
       }
@@ -488,7 +489,7 @@ export function resumePending(
   run.pending = run.pending.filter((item) => item.id !== pendingId);
   if (pending.due) run.clock = Math.max(run.clock, pending.due);
   const edges = run.process.edges.filter(
-    (edge) => edge.source === pending.nodeId && (pending.kind !== 'approval' || edge.branch === decision),
+    (edge) => edge.source === pending.nodeId && (pending.kind !== 'approval' || outputBranch(run.process.nodes.find(node => node.id === pending.nodeId)!, edge.branch) === decision),
   );
   if (pending.kind === 'task' && pending.token.leadStep) run.queue.push(pending.token);
   else follow(run, pending.token, edges);

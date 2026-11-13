@@ -1,0 +1,174 @@
+
+> hrm-prototype@0.1.0 test
+> node --test app/proto/lidy/crud-lidov/*.test.ts
+
+(node:11636) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Projects/HRM%20Boris/app/proto/lidy/crud-lidov/automation-discovery.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to C:\Projects\HRM Boris\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ позднее решение true: то же исполнение, перезагрузка, повторная запись и пересмотр без дублей (1147.7689ms)
+✔ позднее решение false: то же исполнение, перезагрузка, повторная запись и пересмотр без дублей (521.411ms)
+✔ раннее значение true принимается после обеих проверок (301.1556ms)
+✔ раннее значение false принимается после обеих проверок (524.9425ms)
+✔ Изменено: сохраняется исходное значение, повторная запись не пробуждает, очистка пробуждает (547.0508ms)
+✔ Равно: false является целевым значением; несовпадение ждёт после перезагрузки (422.5917ms)
+✔ ожидание изолировано от другого поля и другого лида; архив и остановка не возобновляются (589.267ms)
+✔ симулятор: заполненность и равенство сохраняют тип false (1.4663ms)
+✔ симулятор: заполненность и равенство сохраняют тип 0 (1.0859ms)
+✔ симулятор: Изменено не пропускает заполненное поле и сохраняет baseline после JSON (0.9655ms)
+✔ Равно: список сравнивается по ID, деньги — по сумме и валюте (12.1079ms)
+✔ валидация ожидания: неверный тип, пустая цель, удалённое поле и этап блокируют запуск (0.8896ms)
+✔ переименование поля сохраняет ожидание; удаление даёт ошибку и блокирует публикацию (358.7852ms)
+✔ этап: создание и сохранение прежнего этапа не запускают правило; ручной переход сохраняет источник (242.0557ms)
+✔ автоматическая смена этапа хранит причинный запуск и ноду (370.022ms)
+✔ взаимный цикл смены этапов останавливается с диагностикой и не откатывает лид (254.6125ms)
+✔ И ждёт запущенные ветви, а не все альтернативные выходы IF (1.5372ms)
+✔ отключённое ожидание задачи пропускает ветку после создания задачи (188.0765ms)
+✔ черновик с новым режимом не меняет семантику уже запущенного ожидания (398.4595ms)
+✔ удалённый этап блокирует триггер перехода и условие по этапу (157.9479ms)
+✔ ИЛИ: поздняя задача после решения не повторяет завершённую ветку и не показывает новый барьер (315.88ms)
+✔ сохранение и переименование автоматизации не переставляет основной процесс воронки (175.7371ms)
+(node:5040) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Projects/HRM%20Boris/app/proto/lidy/crud-lidov/automation.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to C:\Projects\HRM Boris\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ демо-сценарий корректен, ветки контактов и резюме выполняют разные действия (18.2306ms)
+✔ AND/OR, вложенные группы, пустые и числовые значения (0.3754ms)
+✔ WAIT останавливает ветку, виртуальное время продолжается явно (1.005ms)
+✔ WAIT события и APPROVAL требуют ручной реакции, отклонение ведёт по своей ветке (1.2438ms)
+✔ SWITCH выбирает совпадение или ветку Иначе (1.2918ms)
+✔ валидация блокирует циклы, несовместимые порты, неполные условия и отсутствующие этапы (3.4553ms)
+✔ объединение ждёт завершения всех веток, в том числе ожидающей (4.2126ms)
+✔ триггеры учитывают тип события, поле и время (1.3294ms)
+✔ сохранение, JSON, конкурентное изменение и изоляция воронок (139.9645ms)
+✔ копирование воронки обновляет ссылки автоматизации на её этапы, выравнивание сверху вниз (25.9566ms)
+✔ остановка сохраняет журнал, перезапуск использует исходный снимок, исполнение фиксирует схему (4.5426ms)
+✔ изменение полей и числового возраста выполняется в снимке (0.9973ms)
+✔ вложенные параллельные ветки объединяются на своих барьерах (6.3174ms)
+✔ ссылки на этапы в группах условий и SWITCH переносятся при копировании (0.8195ms)
+✔ правило этапа запускается от заполнения выбранного поля без отдельного блока Начало (1.492ms)
+✔ в одном блоке триггеры объединены ИЛИ, действия исполняются в заданном порядке (1.3132ms)
+✔ учебная воронка содержит шесть этапов и рабочее правило, добавляется в сохранённые данные однократно (82.1337ms)
+✔ И ждёт все три поля независимо от порядка, ИЛИ ждёт любое из трёх (8.4236ms)
+✔ действия выполняются последовательно и проверяют требования текущего этапа после каждого перевода (1.8009ms)
+✔ две ветви не дублируют автоматизацию на одном прохождении, возврат на этап разрешает повторное выполнение (7.4613ms)
+✔ пример найма проверяет заранее заполненные поля и сохраняет учебные этапы отдельно от воронки (40.8684ms)
+(node:12800) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Projects/HRM%20Boris/app/proto/lidy/crud-lidov/conditions.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to C:\Projects\HRM Boris\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ каталог использует восемь этапов ТУ, четыре комплекта и пять статусов передачи (3.4205ms)
+✔ операторы соответствуют типам полей (0.4995ms)
+✔ текст и комментарии: регистр, отрицание, пустота и совмещённые общие замечания (0.8558ms)
+✔ маска сравнивает полные цифры без удаления ведущих нулей и обрезания хвоста (0.3591ms)
+✔ boolean false — значение «Нет», а не отсутствующее условие (0.8099ms)
+✔ файлы и повторяемая группа: наличие не зависит от строкового описания (0.2279ms)
+✔ даты до/после и диапазон; ISO-время сравнивается по дню (0.4872ms)
+✔ этап ТУ не подменяется основным; one-of, Я, multiple conditions используют один лид (0.5532ms)
+✔ числовой ID не сортируется лексикографически (0.168ms)
+✔ регрессия источников массового подбора: in/notin, пустой, filled/empty (0.4908ms)
+✔ валидация незаполненных условий и смена оператора не мутируют исходник (0.2971ms)
+(node:3628) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Projects/HRM%20Boris/app/proto/lidy/crud-lidov/contact-actions.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to C:\Projects\HRM Boris\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ контакты: телефон, почта, Telegram и MAX открывают соответствующий канал (5.5112ms)
+✔ контакты: некорректные значения не становятся ссылками для звонка или перехода (0.3492ms)
+(node:2460) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Projects/HRM%20Boris/app/proto/lidy/crud-lidov/filter-model.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to C:\Projects\HRM Boris\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ сохранённый пользовательский пресет остаётся активным после загрузки (93.1381ms)
+✔ каталог независимо от строк и этапов: stable ID, scope, disabled, retired и изоляция (71.9123ms)
+✔ число, дата, 0/false, массивы и отрицательные наборы (1.0277ms)
+✔ текст, комментарий, маска, телефон, почта и сотрудник (0.3667ms)
+✔ валидация и сброс несовместимых параметров (0.3569ms)
+✔ старые системные пресеты и изоляция справочника сотрудника (237.6777ms)
+✔ составной тип фильтруется по наличию и не получает выдуманный справочник (61.3479ms)
+✔ чтение ТУ совпадает с показанным значением, а активность не подменяет создание (137.683ms)
+✔ контролы следуют типу и оператору, включая радио, чекбоксы и заполненность (0.4329ms)
+✔ справочники и множественный выбор определяются метаданными даже без строк (13.976ms)
+✔ пустой справочник, сохранённые варианты и неполные почта/ссылка (0.4003ms)
+✔ время и дата-время: границы, московский пояс, минуты и неверные значения (0.9701ms)
+(node:16372) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Projects/HRM%20Boris/app/proto/lidy/crud-lidov/funnel-editor.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to C:\Projects\HRM Boris\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ старые воронки получают последовательный граф, перестановка и переименование сохраняют связи и координаты (30.8559ms)
+✔ сохранение и повторная загрузка сохраняют граф и не затрагивают другую воронку (29.2894ms)
+✔ удаление переносит всех связанных лидов и привязки, удаляет только затронутые связи (21.6065ms)
+✔ проверка связей допускает ветвления и слияния, обнаруживает незавершённые и некорректные связи (38.3544ms)
+✔ дублирование воронки создаёт независимый граф с новыми ссылками на этапы (24.3288ms)
+✔ конкурентное изменение и удаление без получателя не меняют состояние (144.6243ms)
+(node:29568) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Projects/HRM%20Boris/app/proto/lidy/crud-lidov/funnel-transfer.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to C:\Projects\HRM Boris\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ смена процесса перемещает воронку, сохраняя этапы, поля, лидов и автоматизации (104.9233ms)
+✔ перемещение воронки трудоустройства сохраняет её специальное поведение (35.6328ms)
+✔ после выхода из черновика возврат в черновик запрещён (42.2639ms)
+✔ групповой перенос проверяет всех лидов до записи и сохраняет исходные участия (86.972ms)
+✔ перенос из архивной воронки сохраняет данные и связывает участия (76.9066ms)
+(node:20996) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Projects/HRM%20Boris/app/proto/lidy/crud-lidov/funnel-tunnels.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to C:\Projects\HRM Boris\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ туннель сохраняется без передачи лидов, переносится в JSON и независимую копию воронки (37.4018ms)
+✔ ручная передача по туннелю сохраняет кандидата и историю, завершает исходное участие (31.9397ms)
+✔ удаление исходного этапа удаляет туннель, недоступные назначения и неоднозначные маршруты отклоняются (84.1642ms)
+✔ схема соединяет две внешние воронки и обратный маршрут, автоматизация видит фактический источник (22.4063ms)
+(node:27616) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Projects/HRM%20Boris/app/proto/lidy/crud-lidov/lead-actions.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to C:\Projects\HRM Boris\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ отмена назначения возвращает только HR, сохраняя новые сведения и этап (31.1406ms)
+✔ устаревшее назначение и изменённый архив не отменяются (23.3371ms)
+✔ отмена группы изменённых полей не перетирает более позднюю часть действия (25.7624ms)
+✔ отмена восстановления не возвращает общие поля из старого архивного снимка (20.838ms)
+✔ архивный перевод возвращает участие на выбранный этап и сохраняет текущие общие поля (94.5914ms)
+✔ архивный перевод проверяет обязательные данные, телефон оффера и неизвестный этап (47.045ms)
+✔ активное участие, технический архив и перевод в другой процесс блокируют восстановление (30.2729ms)
+(node:5212) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Projects/HRM%20Boris/app/proto/lidy/crud-lidov/lead-contacts.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to C:\Projects\HRM Boris\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ редактор контактов добавляет MAX и меняет почту, сохраняя другие данные и историю (73.1602ms)
+✔ редактор контактов отклоняет неверную почту, конфликт значений и подтверждённый контакт (31.5857ms)
+✔ редактор контактов не меняет архивного кандидата (25.8859ms)
+(node:13176) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Projects/HRM%20Boris/app/proto/lidy/crud-lidov/lead-node.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to C:\Projects\HRM Boris\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ Лид: действия последовательны, задача сохраняет позицию после перезагрузки и не повторяется (8.639ms)
+✔ группы: first выбирает одну, all фиксирует подходящие при входе и проходит несколько выходов (3.0778ms)
+✔ ожидание нескольких задач в разных группах all продолжает каждое действие ровно один раз (1.7363ms)
+✔ ожидание до условия проверяет текущие данные и просыпается только при выполнении (3.5694ms)
+✔ ожидание до даты пропускает прошедшую дату и хранит точное время будущей (4.763ms)
+✔ редактор объединяет старые действия в Лид, сохраняя опубликованный снимок (2.3629ms)
+✔ копирование ноды Лид переносит поля, шаблоны и этапы во всех группах (1.5317ms)
+✔ реальная нода Лид сохраняет задачу, ждёт завершения и выполняет подстановку после изменения поля (639.8738ms)
+✔ передача в другую воронку создаёт новое участие и завершает исходный запуск (57.8055ms)
+✔ передача запускает выбранный процесс и обнаруживает обратную передачу без повторных запусков (107.3148ms)
+(node:20484) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Projects/HRM%20Boris/app/proto/lidy/crud-lidov/process-mvp.test.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to C:\Projects\HRM Boris\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ демо опубликовано, поля зарегистрированы, создание запускает две реальные задачи и уведомление (564.4015ms)
+✔ сквозной процесс: решение true, AND, перезагрузка ожидания, этап и результат (536.3188ms)
+✔ сквозной процесс: решение false, AND, перезагрузка ожидания, этап и результат (437.0082ms)
+✔ ИЛИ продолжает один раз, поздняя задача не дублирует действия (195.619ms)
+✔ поля участия изолированы, общий кандидат сохраняется при передаче, второй активный процесс запрещён (131.3807ms)
+✔ типы, значения по умолчанию, три состояния, ограничения и стабильные ID (132.0379ms)
+✔ зависимости, удалённые поля и порты блокируют публикацию, повторное сохранение этапа не создаёт событие (155.141ms)
+✔ файлы: проверяется расширение, MIME и фактический размер (0.2026ms)
+✔ копия воронки получает независимые поля участия, перенесённые ссылки и неопубликованные процессы (125.048ms)
+✔ черновик не меняет опубликованный снимок, реальные изменения поля запускают правило один раз (201.3032ms)
+✔ деньги и даты сравниваются типизированно, совместимая смена текстового типа сохраняет данные (120.4762ms)
+ℹ tests 114
+ℹ suites 0
+ℹ pass 114
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7087.4203

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Button, Card, CheckBox, Color, Input, ListItem, Select, Size, Text, TextArea, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Plus, Trash2, Workflow } from 'lucide-react';
-import { actionOptions, newGroup, newLeadGroup, type ActionConfig, type Automation, type AutomationEdge, type AutomationNode, type LeadGroup, type ProcessField } from '@/lib/automation/model';
+import { actionOptions, newGroup, newLeadGroup, outputBranch, type ActionConfig, type Automation, type AutomationEdge, type AutomationNode, type LeadGroup, type ProcessField } from '@/lib/automation/model';
 import type { StageDefinition } from '@/lib/hrm/model';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { Choice } from '../kit-field';
@@ -32,9 +32,9 @@ export function LeadProperties({ node, process, stages, fields, onChange }: {
     [next[index], next[index + offset]] = [next[index + offset], next[index]];
     update(next);
   }
-  const connected = group && process.edges.filter(edge => edge.source === node.id && edge.branch === group.outputId);
+  const connected = group && process.edges.filter(edge => edge.source === node.id && outputBranch(node, edge.branch) === group.outputId);
   function removeGroup() {
-    update(groups.filter(item => item.id !== group.id), process.edges.filter(edge => edge.source !== node.id || edge.branch !== group.outputId));
+    update(groups.filter(item => item.id !== group.id), process.edges.filter(edge => edge.source !== node.id || outputBranch(node, edge.branch) !== group.outputId));
     setRemoving(false);
   }
   return <div className="bp-stack">
@@ -74,10 +74,10 @@ export function LeadProperties({ node, process, stages, fields, onChange }: {
     </>}
     <div className="bp-divider" />
     <CheckBox label="Выход, если ни одна группа не подошла" checked={node.config.fallbackEnabled !== false} onChange={event => {
-      if (!event.target.checked && process.edges.some(edge => edge.source === node.id && edge.branch === 'default')) { setRemovingFallback(true); return; }
+      if (!event.target.checked && process.edges.some(edge => edge.source === node.id && outputBranch(node, edge.branch) === 'default')) { setRemovingFallback(true); return; }
       onChange({ ...node, config: { ...node.config, fallbackEnabled: event.target.checked } }, process.edges);
     }} />
-    {removingFallback && <div className="bp-stack"><Text variant="c2">Удалить выход «Иначе» вместе с его связями?</Text><div className="bp-row"><Button size={Size.Xs} type={Type.Flat} onClick={() => setRemovingFallback(false)}>Отмена</Button><Button size={Size.Xs} color={Color.Danger} onClick={() => { onChange({ ...node, config: { ...node.config, fallbackEnabled: false } }, process.edges.filter(edge => edge.source !== node.id || edge.branch !== 'default')); setRemovingFallback(false); }}>Удалить выход и связи</Button></div></div>}
+    {removingFallback && <div className="bp-stack"><Text variant="c2">Удалить выход «Иначе» вместе с его связями?</Text><div className="bp-row"><Button size={Size.Xs} type={Type.Flat} onClick={() => setRemovingFallback(false)}>Отмена</Button><Button size={Size.Xs} color={Color.Danger} onClick={() => { onChange({ ...node, config: { ...node.config, fallbackEnabled: false } }, process.edges.filter(edge => edge.source !== node.id || outputBranch(node, edge.branch) !== 'default')); setRemovingFallback(false); }}>Удалить выход и связи</Button></div></div>}
     {node.config.fallbackEnabled !== false && <Input size={Size.Xs} label="Название выхода «Иначе»" value={node.config.fallbackTitle ?? 'Иначе'} onChange={event => onChange({ ...node, config: { ...node.config, fallbackTitle: event.target.value } }, process.edges)} />}
   </div>;
 }

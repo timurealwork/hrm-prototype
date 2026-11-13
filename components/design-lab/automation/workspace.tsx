@@ -50,6 +50,7 @@ import {
   type Value,
 } from '@/lib/automation/model';
 import { editorDraft } from '@/lib/automation/editor-draft';
+import { reconcilePortBranches } from '@/lib/automation/ports';
 import { demoLeads } from '@/lib/automation/demo';
 import { connectionIssue, validateAutomation } from '@/lib/automation/validate';
 import { saveAutomation, publishAutomation } from '@/lib/automation/storage';
@@ -216,8 +217,8 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
   function add(kind: BlockKind, position = { x: Math.max(60, ...process.nodes.map(node => node.position.x)) + 360, y: 120 }) {
     if (locked) return;
     const node = createNode(kind, position);
-    if (kind === 'parallel-split') node.outputs = [{ id: crypto.randomUUID(), title: 'Ветка 1' }, { id: crypto.randomUUID(), title: 'Ветка 2' }];
-    if (kind === 'parallel-join') node.inputs = [{ id: 'input', title: 'Ветка 1' }, { id: crypto.randomUUID(), title: 'Ветка 2' }];
+    if (kind === 'parallel-split') node.outputs = [{ id: crypto.randomUUID(), title: 'E1' }, { id: crypto.randomUUID(), title: 'E2' }];
+    if (kind === 'parallel-join') node.inputs = [{ id: 'input', title: 'G1' }, { id: crypto.randomUUID(), title: 'G2' }];
     change({ ...process, nodes: [...process.nodes, node] });
     setSelected({ kind: 'node', id: node.id });
     setFocus({ id: node.id, nonce: Date.now() });
@@ -374,15 +375,17 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
                   process={process}
                   stages={stages}
                   processFields={processFields}
-                  onChange={(node) =>
+                  onChange={(node) => {
+                    const updated = reconcilePortBranches(node, process.edges);
                     change({
                       ...process,
-                      nodes: process.nodes.map((item) => (item.id === node.id ? node : item)),
-                    })
-                  }
+                      nodes: process.nodes.map((item) => (item.id === node.id ? updated.node : item)),
+                      edges: updated.edges,
+                    });
+                  }}
                   onCopy={copy}
                   onDelete={() => setDeleting(true)}
-                  onPortsChange={(node, edges) => change({ ...process, nodes: process.nodes.map(item => item.id === node.id ? node : item), edges })}
+                  onPortsChange={(node, edges) => { const updated = reconcilePortBranches(node, edges); change({ ...process, nodes: process.nodes.map(item => item.id === node.id ? updated.node : item), edges: updated.edges }); }}
                 />
               </>
             )}
