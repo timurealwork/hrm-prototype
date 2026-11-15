@@ -31,6 +31,7 @@ export function SimulationPanel({
   run,
   onStart,
   onFieldChange,
+  onStageChange,
   onStep,
   onStop,
   onResume,
@@ -48,6 +49,7 @@ export function SimulationPanel({
   run: Simulation | null;
   onStart: (lead: TestLead, event: SimulationEvent) => void;
   onFieldChange: (field: string, value: Value) => void;
+  onStageChange: (stageId: string) => void;
   onStep: () => void;
   onStop: () => void;
   onResume: (id: string, decision: 'approved' | 'rejected' | 'continue') => void;
@@ -176,6 +178,7 @@ export function SimulationPanel({
             <Text>Виртуальное время — {new Date(run.clock).toLocaleString('ru-RU')}</Text>
             <Text>В очереди — {run.queue.length}</Text>
           </div>
+          {liveFields && ['running', 'waiting'].includes(run.status) && <Choice size={Size.Sm} label="Изменить текущий этап в тесте" value={run.lead.stageId} options={stages.map(stage => ({ value: stage.id, label: stage.title }))} onChange={onStageChange} />}
           {liveFields && !['error', 'stopped'].includes(run.status) && (
             <form
               className="bp-row"
@@ -226,7 +229,7 @@ export function SimulationPanel({
                       Отклонить
                     </Button>
                   </>
-                ) : !['automation', 'field', 'condition'].includes(item.kind) && (
+                ) : !['automation', 'field', 'condition', 'node'].includes(item.kind) && (
                   <Button size={Size.Sm} type={Type.Flat} onClick={() => onResume(item.id, 'continue')}>
                     {item.kind === 'task' ? 'Завершить тестовую задачу' : item.kind === 'duration' ? 'Продвинуть виртуальное время' : 'Отправить тестовое событие'}
                   </Button>

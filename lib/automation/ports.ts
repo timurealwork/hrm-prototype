@@ -3,12 +3,12 @@ import { defaultOutputPorts, hasOutputBranches, inputPorts, ports, type Automati
 export type PortDirection = 'input' | 'output';
 
 export function portLabel(direction: PortDirection, index: number): string {
-  return `${direction === 'input' ? 'G' : 'E'}${index + 1}`;
+  return `${direction === 'input' ? 'Вход' : 'Выход'} ${index + 1}`;
 }
 
 export function canAddPort(node: AutomationNode, direction: PortDirection): boolean {
   return direction === 'input'
-    ? !['start', 'lead-created', 'field-changed', 'stage-changed'].includes(node.kind)
+    ? !['start', 'lead-created', 'field-changed', 'stage-changed'].includes(node.kind) && inputPorts(node).length > 0
     : node.kind !== 'end';
 }
 

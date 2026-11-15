@@ -21,14 +21,15 @@ import { validateAutomation } from './validate.ts';
 import type { StageDefinition } from '../hrm/model.ts';
 import { present } from '../hrm/custom-fields.ts';
 import { describeFieldValue, fieldWaitDescription, fieldWaitReady, sameFieldValue } from './field-wait.ts';
+import { eventMatchesActivation } from './standard-node.ts';
 
 type Frame = { group: string; joinId: string; branch: string; expected: number };
-export type Token = { nodeId: string; frames: Frame[]; automationVisit?: number; leadStep?: { groupIds: string[]; groupIndex: number; actionIndex: number } };
+export type Token = { nodeId: string; frames: Frame[]; activationState?: { initialValue?: unknown; accepted: boolean }; automationVisit?: number; automationStep?: number; leadStep?: { groupIds: string[]; groupIndex: number; actionIndex: number } };
 export type Pending = {
   id: string;
   nodeId: string;
   token: Token;
-  kind: 'duration' | 'event' | 'approval' | 'automation' | 'field' | 'task' | 'condition';
+  kind: 'duration' | 'event' | 'approval' | 'automation' | 'field' | 'task' | 'condition' | 'node';
   due?: number;
   event?: string;
   initialFieldValue?: unknown;
@@ -82,15 +83,20 @@ export function evaluate(group: ConditionGroup, lead: TestLead, processFields: P
         return Array.isArray(actual) ? !actual.includes(rule.value) : value !== rule.value;
       case 'contains':
         return value.toLowerCase().includes(rule.value.toLowerCase());
+      case 'notcontains':
+        return !value.toLowerCase().includes(rule.value.toLowerCase());
       case 'gt':
+      case 'gte':
       case 'lt':
+      case 'lte':
         if (!present(actual)) return false;
         { const type = processFields.find(field => field.value === rule.field)?.type;
           const left = type === 'money' && typeof actual === 'object' && actual && 'amount' in actual ? Number(actual.amount) : ['date', 'datetime', 'time'].includes(type ?? '') ? value : Number(value);
           const right = typeof left === 'number' ? Number(rule.value) : rule.value;
-          return rule.operator === 'gt' ? left > right : left < right;
+          return rule.operator === 'gt' ? left > right : rule.operator === 'gte' ? left >= right : rule.operator === 'lte' ? left <= right : left < right;
         }
       case 'in': return rule.value.split(',').map(item => item.trim()).some(item => Array.isArray(actual) ? actual.includes(item) : value === item);
+      case 'notin': return !rule.value.split(',').map(item => item.trim()).some(item => Array.isArray(actual) ? actual.includes(item) : value === item);
     }
   });
   return group.mode === 'and' ? results.every(Boolean) : results.some(Boolean);
@@ -159,9 +165,44 @@ function follow(run: Simulation, token: Token, edges: AutomationEdge[]) {
 }
 function changeStage(run: Simulation, stageId: string) {
   if (run.lead.stageId === stageId) return;
+  const fromStageId = run.lead.stageId;
   run.lead.stageId = stageId;
   run.stageVisit++;
-  wakeFieldChecks(run, 'stage');
+  wakeFieldChecks(run, 'stage', { kind: 'stage-changed', field: 'stage', fromStageId, toStageId: stageId, at: new Date(run.clock).toISOString() });
+}
+function activationReady(run: Simulation, node: AutomationNode, token: Token, event?: SimulationEvent): boolean {
+  const activation = node.config.activation;
+  if (!activation || token.activationState?.accepted) return true;
+  const isEntry = entryNodes(run.process)[0]?.id === node.id;
+  const current = activation.field === 'stage' ? run.lead.stageId : run.lead.fields[activation.field ?? ''];
+  token.activationState ??= { initialValue: structuredClone(current), accepted: false };
+  if (activation.event === 'field-changed' && activation.fieldMode === 'filled') token.activationState.accepted = present(current);
+  else if (isEntry && !event) token.activationState.accepted = !!run.context.transferred || eventMatchesActivation(activation, run.event);
+  else if (event && activation.event === 'field-changed') {
+    const field = (run.context.fields ?? fields).find(item => item.value === activation.field);
+    token.activationState.accepted = event.field === activation.field && !sameFieldValue(current, token.activationState.initialValue, field);
+  } else if (event) token.activationState.accepted = eventMatchesActivation(activation, event);
+  return token.activationState.accepted;
+}
+function waitOnNode(run: Simulation, node: AutomationNode, token: Token, message: string) {
+  run.pending.push({ id: `pending-${++run.sequence}`, nodeId: node.id, token: structuredClone(token), kind: 'node', message });
+  record(run, node.id, message);
+  run.log.at(-1)!.input = structuredClone(run.lead);
+  status(run);
+}
+function conditionDetails(run: Simulation, group: ConditionGroup): string {
+  return group.children.map(rule => {
+    if (rule.type === 'group') return `(${conditionDetails(run, rule)})`;
+    const field = (run.context.fields ?? fields).find(field => field.value === rule.field);
+    const actual = rule.field === 'stage' ? stageTitle(run, run.lead.stageId) : describeFieldValue(field, run.lead.fields[rule.field]);
+    const operator = operators.find(option => option.value === rule.operator)?.label ?? rule.operator;
+    if (['empty', 'filled'].includes(rule.operator)) return `«${fieldTitle(run, rule.field)}»: ${actual} · ${operator}`;
+    const target = (value: string) => rule.field === 'stage' ? stageTitle(run, value)
+      : field?.type === 'boolean' ? value === 'true' ? 'Да' : 'Нет'
+      : field?.type === 'money' ? value : describeFieldValue(field, value);
+    const expected = ['in', 'notin'].includes(rule.operator) ? rule.value.split(',').map(value => target(value.trim())).join(', ') : target(rule.value);
+    return `«${fieldTitle(run, rule.field)}»: ${actual} · ${operator} · ${expected}`;
+  }).join(group.mode === 'or' ? ' ИЛИ ' : ' И ');
 }
 function stageTitle(run: Simulation, id: string) {
   return run.context.stages?.find((stage) => stage.id === id)?.title ?? id;
@@ -267,14 +308,32 @@ export function stepSimulation(previous: Simulation): Simulation {
   try {
     switch (executionKind(node.kind)) {
       case 'lead': {
+        if (entryNodes(run.process)[0]?.id === node.id && node.config.activation && !token.activationState && !run.context.transferred && !eventMatchesActivation(node.config.activation, run.event)) {
+          run.status = 'stopped'; run.queue = []; record(run, node.id, 'Событие не соответствует триггеру. Процесс не запущен.'); return run;
+        }
+        if (!activationReady(run, node, token)) {
+          const activation = node.config.activation!;
+          waitOnNode(run, node, token, activation.event === 'field-changed'
+            ? `Ожидаем: «${fieldTitle(run, activation.field ?? '')}» — ${activation.fieldMode === 'filled' ? 'поле заполнено' : `следующее изменение; исходное значение: ${describeFieldValue((run.context.fields ?? fields).find(field => field.value === activation.field), token.activationState?.initialValue)}`}`
+            : 'Ожидаем подходящего перехода между этапами.');
+          return run;
+        }
         // Freeze matching groups for this visit; a resumed task continues with
         // the next action even when earlier actions changed condition fields.
         let progress = token.leadStep;
         if (!progress) {
-          const matching = (node.config.groups ?? []).filter(group => !group.condition?.children.length || evaluate(group.condition, run.lead, run.context.fields));
+          const matching = (node.config.groups ?? []).filter(group => {
+            const matches = !group.condition?.children.length || evaluate(group.condition, run.lead, run.context.fields);
+            record(run, node.id, `Группа «${group.title}»: ${matches ? 'подходит' : 'условия не выполнены'}. Проверка: ${group.condition ? conditionDetails(run, group.condition) : 'без условий'}`);
+            return matches;
+          });
           progress = { groupIds: (node.config.groupMode === 'all' ? matching : matching.slice(0, 1)).map(group => group.id), groupIndex: 0, actionIndex: 0 };
         }
         if (!progress.groupIds.length) {
+          if (node.config.onNoMatch === 'wait') {
+            waitOnNode(run, node, token, 'Ни одна группа не подошла. Ожидаем выполнения условий; первоначальный триггер уже принят.');
+            return run;
+          }
           selected = edges.filter(edge => outputBranch(node, edge.branch) === 'default');
           message = 'Ни одна группа не подошла. Выход «Иначе».';
           break;
@@ -296,7 +355,7 @@ export function stepSimulation(previous: Simulation): Simulation {
             }
           }
         }
-        selected = edges.filter(edge => groups.some(group => group.outputId === outputBranch(node, edge.branch)));
+        selected = edges.filter(edge => groups.some(group => group.outputPortId ? edge.branch === group.outputPortId : group.outputId === outputBranch(node, edge.branch)));
         delete token.leadStep;
         message = `Выполнены группы: ${groups.map(group => group.title).join(', ')}. Продолжаем по их выходам.`;
         break;
@@ -315,38 +374,46 @@ export function stepSimulation(previous: Simulation): Simulation {
       case 'automation': {
         const visitKey = JSON.stringify([node.id, run.stageVisit]);
         const pendingKey = JSON.stringify([node.id, token.automationVisit]);
-        if (run.fired.has(visitKey) || run.fired.has(pendingKey)) {
+        const resuming = token.automationStep !== undefined;
+        if (!resuming && (run.fired.has(visitKey) || run.fired.has(pendingKey))) {
           message = `«${node.title}» уже выполнена при этом прохождении этапа.`;
           break;
         }
         const stateBased = !!node.config.triggerMode;
         const outsideSourceStage = stateBased && entryNodes(run.process)[0].id === node.id
           && run.process.sourceStageId && run.process.sourceStageId !== run.lead.stageId;
-        if (outsideSourceStage || (!stateBased && !run.context.transferred && !node.config.triggers?.some((trigger) => matchesTrigger(run, trigger)))) {
+        if (!resuming && (outsideSourceStage || (!stateBased && !run.context.transferred && !node.config.triggers?.some((trigger) => matchesTrigger(run, trigger))))) {
           run.status = 'stopped';
           run.queue = [];
           selected = [];
           message = outsideSourceStage ? 'Лид находится вне этапа запуска.' : 'Ни один триггер не соответствует событию.';
           break;
         }
-        if (stateBased && !checkFields(run, node, token)) {
+        if (!resuming && stateBased && !checkFields(run, node, token)) {
           status(run);
           return run;
         }
-        if (!stateBased) record(run, node.id, 'Сработал один из триггеров автоматизации.');
+        if (!resuming && !stateBased) record(run, node.id, 'Сработал один из триггеров автоматизации.');
         run.fired.add(visitKey);
         if (token.automationVisit !== undefined) run.fired.add(pendingKey);
-        for (const [index, action] of (node.config.actions ?? []).entries()) {
+        const actions = node.config.actions ?? [];
+        for (let index = token.automationStep ?? 0; index < actions.length; index++) {
+          const action = actions[index];
           try {
             if (stateBased && action.action === 'stage-transition') (run.effects ??= []).push({ id: `effect-${++run.sequence}`, nodeId: node.id, config: structuredClone(action) });
             const result = stateBased && action.action === 'stage-transition'
               ? transition(run, action.stageId!)
-              : applyAction(run, { ...node, kind: 'action', config: action }, token);
+              : applyAction(run, { ...node, kind: 'action', config: action }, { ...token, automationStep: index + 1 });
             record(run, node.id, `Действие ${index + 1}. ${result}`);
+            if (action.action === 'task' && action.waitForTask) {
+              status(run);
+              return run;
+            }
           } catch (cause) {
             throw new Error(`Действие ${index + 1}. ${(cause as Error).message} Последующие действия не выполнены.`);
           }
         }
+        delete token.automationStep;
         message = 'Все действия автоматизации выполнены.';
         break;
       }
@@ -484,14 +551,14 @@ export function resumePending(
   if (!['waiting', 'running'].includes(previous.status)) return previous;
   const run = structuredClone(previous);
   const pending = run.pending.find((item) => item.id === pendingId);
-  if (!pending || ['automation', 'field', 'condition'].includes(pending.kind)) return previous;
+  if (!pending || ['automation', 'field', 'condition', 'node'].includes(pending.kind)) return previous;
   if ((pending.kind === 'approval') === (decision === 'continue')) return previous;
   run.pending = run.pending.filter((item) => item.id !== pendingId);
   if (pending.due) run.clock = Math.max(run.clock, pending.due);
   const edges = run.process.edges.filter(
     (edge) => edge.source === pending.nodeId && (pending.kind !== 'approval' || outputBranch(run.process.nodes.find(node => node.id === pending.nodeId)!, edge.branch) === decision),
   );
-  if (pending.kind === 'task' && pending.token.leadStep) run.queue.push(pending.token);
+  if (pending.kind === 'task' && (pending.token.leadStep || pending.token.automationStep !== undefined)) run.queue.push(pending.token);
   else follow(run, pending.token, edges);
   run.activeNodeId = pending.nodeId;
   record(
@@ -506,10 +573,17 @@ export function resumePending(
   status(run);
   return run;
 }
-function wakeFieldChecks(run: Simulation, field: string) {
+function wakeFieldChecks(run: Simulation, field: string, event?: SimulationEvent) {
   run.pending = run.pending.filter((item) => {
-    if (!['automation', 'field', 'condition'].includes(item.kind)) return true;
+    if (!['automation', 'field', 'condition', 'node'].includes(item.kind)) return true;
     const node = run.process.nodes.find((node) => node.id === item.nodeId);
+    if (item.kind === 'node') {
+      if (!node || !activationReady(run, node, item.token, event)) return true;
+      if (node.config.onNoMatch === 'wait' && !(node.config.groups ?? []).some(group => !group.condition?.children.length || evaluate(group.condition, run.lead, run.context.fields))) return true;
+      run.queue.push(item.token);
+      record(run, node.id, 'Ожидание завершено. Перепроверяем группы и выполняем действия в том же запуске.');
+      return false;
+    }
     if (item.kind === 'condition') {
       if (!node || !evaluate(node.config.condition!, run.lead, run.context.fields)) return true;
       follow(run, item.token, run.process.edges.filter(edge => edge.source === node.id));
@@ -540,8 +614,9 @@ export function updateSimulationStage(previous: Simulation, stageId: string): Si
 }
 function changeField(run: Simulation, field: string, value: Value) {
   if (sameFieldValue(run.lead.fields[field], value, (run.context.fields ?? fields).find(item => item.value === field))) return;
+  const oldValue = structuredClone(run.lead.fields[field]);
   run.lead.fields[field] = value;
-  wakeFieldChecks(run, field);
+  wakeFieldChecks(run, field, { kind: 'field-changed', field, oldValue, newValue: value, at: new Date(run.clock).toISOString() });
 }
 export function updateSimulationField(previous: Simulation, field: string, value: Value): Simulation {
   if (['error', 'stopped'].includes(previous.status) || field === 'stage' || sameFieldValue(previous.lead.fields[field], value, (previous.context.fields ?? fields).find(item => item.value === field)))

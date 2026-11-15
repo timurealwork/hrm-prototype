@@ -31,8 +31,8 @@ test('порты обычной ноды: добавление без лимит
   assert.equal(new Set(ports(node).map(port => port.id)).size, 101);
   assert.equal(inputPorts(node)[0].id, 'input');
   assert.equal(ports(node)[0].id, 'next');
-  assert.equal(inputPorts(node).at(-1)!.title, 'G101');
-  assert.equal(ports(node).at(-1)!.title, 'E101');
+  assert.equal(inputPorts(node).at(-1)!.title, 'Вход 101');
+  assert.equal(ports(node).at(-1)!.title, 'Выход 101');
   const process = graph(node);
   assert.deepEqual(validateAutomation(process, ['new']), []);
   assert.equal(connectionIssue(process, process.nodes[0].id, node.id, 'next', 'entry', inputPorts(node).at(-1)!.id), '');

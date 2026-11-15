@@ -19,7 +19,8 @@ export const blockKinds = [
 export type BlockKind = (typeof blockKinds)[number];
 export type EventKind = 'lead-created' | 'stage-changed' | 'field-changed' | 'field-filled' | 'time';
 export type ActionKind = 'set-field' | 'assign-owner' | 'stage-transition' | 'task' | 'notify';
-export type Operator = 'filled' | 'empty' | 'eq' | 'neq' | 'contains' | 'gt' | 'lt' | 'in';
+export type Operator = 'filled' | 'empty' | 'eq' | 'neq' | 'contains' | 'notcontains' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'notin';
+export type NodeActivation = { event: 'lead-created' | 'field-changed' | 'stage-changed'; field?: string; fieldMode?: 'filled' | 'changed'; fromStageId?: string; stageId?: string };
 export type Value = unknown;
 export type Predicate = { id: string; type: 'rule'; field: string; operator: Operator; value: string };
 export type ConditionGroup = {
@@ -28,7 +29,7 @@ export type ConditionGroup = {
   mode: 'and' | 'or';
   children: (Predicate | ConditionGroup)[];
 };
-export type TriggerConfig = { id: string; event?: EventKind; field?: string; scheduledAt?: string };
+export type TriggerConfig = { id: string; event?: EventKind; field?: string; scheduledAt?: string; fromStageId?: string; stageId?: string };
 export type ActionConfig = {
   id: string;
   action?: ActionKind;
@@ -43,6 +44,12 @@ export type ActionConfig = {
   creator?: string;
   deadline?: string;
   waitForTask?: boolean;
+  startsAt?: string;
+  endsAt?: string;
+  important?: boolean;
+  allowDeadlineChange?: boolean;
+  plannedMinutes?: number;
+  tags?: string[];
 };
 export type LeadGroup = {
   id: string;
@@ -50,8 +57,12 @@ export type LeadGroup = {
   condition?: ConditionGroup;
   actions: ActionConfig[];
   outputId: string;
+  outputPortId?: string;
 };
 export type BlockConfig = {
+  standard?: boolean;
+  activation?: NodeActivation;
+  onNoMatch?: 'else' | 'wait';
   groups?: LeadGroup[];
   groupMode?: 'first' | 'all';
   fallbackTitle?: string;
@@ -109,6 +120,7 @@ export type Automation = {
   id: string;
   name: string;
   sourceStageId?: string;
+  entryNodeId?: string;
   example?: { stages: StageDefinition[]; startStageId: string; fields: ProcessField[] };
   version: 1;
   nodes: AutomationNode[];
@@ -161,9 +173,13 @@ export const operators: { value: Operator; label: string }[] = [
   { value: 'eq', label: 'Равно' },
   { value: 'neq', label: 'Не равно' },
   { value: 'contains', label: 'Содержит' },
+  { value: 'notcontains', label: 'Не содержит' },
   { value: 'gt', label: 'Больше' },
+  { value: 'gte', label: 'Больше или равно' },
   { value: 'lt', label: 'Меньше' },
+  { value: 'lte', label: 'Меньше или равно' },
   { value: 'in', label: 'Входит в набор' },
+  { value: 'notin', label: 'Не входит в набор' },
 ];
 export const actionOptions: { value: ActionKind; label: string }[] = [
   { value: 'set-field', label: 'Изменить поле' },
@@ -173,7 +189,7 @@ export const actionOptions: { value: ActionKind; label: string }[] = [
   { value: 'notify', label: 'Отправить уведомление в HRM' },
 ];
 export const blockCatalog: Record<BlockKind, { title: string; description: string; tone: string }> = {
-  lead: { title: 'Лид', description: 'Группы условий, последовательные действия и выходы', tone: 'brand' },
+  lead: { title: 'Блок процесса', description: 'Триггер, условия и действия', tone: 'brand' },
   'lead-created': { title: 'Создан лид', description: 'Запуск при создании участия', tone: 'info' },
   'field-changed': { title: 'Изменено поле', description: 'Запуск при изменении значения', tone: 'info' },
   'stage-changed': { title: 'Смена этапа', description: 'Запуск при реальном переходе', tone: 'info' },
@@ -217,8 +233,9 @@ export function newLeadGroup(): LeadGroup {
   return { id: crypto.randomUUID(), title: 'Группа 1', actions: [], outputId: crypto.randomUUID() };
 }
 export const nodeLibrary: { title: string; kinds: BlockKind[] }[] = [
+  { title: 'Блок процесса', kinds: ['lead'] },
   { title: 'Триггеры', kinds: ['lead-created', 'field-changed', 'stage-changed'] },
-  { title: 'Работа с лидом', kinds: ['lead'] },
+  { title: 'Действия', kinds: ['assign-owner', 'notify', 'task', 'set-field', 'stage-transition'] },
   { title: 'Управление процессом', kinds: ['condition', 'switch', 'wait', 'parallel-split', 'parallel-join', 'end'] },
 ];
 export function createNode(kind: BlockKind, position: AutomationNode['position']): AutomationNode {
@@ -312,6 +329,7 @@ export function createAutomation(): Automation {
 }
 
 export function entryNodes(process: Automation): AutomationNode[] {
+  if (process.entryNodeId) return process.nodes.filter(node => node.id === process.entryNodeId);
   return process.nodes.filter(
     (node) =>
       node.kind === 'start' ||
@@ -330,12 +348,12 @@ export function executionKind(kind: BlockKind): BlockKind {
   return kind;
 }
 export function operatorsForType(type: ProcessField['type']): Operator[] {
-  if (type === 'stage') return ['filled', 'empty', 'eq', 'neq', 'in'];
+  if (type === 'stage') return ['filled', 'empty', 'eq', 'neq', 'in', 'notin'];
   if (['file', 'repeat', 'richtext'].includes(type)) return ['filled', 'empty'];
-  if (['number', 'money', 'date', 'datetime', 'time'].includes(type)) return ['filled', 'empty', 'eq', 'neq', 'gt', 'lt'];
+  if (['number', 'money', 'date', 'datetime', 'time'].includes(type)) return ['filled', 'empty', 'eq', 'neq', 'gt', 'gte', 'lt', 'lte'];
   if (['boolean', 'employee', 'entity', 'choice'].includes(type)) return ['filled', 'empty', 'eq', 'neq'];
-  if (type === 'enum') return ['filled', 'empty', 'eq', 'neq', 'in'];
-  return ['filled', 'empty', 'eq', 'neq', 'contains'];
+  if (type === 'enum') return ['filled', 'empty', 'eq', 'neq', 'in', 'notin'];
+  return ['filled', 'empty', 'eq', 'neq', 'contains', 'notcontains', 'in', 'notin'];
 }
 
 export function fieldToStageAutomation(field: string, stageId: string, stageTitle: string): Automation {

@@ -1,0 +1,31 @@
+'use client';
+import type { ReactNode } from 'react';
+import { Button, Color, Label, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { ArrowDown, ArrowUp, GripVertical, X } from 'lucide-react';
+
+/** One light rule block: badge, hint and close. Order controls appear only when siblings exist. */
+export function RuleSection({ label, description, tone = 'condition', framed = true, children, onRemove, dragKey, index = 0, onDropIndex, onUp, onDown, first, last }: {
+  label: string; description: string; tone?: 'condition' | 'action' | 'output'; framed?: boolean; children: ReactNode;
+  onRemove?: () => void; dragKey?: string; index?: number; onDropIndex?: (from: number) => void;
+  onUp?: () => void; onDown?: () => void; first?: boolean; last?: boolean;
+}) {
+  const movable = !!(onUp || onDown);
+  return <section className={`bp-rule-section bp-rule-section-${tone}${framed ? '' : ' bp-rule-section-plain'}`}
+    onDragOver={event => { if (dragKey && event.dataTransfer.types.includes('application/hrm-rule')) event.preventDefault(); }}
+    onDrop={event => {
+      if (!dragKey || !onDropIndex) return;
+      try { const value = JSON.parse(event.dataTransfer.getData('application/hrm-rule')); if (value.key === dragKey && Number.isInteger(value.index)) { event.preventDefault(); event.stopPropagation(); onDropIndex(value.index); } } catch { /* Other canvas drags are handled by React Flow. */ }
+    }}>
+    <header className="bp-rule-section-header">
+      {movable && dragKey && <Button iconOnly={GripVertical} size={Size.Sm} type={Type.Flat} color={Color.Secondary} aria-label={`Переместить ${label.toLowerCase()}`} title="Перетащите или используйте кнопки порядка" draggable onDragStart={event => { event.dataTransfer.setData('application/hrm-rule', JSON.stringify({ key: dragKey, index })); event.dataTransfer.effectAllowed = 'move'; event.stopPropagation(); }} />}
+      <Label size={Size.Xs} type={Type.Fill} color={tone === 'action' ? Color.Action : tone === 'output' ? Color.Secondary : Color.Info}>{label}</Label>
+      <Text variant="c1" className="bp-rule-section-description">{description}</Text>
+      {onRemove && <Button iconOnly={X} size={Size.Sm} type={Type.Flat} color={Color.Secondary} aria-label={`Удалить ${label.toLowerCase()}`} title={`Удалить ${label.toLowerCase()}`} onClick={onRemove} />}
+    </header>
+    <div className="bp-stack">{children}</div>
+    {movable && <div className="bp-row bp-rule-order">
+      <Button iconOnly={ArrowUp} size={Size.Sm} type={Type.Flat} color={Color.Secondary} aria-label={`${label}: выше`} title="Выше" disabled={first} onClick={onUp} />
+      <Button iconOnly={ArrowDown} size={Size.Sm} type={Type.Flat} color={Color.Secondary} aria-label={`${label}: ниже`} title="Ниже" disabled={last} onClick={onDown} />
+    </div>}
+  </section>;
+}

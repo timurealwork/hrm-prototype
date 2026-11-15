@@ -42,7 +42,7 @@ export function AutomationNode({
       <div className="automation-node-port-column" data-direction="input">
         {inputs.length > 0 && <Text className="automation-node-port-label" variant={TextVariant.B3} color={TextColor.Basic} shade={TextShade.Secondary}>Вход</Text>}
         {inputs.map((port, index) => <div className="automation-node-port-row" key={port.id}>
-          <Text className="automation-node-port-title" variant={TextVariant.B3} color={TextColor.Basic} shade={TextShade.Complementary} title={port.title}>G{index + 1}</Text>
+          <Text className="automation-node-port-title" variant={TextVariant.B3} color={TextColor.Basic} shade={TextShade.Complementary} title={port.title}>{port.title || `Вход ${index + 1}`}</Text>
           {port.handle}
         </div>)}
         {onAddInput && <AddPort direction="input" disabled={locked} onClick={onAddInput} />}
@@ -50,7 +50,7 @@ export function AutomationNode({
       <div className="automation-node-port-column" data-direction="output">
         {outputs.length > 0 && <Text className="automation-node-port-label" variant={TextVariant.B3} color={TextColor.Basic} shade={TextShade.Secondary}>Выход</Text>}
         {outputs.map((port, index) => <div className="automation-node-port-row" key={port.id}>
-          <Text className="automation-node-port-title" variant={TextVariant.B3} color={TextColor.Basic} shade={TextShade.Complementary} title={port.title}>E{index + 1}</Text>
+          <Text className="automation-node-port-title" variant={TextVariant.B3} color={TextColor.Basic} shade={TextShade.Complementary} title={port.title}>{port.title || `Выход ${index + 1}`}</Text>
           {port.handle}
         </div>)}
         {onAddOutput && <AddPort direction="output" disabled={locked} onClick={onAddOutput} />}

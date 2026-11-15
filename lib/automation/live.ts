@@ -8,6 +8,7 @@ import { resumePending, startSimulation, stepSimulation, updateSimulationField, 
 import { addCandidateToFunnel } from '../hrm/transfer.ts';
 import { validateAutomation } from './validate.ts';
 import { fieldWaitDescription, sameFieldValue } from './field-wait.ts';
+import { eventMatchesActivation } from './standard-node.ts';
 
 export const runStatuses = { running: 'Выполняется', waiting: 'Ожидает', completed: 'Завершён', error: 'Ошибка', stopped: 'Остановлен' };
 export function unpackRun(record: ProcessRun): Simulation { return { ...structuredClone(record.simulation), fired: new Set(record.simulation.fired) }; }
@@ -40,8 +41,10 @@ function matches(process: Automation, event: SimulationEvent, lead: LeadRecord):
   const root = entryNodes(process)[0];
   if (!root) return false;
   const config = root.config;
+  if (root.kind === 'lead') return !!config.activation && eventMatchesActivation(config.activation, event);
   if (root.kind === 'start') return event.kind === 'lead-created';
-  if (root.kind === 'automation') return config.triggerMode ? ['lead-created', 'field-changed', 'stage-changed'].includes(event.kind) : !!config.triggers?.some(trigger => trigger.event === event.kind && (!trigger.field || trigger.field === event.field));
+  if (root.kind === 'automation') return config.triggerMode ? ['lead-created', 'field-changed', 'stage-changed'].includes(event.kind) : !!config.triggers?.some(trigger => trigger.event === event.kind && (!trigger.field || trigger.field === event.field)
+    && (!trigger.fromStageId || trigger.fromStageId === event.fromStageId) && (!trigger.stageId || trigger.stageId === event.toStageId));
   return executionKind(root.kind) === 'trigger' && config.event === event.kind && (!config.field || config.field === event.field)
     && (!config.fromStageId || config.fromStageId === event.fromStageId) && (!config.stageId || config.stageId === event.toStageId);
 }
@@ -140,7 +143,7 @@ export function reconcileAutomations(before: HrmState, state: HrmState, detectCh
           }
           continue;
         }
-        if (entryNodes(process)[0]?.kind === 'automation' && entryNodes(process)[0].config.triggerMode && Object.values(state.runs).some(run => run.leadId === lead.id && run.automationId === process.id && ['running', 'waiting'].includes(run.simulation.status))) continue;
+        if ((entryNodes(process)[0]?.kind === 'lead' || entryNodes(process)[0]?.kind === 'automation' && entryNodes(process)[0].config.triggerMode) && Object.values(state.runs).some(run => run.leadId === lead.id && run.automationId === process.id && ['running', 'waiting'].includes(run.simulation.status))) continue;
         handledTriggers.add(triggerKey);
         const id = crypto.randomUUID();
         try {

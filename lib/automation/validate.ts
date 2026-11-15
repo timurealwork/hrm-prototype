@@ -37,16 +37,16 @@ export function validateConditions(group: ConditionGroup, depth = 0, processFiel
       return ['Выберите поле и оператор.'];
     if (['filled', 'empty'].includes(rule.operator)) return [];
     if (!rule.value.trim()) return ['Укажите значение условия.'];
-    if (field.type === 'stage' && stageIds && (rule.operator === 'in' ? rule.value.split(',').map(value => value.trim()) : [rule.value]).some(value => !stageIds.includes(value))) return ['Этап в условии удалён или недоступен; выберите существующий этап.'];
+    if (field.type === 'stage' && stageIds && (['in', 'notin'].includes(rule.operator) ? rule.value.split(',').map(value => value.trim()) : [rule.value]).some(value => !stageIds.includes(value))) return ['Этап в условии удалён или недоступен; выберите существующий этап.'];
     if (
-      ['gt', 'lt'].includes(rule.operator) &&
+      ['gt', 'gte', 'lt', 'lte'].includes(rule.operator) &&
       (['number', 'money'].includes(field.type) && !Number.isFinite(Number(rule.value)))
     )
       return ['Числовое сравнение требует числовое поле и значение.'];
     if (field.type === 'number' && !Number.isFinite(Number(rule.value)))
       return ['Укажите числовое значение.'];
     if (field.definition && ['date', 'datetime', 'time', 'boolean', 'enum', 'choice', 'email', 'url'].includes(field.type)) {
-      const values = rule.operator === 'in' ? rule.value.split(',').map(value => value.trim()) : [rule.value];
+      const values = ['in', 'notin'].includes(rule.operator) ? rule.value.split(',').map(value => value.trim()) : [rule.value];
       for (const value of values) {
         const error = validateFieldValue({ ...field.definition, multiple: false, required: false }, field.type === 'boolean' ? value === 'true' ? true : value === 'false' ? false : value : value, false);
         if (error) return [error];
@@ -101,6 +101,13 @@ export function validateAutomation(
   if (process.sourceStageId && !stageIds.includes(process.sourceStageId))
     add('Этап запуска удалён из воронки.');
   const starts = entryNodes(process);
+  if (process.entryNodeId) {
+    const entry = starts[0];
+    if (entry && !['lead', 'start', 'trigger', 'automation', 'lead-created', 'field-changed', 'stage-changed'].includes(entry.kind)) add('Выберите событийный блок как точку запуска.', entry.id);
+    if (entry && process.edges.some(edge => edge.target === entry.id)) add('Точка запуска не может иметь входящие связи.', entry.id);
+    if (entry?.kind === 'lead' && !entry.config.activation) add('Выберите триггер точки запуска.', entry.id);
+  }
+  for (const node of process.nodes) if (node.kind === 'lead' && node.config.activation?.event === 'lead-created' && starts[0]?.id !== node.id) add('«Создан лид» доступен только в точке запуска.', node.id);
   if (starts.length !== 1)
     add('Укажите одну точку запуска — начало или триггер без входящих связей.', starts[0]?.id);
   if (!process.nodes.some((node) => node.kind === 'end')) add('Добавьте блок «Завершение».');
@@ -143,10 +150,13 @@ export function validateAutomation(
     }
     if (node.inputs?.length && ['start', 'lead-created', 'field-changed', 'stage-changed'].includes(node.kind)) fail('точка запуска не принимает входы.');
     if (node.outputs?.length && node.kind === 'end') fail('завершение не имеет выходов.');
-    if (node.inputs && !node.inputs.length && inputPorts({ ...node, inputs: undefined }).length) fail('добавьте минимум один вход.');
+    if (node.inputs && !node.inputs.length && inputPorts({ ...node, inputs: undefined }).length && node.id !== starts[0]?.id) fail('добавьте минимум один вход.');
     if (node.outputs && !node.outputs.length && defaultOutputPorts(node).length) fail('добавьте минимум один выход.');
     if (hasOutputBranches(node)) for (const port of ports(node)) {
       if (!defaultOutputPorts(node).some(branch => branch.id === outputBranch(node, port.id))) fail(`выберите результат для выхода «${port.title}».`);
+    }
+    if (node.kind === 'lead') for (const group of node.config.groups ?? []) {
+      if (group.outputPortId && !ports(node).some(port => port.id === group.outputPortId && outputBranch(node, port.id) !== 'default')) fail(`выход группы «${group.title}» удалён; выберите существующий выход.`);
     }
     if (node.kind === 'parallel-join' && node.inputs) for (const port of node.inputs) if (!process.edges.some(edge => edge.target === node.id && (edge.targetPort ?? 'input') === port.id)) fail(`подключите вход «${port.title}».`);
     if (!node.title.trim()) fail('введите название блока.');
@@ -214,6 +224,14 @@ function configIssues(
   const fail = (message: string) => messages.push(message);
   const validField = (field?: string) => processFields.some((item) => item.value === field);
   if (kind === 'lead') {
+    if (config.standard && !config.activation && !config.groups?.some(group => group.actions.length || group.condition?.children.length)) fail('добавьте триггер, условие или действие.');
+    if (config.onNoMatch && !['else', 'wait'].includes(config.onNoMatch)) fail('выберите поведение при невыполненных условиях.');
+    if (config.activation) {
+      if (!['lead-created', 'field-changed', 'stage-changed'].includes(config.activation.event)) fail('выберите поддерживаемый триггер.');
+      for (const message of configIssues('trigger', config.activation, stageIds, processFields)) fail(`Триггер: ${message}`);
+      if (config.activation.event === 'field-changed' && config.activation.field === 'stage') fail('для этапа используйте триггер «Смена этапа».');
+      if (config.activation.fieldMode && !['filled', 'changed'].includes(config.activation.fieldMode)) fail('выберите режим проверки поля.');
+    }
     if (config.groupMode && !['first', 'all'].includes(config.groupMode)) fail('выберите режим выполнения групп.');
     if (!config.groups?.length) fail('добавьте группу действий.');
     const groups = config.groups ?? [];
@@ -239,6 +257,10 @@ function configIssues(
   if (originalKind === 'parallel-join' && config.joinMode && !['and', 'or'].includes(config.joinMode)) fail('выберите И или ИЛИ.');
   if (kind === 'trigger') {
     if (!config.event) fail('выберите событие.');
+    if (config.event === 'stage-changed') {
+      if (config.fromStageId && !stageIds.includes(config.fromStageId)) fail('исходный этап события удалён или недоступен.');
+      if (config.stageId && !stageIds.includes(config.stageId)) fail('целевой этап события удалён или недоступен.');
+    }
     if (['field-changed', 'field-filled'].includes(config.event ?? '') && !validField(config.field))
       fail('выберите поле события.');
     if (config.event === 'time' && !Number.isFinite(Date.parse(config.scheduledAt ?? '')))
@@ -259,7 +281,7 @@ function configIssues(
     if (!config.action) fail('выберите действие.');
     if (config.action === 'set-field') {
       if (!validField(config.field)) fail('выберите поле.');
-      if (config.field === 'age' && (!config.value?.trim() || !Number.isFinite(Number(config.value))))
+      if (config.field === 'age' && (config.typedValue !== undefined ? typeof config.typedValue !== 'number' || !Number.isFinite(config.typedValue) : !config.value?.trim() || !Number.isFinite(Number(config.value))))
         fail('возраст должен быть числом.');
       if (config.field === 'stage' && !stageIds.includes(config.value ?? ''))
         fail('выберите существующий этап.');
@@ -312,7 +334,7 @@ function configIssues(
       }
     }
     for (const [index, action] of (config.actions ?? []).entries())
-      for (const message of configIssues('action', action, stageIds, processFields))
+      for (const message of configIssues(action.action === 'task' || action.action === 'notify' ? action.action : 'action', action, stageIds, processFields))
         fail(`Действие ${index + 1}: ${message}`);
   }
   return messages;

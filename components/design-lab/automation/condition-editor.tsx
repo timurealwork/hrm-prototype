@@ -1,126 +1,47 @@
 'use client';
-import { Button, Color, Size, Type } from '@games-alabuga/ui-kit-dev-redesign';
-import { fields, newGroup, newRule, operators, operatorsForType, type ConditionGroup, type ProcessField } from '@/lib/automation/model';
+import { Button, Size, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Plus } from 'lucide-react';
+import { fields, newGroup, newRule, operators, operatorsForType, type ConditionGroup, type Operator, type ProcessField } from '@/lib/automation/model';
 import { FieldValueEditor } from '../field-value-editor';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import type { StageDefinition } from '@/lib/hrm/model';
-import { Choice } from '../kit-field';
+import { EditorChoice, EditorInput, fieldChoices } from './editor-field';
+import { RuleSection } from './rule-section';
 
-export function ConditionEditor({
-  group,
-  onChange,
-  depth = 0,
-  processFields = fields,
-  stages = [],
-}: {
-  group: ConditionGroup;
-  onChange: (group: ConditionGroup) => void;
-  depth?: number;
-  processFields?: ProcessField[];
-  stages?: StageDefinition[];
+export function ConditionEditor({ group, onChange, depth = 0, embedded = false, processFields = fields, stages = [] }: {
+  group: ConditionGroup; onChange: (group: ConditionGroup) => void; depth?: number; embedded?: boolean; processFields?: ProcessField[]; stages?: StageDefinition[];
 }) {
   const { state } = useHrm();
-  return (
-    <div className="bp-condition-group">
-      <Choice
-        label="Объединить условия"
-        value={group.mode}
-        options={[
-          { value: 'and', label: 'Все условия — И' },
-          { value: 'or', label: 'Любое условие — ИЛИ' },
-        ]}
-        onChange={(mode) => onChange({ ...group, mode: mode as 'and' | 'or' })}
-      />
-      {group.children.map((child) => (
-        <div key={child.id} className="bp-condition-rule">
-          {child.type === 'group' ? (
-            <ConditionEditor
-              depth={depth + 1}
-              processFields={processFields}
-              stages={stages}
-              group={child}
-              onChange={(next) =>
-                onChange({
-                  ...group,
-                  children: group.children.map((item) => (item.id === child.id ? next : item)),
-                })
-              }
-            />
-          ) : (
-            <>
-              <Choice
-                label="Поле"
-                value={child.field}
-                options={processFields}
-                onChange={(field) =>
-                  onChange({
-                    ...group,
-                    children: group.children.map((item) =>
-                      item.id === child.id ? { ...child, field, operator: 'filled', value: '' } : item,
-                    ),
-                  })
-                }
-              />
-              <Choice
-                label="Сравнение"
-                value={child.operator}
-                options={operators.filter(operator => operatorsForType(processFields.find(field => field.value === child.field)?.type ?? 'text').includes(operator.value))}
-                onChange={(operator) =>
-                  onChange({
-                    ...group,
-                    children: group.children.map((item) =>
-                      item.id === child.id ? { ...child, operator: operator as typeof child.operator } : item,
-                    ),
-                  })
-                }
-              />
-              {!['filled', 'empty'].includes(child.operator) && (
-                <FieldValueEditor
-                  label="Значение"
-                  state={state}
-                  definition={{ ...(processFields.find(field => field.value === child.field)?.definition ?? { id: child.field, key: child.field, label: 'Значение', type: processFields.find(field => field.value === child.field)?.type === 'number' ? 'number' : 'text', scope: 'lead', source: 'system', section: '' }), ...(processFields.find(field => field.value === child.field)?.type === 'money' ? { type: 'number' as const } : {}), ...(child.field === 'stage' ? { type: 'enum' as const, choices: stages.map(stage => ({ id: stage.id, label: stage.title })) } : {}), required: false, multiple: child.operator === 'in' }}
-                  value={child.operator === 'in' ? child.value.split(',').filter(Boolean) : processFields.find(field => field.value === child.field)?.type === 'boolean' ? child.value === 'true' ? true : child.value === 'false' ? false : null : ['number', 'money'].includes(processFields.find(field => field.value === child.field)?.type ?? '') ? child.value === '' ? null : Number(child.value) : child.value}
-                  onChange={(value) =>
-                    onChange({
-                      ...group,
-                      children: group.children.map((item) =>
-                        item.id === child.id ? { ...child, value: Array.isArray(value) ? value.join(',') : value == null ? '' : String(value) } : item,
-                      ),
-                    })
-                  }
-                />
-              )}
-            </>
-          )}
-          <Button
-            size={Size.Xs}
-            type={Type.Flat}
-            color={Color.Danger}
-            onClick={() =>
-              onChange({ ...group, children: group.children.filter((item) => item.id !== child.id) })
-            }
-          >
-            Удалить условие
-          </Button>
-        </div>
-      ))}
-      <div className="bp-row">
-        <Button
-          size={Size.Xs}
-          type={Type.Flat}
-          onClick={() => onChange({ ...group, children: [...group.children, newRule()] })}
-        >
-          + Условие
-        </Button>
-        <Button
-          size={Size.Xs}
-          type={Type.Flat}
-          disabled={depth >= 7}
-          onClick={() => onChange({ ...group, children: [...group.children, newGroup()] })}
-        >
-          + Группа
-        </Button>
-      </div>
+  const several = group.children.length > 1;
+  function move(from: number, to: number) {
+    if (from < 0 || from >= group.children.length || to < 0 || to >= group.children.length || from === to) return;
+    const children = [...group.children]; children.splice(to, 0, children.splice(from, 1)[0]); onChange({ ...group, children });
+  }
+  return <div className="bp-stack bp-conditions">
+    {several && <EditorChoice label="Объединить условия" value={group.mode} options={[{ value: 'and', label: 'Все условия — И' }, { value: 'or', label: 'Любое условие — ИЛИ' }]} onChange={mode => onChange({ ...group, mode: mode as 'and' | 'or' })} />}
+    {group.children.map((child, index) => {
+      const field = child.type === 'rule' ? processFields.find(item => item.value === child.field) : undefined;
+      const set = (patch: Record<string, unknown>) => onChange({ ...group, children: group.children.map(item => item.id === child.id ? { ...child, ...patch } as typeof child : item) });
+      const setMembership = child.type === 'rule' && ['in', 'notin'].includes(child.operator);
+      return <RuleSection key={child.id} framed={!embedded} label={child.type === 'group' ? 'ГРУППА' : 'ЕСЛИ'} description={child.type === 'group' ? 'Вложенные условия проверяются вместе' : 'Если выполнилось — действие запускается'} tone="condition"
+        dragKey={several ? `conditions:${group.id}` : undefined} index={index} onDropIndex={from => move(from, index)}
+        first={index === 0} last={index === group.children.length - 1} onUp={several ? () => move(index, index - 1) : undefined} onDown={several ? () => move(index, index + 1) : undefined}
+        onRemove={() => onChange({ ...group, children: group.children.filter(item => item.id !== child.id) })}>
+        {child.type === 'group' ? <ConditionEditor embedded depth={depth + 1} processFields={processFields} stages={stages} group={child} onChange={next => onChange({ ...group, children: group.children.map(item => item.id === child.id ? next : item) })} /> : <>
+          <EditorChoice label="Поле" value={child.field} options={fieldChoices(processFields)} onChange={next => set({ field: next, operator: 'filled', value: '' })} />
+          <EditorChoice label="Оператор" value={child.operator} disabled={!field} options={operators.filter(operator => field && operatorsForType(field.type).includes(operator.value))} onChange={operator => set({ operator: operator as Operator, value: '' })} />
+          {field && !['filled', 'empty', ''].includes(child.operator) && (setMembership && !['enum', 'choice', 'stage'].includes(field.type)
+            ? <EditorInput label="Значения через запятую" value={child.value} onChange={event => set({ value: event.target.value })} />
+            : <FieldValueEditor size={Size.Sm} label="Значение" state={state}
+              definition={{ ...(field.definition ?? { id: field.value, key: field.value, label: field.label, type: field.type === 'stage' ? 'enum' : field.type, scope: 'lead', source: 'system', section: '' }), ...(field.type === 'money' ? { type: 'number' as const } : {}), ...(field.type === 'stage' ? { type: 'enum' as const, choices: stages.map(stage => ({ id: stage.id, label: stage.title })) } : {}), required: false, multiple: setMembership }}
+              value={setMembership ? child.value.split(',').filter(Boolean) : field.type === 'boolean' ? child.value === 'true' ? true : child.value === 'false' ? false : null : ['number', 'money'].includes(field.type) ? child.value === '' ? null : Number(child.value) : child.value}
+              onChange={value => set({ value: Array.isArray(value) ? value.join(',') : value == null ? '' : String(value) })} />)}
+        </>}
+      </RuleSection>;
+    })}
+    <div className="bp-row">
+      <Button size={Size.Sm} type={Type.Flat} iconLeft={Plus} onClick={() => onChange({ ...group, children: [...group.children, { ...newRule(), field: '', operator: '' as Operator }] })}>Условие</Button>
+      <Button size={Size.Sm} type={Type.Flat} iconLeft={Plus} disabled={depth >= 7} onClick={() => onChange({ ...group, children: [...group.children, { ...newGroup(), children: [] }] })}>Группа условий</Button>
     </div>
-  );
+  </div>;
 }

@@ -27,7 +27,7 @@ export function FilterSelect({ label, value, options, onChange, textValue = fals
   }
   return <Select label={label} size={size} disabled={disabled} error={error} hintError={hintError} value={value} options={options} clearable={false}
     open={open} onOpenChange={next => { setOpen(next); setQuery(''); }} onValueChange={next => { if (next !== null) onChange(next); }}>
-    <SelectTrigger size={size} error={error} isFilled={!!selected}>{ariaLabel && <span className="sr-only">{ariaLabel} </span>}<SelectValue placeholder={placeholder} isFilled={!!selected}>{textValue ? selected?.label : selected?.content ?? selected?.label}</SelectValue></SelectTrigger>
+    <SelectTrigger size={size} error={error} isFilled={!!selected}>{ariaLabel && <span className="sr-only">{ariaLabel} </span>}<SelectValue placeholder={placeholder} isFilled={!!selected}>{selected ? <span title={selected.label}>{textValue ? selected.label : selected.content ?? selected.label}</span> : undefined}</SelectValue></SelectTrigger>
     <Popover.Content align="start" side="bottom" sideOffset={4} data-width={popoverWidth} matchTriggerWidth={false} className={['lab-select-popover', contentClassName].filter(Boolean).join(' ')} aria-label={`Выбор — ${searchLabel}`}>
       <Popover.Surface className="lab-filter-options" search={{ value: query, onValueChange: setQuery, onClear: () => setQuery(''),
         placeholder: 'Поиск', 'aria-label': `Поиск — ${searchLabel}`, autoFocus: true,

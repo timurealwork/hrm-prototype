@@ -107,7 +107,7 @@ test('ожидание до даты пропускает прошедшую д�
   assert.equal(run(process).status, 'completed');
 });
 
-test('редактор объединяет старые действия в Лид, сохраняя опубликованный снимок', () => {
+test('редактор адаптирует старые действия без склеивания нод, сохраняя опубликованный снимок', () => {
   const process = createAutomation(); const [start, , end] = process.nodes;
   const first = createNode('assign-owner', { x: 0, y: 0 }); first.config.owner = 'HR';
   const second = createNode('action', { x: 0, y: 0 }); second.config = { action: 'notify', message: 'Привет' };
@@ -115,9 +115,10 @@ test('редактор объединяет старые действия в Л�
   process.edges = process.nodes.slice(1).map((node, index) => ({ id: String(index), source: process.nodes[index].id, target: node.id, branch: 'next', title: '' }));
   process.published = structuredClone(process);
   const copy = editorDraft(process);
-  assert.equal(copy.nodes.length, 3);
+  assert.equal(copy.nodes.length, 4);
   assert.equal(copy.nodes[1].kind, 'lead');
-  assert.equal(copy.nodes[1].config.groups![0].actions.length, 2);
+  assert.equal(copy.nodes[1].config.groups![0].actions.length, 1);
+  assert.equal(copy.nodes[2].config.groups![0].actions.length, 1);
   assert.deepEqual(copy.published, process.published);
   assert.deepEqual(validateAutomation(copy, ['new', 'interview']), []);
   assert.deepEqual(run(copy).lead.notifications, run(process).lead.notifications);
@@ -161,7 +162,7 @@ test('реальная нода Лид сохраняет задачу, ждёт
   assert.equal(task.assignee, REVIEW_OWNER);
   assert.equal(Object.values(state.notifications!).length, 0);
   assert.equal(Object.values(state.runs!)[0].simulation.status, 'waiting');
-  assert.ok(fieldDependencies(state, RESULT_FIELD).some(item => item.includes('Лид')));
+  assert.ok(fieldDependencies(state, RESULT_FIELD).some(item => item.endsWith(`/ ${process.nodes[1].title}`)));
   const hydrated: ReturnType<typeof migrateLegacy> = JSON.parse(JSON.stringify(state));
   const before = structuredClone(hydrated);
   completeTask(hydrated, task.id); reconcileAutomations(before, hydrated);

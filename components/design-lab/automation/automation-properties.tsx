@@ -1,5 +1,6 @@
 'use client';
-import { Button, Color, Segmented, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, Segmented, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Plus } from 'lucide-react';
 import {
   actionOptions,
   eventOptions,
@@ -10,7 +11,9 @@ import {
   type ProcessField,
 } from '@/lib/automation/model';
 import type { StageDefinition } from '@/lib/hrm/model';
-import { Choice } from '../kit-field';
+import { EditorChoice, EditorInput, fieldChoices } from './editor-field';
+import { LeadActionEditor } from './lead-properties';
+import { RuleSection } from './rule-section';
 
 export function AutomationProperties({
   config,
@@ -26,142 +29,116 @@ export function AutomationProperties({
   const triggers = config.triggers ?? [];
   const actions = config.actions ?? [];
   const stageOptions = stages.map((stage) => ({ value: stage.id, label: stage.title }));
-  const hasLegacyTriggers = triggers.some((trigger) => trigger.event && trigger.event !== 'field-filled');
+  const onlyFilledTriggers = triggers.length > 0 && triggers.every((trigger) => trigger.event === 'field-filled');
   function setTriggers(next: TriggerConfig[]) {
-    const legacy = next.some((trigger) => trigger.event && trigger.event !== 'field-filled');
-    onChange({ ...config, triggers: next, triggerMode: legacy ? undefined : (config.triggerMode ?? 'or') });
+    const onlyFilled = next.length > 0 && next.every((trigger) => trigger.event === 'field-filled');
+    onChange({ ...config, triggers: next, triggerMode: onlyFilled ? (config.triggerMode ?? 'or') : undefined });
   }
   function triggerChange(id: string, patch: Partial<TriggerConfig>) {
     setTriggers(triggers.map((trigger) => (trigger.id === id ? { ...trigger, ...patch } : trigger)));
   }
-  function actionChange(id: string, patch: Partial<ActionConfig>) {
+  function actionChange(next: ActionConfig) {
     onChange({
       ...config,
-      actions: actions.map((action) => (action.id === id ? { ...action, ...patch } : action)),
+      actions: actions.map((action) => (action.id === next.id ? next : action)),
     });
   }
+  function moveAction(index: number, direction: -1 | 1) {
+    const next = [...actions];
+    const target = index + direction;
+    [next[index], next[target]] = [next[target], next[index]];
+    onChange({ ...config, actions: next });
+  }
   return (
-    <div className="bp-stack">
-      <Text weight="bold">Когда</Text>
-      {triggers.length > 1 && !hasLegacyTriggers && (
-        <Segmented
+    <div className="bp-stack bp-node-rules">
+      <section className="bp-stack" aria-label="Триггеры">
+        <div className="bp-section-copy">
+          <Text as="h3" variant="b2" weight="medium">Когда</Text>
+          <Text variant="c1" className="bp-rule-hint">Событие, после которого выполняются действия</Text>
+        </div>
+        {triggers.length > 1 && onlyFilledTriggers && (
+          <Segmented
+            size={Size.Sm}
+            value={config.triggerMode ?? 'or'}
+            options={triggerModes}
+            onChange={(triggerMode) => onChange({ ...config, triggerMode })}
+          />
+        )}
+        {triggers.length > 1 && !onlyFilledTriggers && <Text variant="c1" className="bp-rule-hint">Действия запускаются при любом из выбранных событий. Объединение «И» доступно для проверок заполненности полей.</Text>}
+        {triggers.map((trigger) => {
+          const eventLabel = eventOptions.find((option) => option.value === trigger.event)?.label ?? 'Выберите тип';
+          return (
+            <RuleSection key={trigger.id} label="ТРИГГЕР" description={eventLabel} tone="condition" onRemove={() => setTriggers(triggers.filter((item) => item.id !== trigger.id))}>
+              <EditorChoice
+                label="Тип триггера"
+                value={trigger.event ?? ''}
+                options={eventOptions}
+                placeholder="Выберите тип триггера"
+                onChange={(event) => setTriggers(triggers.map((item) => item.id === trigger.id ? { id: item.id, event: event as TriggerConfig['event'] || undefined } : item))}
+              />
+              {(trigger.event === 'field-filled' || trigger.event === 'field-changed') && (
+                <EditorChoice
+                  label="Поле"
+                  value={trigger.field ?? ''}
+                  options={fieldChoices(fields.filter((field) => field.value !== 'stage'))}
+                  onChange={(field) => triggerChange(trigger.id, { field })}
+                />
+              )}
+              {trigger.event === 'lead-created' && <Text variant="c1" className="bp-rule-hint">Срабатывает при создании лида. Дополнительные настройки не требуются.</Text>}
+              {trigger.event === 'field-changed' && <Text variant="c1" className="bp-rule-hint">Срабатывает при фактическом изменении выбранного поля. Сохранение того же значения не запускает действия.</Text>}
+              {trigger.event === 'stage-changed' && <>
+                <EditorChoice label="Исходный этап" value={trigger.fromStageId ?? ''} options={[{ value: '', label: 'Любой этап' }, ...stageOptions]} onChange={(fromStageId) => triggerChange(trigger.id, { fromStageId: fromStageId || undefined })} />
+                <EditorChoice label="Целевой этап" value={trigger.stageId ?? ''} options={[{ value: '', label: 'Любой этап' }, ...stageOptions]} onChange={(stageId) => triggerChange(trigger.id, { stageId: stageId || undefined })} />
+              </>}
+              {trigger.event === 'time' && <EditorInput label="Дата и время запуска" type="datetime-local" value={trigger.scheduledAt ?? ''} onChange={(event) => triggerChange(trigger.id, { scheduledAt: event.target.value })} />}
+            </RuleSection>
+          );
+        })}
+        <Button
           size={Size.Sm}
-          value={config.triggerMode ?? 'or'}
-          options={triggerModes}
-          onChange={(triggerMode) => onChange({ ...config, triggerMode })}
-        />
-      )}
-      {triggers.map((trigger, index) => (
-        <div className="bp-condition-rule" key={trigger.id}>
-          <Text weight="bold">
-            {index + 1}. {eventOptions.find((option) => option.value === trigger.event)?.label ?? 'Поле заполнено'}
-          </Text>
-          {(!trigger.event || trigger.event === 'field-filled' || trigger.event === 'field-changed') && (
-            <Choice
-              label="Поле"
-              value={trigger.field ?? ''}
-              options={fields}
-              disabled={trigger.event === 'field-changed'}
-              onChange={(field) => triggerChange(trigger.id, { field, event: 'field-filled' })}
-            />
-          )}
-          {trigger.event === 'time' && <Text>{trigger.scheduledAt}</Text>}
-          <Button
-            size={Size.Xs}
-            type={Type.Flat}
-            color={Color.Danger}
-            onClick={() =>
-              setTriggers(triggers.filter((item) => item.id !== trigger.id))
-            }
-          >
-            Удалить триггер
-          </Button>
+          type={Type.Flat}
+          iconLeft={Plus}
+          onClick={() => setTriggers([...triggers, { id: crypto.randomUUID() }])}
+        >
+          Триггер
+        </Button>
+      </section>
+      <div className="bp-divider" role="separator" />
+      <section className="bp-stack" aria-label="Действия">
+        <div className="bp-section-copy">
+          <Text as="h3" variant="b2" weight="medium">Тогда</Text>
+          <Text variant="c1" className="bp-rule-hint">Выполнить действия по порядку</Text>
         </div>
-      ))}
-      <Button
-        size={Size.Sm}
-        type={Type.Flat}
-        onClick={() =>
-          setTriggers([...triggers, { id: crypto.randomUUID(), event: 'field-filled' }])
-        }
-      >
-        Добавить триггер
-      </Button>
-      <div className="bp-divider" />
-      <Text weight="bold">Тогда</Text>
-      <Text>Выполнить действия по порядку</Text>
-      {actions.map((action, index) => (
-        <div className="bp-condition-rule" key={action.id}>
-          <Text weight="bold">
-            {index + 1}. {actionOptions.find((option) => option.value === action.action)?.label ?? 'Перевести на этап'}
-          </Text>
-          {(!action.action || action.action === 'stage-transition') && (
-            <Choice
-              label="Целевой этап"
-              value={action.stageId ?? ''}
-              options={stageOptions}
-              onChange={(stageId) => actionChange(action.id, { stageId, action: 'stage-transition' })}
-            />
-          )}
-          {action.owner && <Text>{action.owner}</Text>}
-          {action.message && <Text>{action.message}</Text>}
-          {action.action === 'set-field' && (
-            <Text>
-              {fields.find((field) => field.value === action.field)?.label ?? action.field}
-              {' — '}
-              {stageOptions.find((stage) => stage.value === action.value)?.label ?? action.value}
-            </Text>
-          )}
-          <div className="bp-row">
-            <Button
-              size={Size.Xs}
-              type={Type.Flat}
-              disabled={index === 0}
-              onClick={() => {
-                const next = [...actions];
-                [next[index - 1], next[index]] = [next[index], next[index - 1]];
-                onChange({ ...config, actions: next });
-              }}
+        {actions.map((action, index) => {
+          const actionLabel = actionOptions.find((option) => option.value === action.action)?.label ?? 'Выберите тип';
+          return (
+            <RuleSection
+              key={action.id}
+              label="ДЕЙСТВИЕ"
+              description={actionLabel}
+              tone="action"
+              onRemove={() => onChange({ ...config, actions: actions.filter((item) => item.id !== action.id) })}
+              onUp={actions.length > 1 ? () => moveAction(index, -1) : undefined}
+              onDown={actions.length > 1 ? () => moveAction(index, 1) : undefined}
+              first={index === 0}
+              last={index === actions.length - 1}
             >
-              Выше
-            </Button>
-            <Button
-              size={Size.Xs}
-              type={Type.Flat}
-              disabled={index === actions.length - 1}
-              onClick={() => {
-                const next = [...actions];
-                [next[index], next[index + 1]] = [next[index + 1], next[index]];
-                onChange({ ...config, actions: next });
-              }}
-            >
-              Ниже
-            </Button>
-            <Button
-              size={Size.Xs}
-              type={Type.Flat}
-              color={Color.Danger}
-              onClick={() =>
-                onChange({ ...config, actions: actions.filter((item) => item.id !== action.id) })
-              }
-            >
-              Удалить действие
-            </Button>
-          </div>
-        </div>
-      ))}
-      <Button
-        size={Size.Sm}
-        type={Type.Flat}
-        onClick={() =>
-          onChange({
+              <LeadActionEditor action={action} stages={stages} fields={fields} onChange={actionChange} />
+            </RuleSection>
+          );
+        })}
+        <Button
+          size={Size.Sm}
+          type={Type.Flat}
+          iconLeft={Plus}
+          onClick={() => onChange({
             ...config,
-            actions: [...actions, { id: crypto.randomUUID(), action: 'stage-transition' }],
-          })
-        }
-      >
-        Добавить действие
-      </Button>
+            actions: [...actions, { id: crypto.randomUUID() }],
+          })}
+        >
+          Действие
+        </Button>
+      </section>
     </div>
   );
 }

@@ -31,24 +31,6 @@
   isolation: isolate;
   overflow: hidden;
 }
-.alabuga-lab .bp-inspector {
-  position: absolute;
-  z-index: 6;
-  display: flex;
-  flex-direction: column;
-  gap: var(--generic-spacing-5);
-  padding: var(--generic-spacing-7);
-  background: var(--background-basic-generic);
-  border: 1px solid var(--line-basic-generic);
-  border-radius: var(--radius-xl);
-  box-shadow: 0 2px 6px var(--background-basic-overlay);
-  overflow-y: auto;
-}
-.alabuga-lab .bp-inspector {
-  inset: 12px 12px 12px auto;
-  width: 380px;
-  max-width: calc(100% - 24px);
-}
 .alabuga-lab .bp-floating-tools {
   position: absolute;
   inset: 12px 12px auto auto;
@@ -56,8 +38,6 @@
   gap: var(--generic-spacing-3);
   z-index: 5;
 }
-.alabuga-lab .bp-editor-layout:has(.bp-inspector) .bp-floating-tools { right: 404px; }
-.alabuga-lab .bp-editor-layout:has(.bp-inspector) .react-flow__panel.bottom.right { right: 404px; }
 .alabuga-lab .bp-save-status { display: flex; align-items: center; gap: var(--generic-spacing-3); }
 .alabuga-lab .bp-save-status svg { color: var(--text-positive-heavy); }
 .alabuga-lab .bp-stack {
@@ -89,11 +69,14 @@
 .alabuga-lab .bp-condition-rule {
   display: flex;
   flex-direction: column;
-  gap: var(--generic-spacing-3);
-  padding: var(--generic-spacing-3);
-  background: var(--background-basic-generic-medium);
-  border-radius: var(--radius-scale-3xl);
+  align-items: stretch;
+  gap: var(--generic-spacing-4);
+  padding: var(--generic-spacing-5);
+  background: var(--background-basic-generic);
+  border: 1px solid var(--line-basic-generic);
+  border-radius: var(--br-sm-radius);
 }
+.alabuga-lab .bp-condition-rule > button { align-self: flex-start; }
 .alabuga-lab .bp-canvas {
   position: absolute;
   inset: 0;
@@ -240,19 +223,9 @@
   overflow-wrap: anywhere;
 }
 
-.alabuga-lab .bp-inspector {
-  flex-shrink: 0;
-}
-
 .alabuga-lab .bp-canvas .bp-minimap { bottom: 68px; }
-@media (max-width: 900px) {
-
-  .alabuga-lab .bp-editor-layout:has(.bp-inspector) .bp-library { display: none; }
-  .alabuga-lab .bp-editor-layout:has(.bp-inspector) .bp-floating-tools { right: auto; left: 12px; }
-}
 @media (max-width: 600px) {
   .alabuga-lab .bp-save-status { display: none; }
-  .alabuga-lab .bp-inspector { top: 60px; }
   .alabuga-lab .bp-header { gap: 4px; }
   .alabuga-lab .bp-header-save { gap: 4px; }
 }
@@ -265,21 +238,74 @@
 .alabuga-lab .bp-zoom-controls > button { background: transparent; }
 .alabuga-lab .bp-zoom-value { min-width: 48px; padding-inline: 4px; }
 
-.alabuga-lab .bp-library { position: absolute; inset: 12px auto 12px 12px; z-index: 6; max-width: calc(100% - 24px); }
-.alabuga-lab .bp-library-menu { position: relative; inset: auto; height: 100%; min-height: 0; }
-.alabuga-lab .bp-library-menu > nav { padding-top: 112px; }
-.alabuga-lab .bp-library-head { position: absolute; z-index: 31; top: 16px; left: 12px; right: 12px; display: flex; flex-direction: column; gap: 12px; }
-.alabuga-lab .bp-library:has([aria-label="Развернуть меню"]) .bp-library-head { display: none; }
-.alabuga-lab .bp-library-menu:has([aria-label="Развернуть меню"]) > nav { padding-top: var(--spacing-5); }
-.alabuga-lab .bp-library[data-navigation="true"] .bp-library-menu > nav > button::after {
-  content: "";
-  width: 6px;
-  height: 6px;
-  flex-shrink: 0;
-  margin-inline-start: auto;
-  border-top: 1.5px solid currentColor;
-  border-right: 1.5px solid currentColor;
-  transform: rotate(45deg);
-  opacity: 0.6;
+/* Symmetric editor panels: shared kit surface, geometry and hierarchy. */
+.alabuga-lab .bp-editor-layout { --bp-panel-width: 400px; container-type: inline-size; }
+.alabuga-lab .bp-editor-panel {
+  position: absolute;
+  z-index: 6;
+  inset-block: var(--spacing-5);
+  width: var(--bp-panel-width);
+  max-width: calc(100% - 2 * var(--spacing-5));
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--generic-spacing-7);
+  overflow: hidden;
+  border-radius: var(--br-md-radius);
+  box-shadow: 0 2px 6px var(--background-basic-overlay);
 }
-.alabuga-lab .bp-library-menu:has([aria-label="Развернуть меню"]) > nav > button::after { display: none; }
+.alabuga-lab .bp-editor-panel-left { left: var(--spacing-5); }
+.alabuga-lab .bp-editor-panel-right { right: var(--spacing-5); }
+.alabuga-lab .bp-editor-panel {
+  --bp-gap-label: var(--generic-spacing-2);
+  --bp-gap-fields: var(--generic-spacing-4);
+  --bp-pad-card: var(--generic-spacing-4);
+  --bp-gap-cards: var(--generic-spacing-7);
+  --bp-gap-sections: var(--generic-spacing-11);
+}
+.alabuga-lab .bp-editor-panel-header { min-height: 36px; flex-shrink: 0; gap: var(--bp-gap-fields); padding-bottom: var(--bp-gap-fields); border-bottom: 1px solid var(--line-basic-generic); }
+.alabuga-lab .bp-editor-panel-header > :last-child { display: flex; gap: var(--generic-spacing-2); align-items: center; }
+.alabuga-lab .bp-editor-panel-body { flex: 1; min-height: 0; overflow-x: clip; overflow-y: auto; overscroll-behavior: contain; padding-right: var(--generic-spacing-3); margin-right: calc(-1 * var(--generic-spacing-3)); }
+.alabuga-lab .bp-editor-panel :is(input, textarea) { min-width: 0; }
+.alabuga-lab .bp-editor-panel .bp-stack { gap: var(--bp-gap-cards); }
+.alabuga-lab .bp-editor-panel .bp-node-rules { gap: var(--bp-gap-sections); }
+.alabuga-lab .bp-editor-panel .bp-stack > button,
+.alabuga-lab .bp-editor-panel .bp-row > button { align-self: flex-start; }
+.alabuga-lab .bp-editor-layout:has(.bp-editor-panel-right) .bp-floating-tools,
+.alabuga-lab .bp-editor-layout:has(.bp-editor-panel-right) .react-flow__panel.bottom.right { right: calc(var(--bp-panel-width) + 2 * var(--spacing-5)); }
+.alabuga-lab .bp-library { gap: var(--bp-gap-fields); }
+.alabuga-lab .bp-editor-field { display: flex; flex-direction: column; align-items: stretch; gap: var(--bp-gap-label); width: 100%; min-width: 0; }
+.alabuga-lab .bp-editor-field > * { min-width: 0; max-width: 100%; }
+.alabuga-lab .bp-section-copy { display: flex; flex-direction: column; gap: var(--bp-gap-label); }
+.alabuga-lab .bp-rule-group { border: 1px solid var(--line-basic-generic); border-radius: var(--br-md-radius); background: var(--background-basic-generic); min-width: 0; }
+.alabuga-lab .bp-rule-group-header { display: flex; align-items: center; justify-content: space-between; gap: var(--generic-spacing-3); padding: var(--bp-pad-card); }
+.alabuga-lab .bp-rule-group-header > :first-child { min-width: 0; justify-content: flex-start; }
+.alabuga-lab .bp-rule-group-header > :first-child span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alabuga-lab .bp-rule-group-content { display: flex; flex-direction: column; gap: var(--bp-gap-cards); padding: 0 var(--bp-pad-card) var(--bp-pad-card); }
+.alabuga-lab .bp-rule-section { display: flex; flex-direction: column; gap: var(--bp-gap-fields); min-width: 0; padding: var(--bp-pad-card); border: 1px solid var(--line-info-light); border-radius: var(--br-sm-radius); background: var(--background-basic-generic); }
+.alabuga-lab .bp-rule-section-action { border-color: var(--line-action-light); }
+.alabuga-lab .bp-rule-section-output { border-color: var(--line-basic-generic); }
+.alabuga-lab .bp-rule-group .bp-rule-section { border: 0; border-radius: 0; padding: 0; background: transparent; }
+.alabuga-lab .bp-rule-group .bp-conditions > .bp-rule-section + .bp-rule-section,
+.alabuga-lab .bp-rule-group .bp-action-list > .bp-rule-section + .bp-rule-section { border-top: 1px solid var(--line-basic-generic); }
+.alabuga-lab .bp-rule-section > .bp-stack,
+.alabuga-lab .bp-condition-rule { gap: var(--bp-gap-fields); }
+.alabuga-lab .bp-condition-rule { padding: var(--bp-pad-card); }
+.alabuga-lab .bp-rule-section-header { display: flex; align-items: center; gap: var(--generic-spacing-3); min-width: 0; padding-bottom: var(--bp-gap-label); border-bottom: 1px solid var(--line-basic-generic); }
+.alabuga-lab .bp-rule-section-header > span { flex-shrink: 0; }
+.alabuga-lab .bp-rule-section-description { flex: 1 1 auto; min-width: 0; }
+.alabuga-lab .bp-rule-section-header > button:last-child { margin-inline-start: auto; flex-shrink: 0; }
+.alabuga-lab .bp-rule-empty-condition { display: flex; flex-direction: column; align-items: flex-start; gap: var(--bp-gap-label); }
+.alabuga-lab .bp-action-list,
+.alabuga-lab .bp-conditions { gap: var(--bp-gap-cards); }
+.alabuga-lab .bp-rule-order { justify-content: flex-end; gap: var(--generic-spacing-2); }
+.alabuga-lab .bp-no-match { display: flex; flex-direction: column; gap: var(--bp-gap-fields); padding-top: var(--bp-gap-sections); border-top: 1px solid var(--line-basic-generic); }
+/* Container queries also cover the 375px in-product preview. Editor controls keep the kit Size. */
+@container (max-width: 1100px) {
+  .alabuga-lab .bp-editor-layout:has(.bp-editor-panel-right) .bp-editor-panel-left { display: none; }
+}
+@container (max-width: 700px) {
+  .alabuga-lab .bp-editor-panel { top: 64px; padding: var(--generic-spacing-5); }
+  .alabuga-lab .bp-editor-layout:has(.bp-editor-panel-right) .bp-floating-tools,
+  .alabuga-lab .bp-editor-layout:has(.bp-editor-panel-right) .react-flow__panel.bottom.right { right: var(--spacing-5); }
+}

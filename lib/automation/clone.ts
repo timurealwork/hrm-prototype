@@ -6,6 +6,7 @@ export function cloneAutomation(source: Automation, stageIds?: Map<string, strin
   delete copy.publishedAt;
   const ids = new Map(copy.nodes.map((node) => [node.id, crypto.randomUUID()]));
   copy.id = crypto.randomUUID();
+  if (copy.entryNodeId) copy.entryNodeId = ids.get(copy.entryNodeId);
   const field = (id: string | undefined) => id ? fieldIds?.get(id) ?? id : id;
   const template = (text: string | undefined) => text?.replace(/\{\{([^}]+)\}\}/g, (_, id: string) => `{{${field(id)}}}`);
   if (copy.sourceStageId && stageIds)
@@ -19,7 +20,11 @@ export function cloneAutomation(source: Automation, stageIds?: Map<string, strin
           : {
               ...child,
               field: field(child.field)!,
-              value: child.field === 'stage' ? (stageIds?.get(child.value) ?? child.value) : child.value,
+              value: child.field === 'stage'
+                ? ['in', 'notin'].includes(child.operator)
+                  ? child.value.split(',').map(value => stageIds?.get(value.trim()) ?? value.trim()).join(',')
+                  : stageIds?.get(child.value) ?? child.value
+                : child.value,
             },
       ),
     };
@@ -29,10 +34,18 @@ export function cloneAutomation(source: Automation, stageIds?: Map<string, strin
     id: ids.get(node.id)!,
     config: {
       ...node.config,
+      activation: node.config.activation ? { ...node.config.activation,
+        field: field(node.config.activation.field),
+        fromStageId: node.config.activation.fromStageId ? stageIds?.get(node.config.activation.fromStageId) ?? node.config.activation.fromStageId : undefined,
+        stageId: node.config.activation.stageId ? stageIds?.get(node.config.activation.stageId) ?? node.config.activation.stageId : undefined,
+      } : undefined,
       field: field(node.config.field),
       message: template(node.config.message),
       subject: template(node.config.subject),
-      triggers: node.config.triggers?.map(trigger => ({ ...trigger, field: field(trigger.field) })),
+      triggers: node.config.triggers?.map(trigger => ({ ...trigger, field: field(trigger.field),
+        fromStageId: trigger.fromStageId ? stageIds?.get(trigger.fromStageId) ?? trigger.fromStageId : undefined,
+        stageId: trigger.stageId ? stageIds?.get(trigger.stageId) ?? trigger.stageId : undefined,
+      })),
       groups: node.config.groups?.map(group => ({
         ...group,
         condition: group.condition ? remapGroup(group.condition) : undefined,

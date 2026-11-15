@@ -57,6 +57,7 @@ import { fieldWaitDescription } from '@/lib/automation/field-wait';
 import { addNodePort, canAddPort, portLabel, type PortDirection } from '@/lib/automation/ports';
 import { AutomationNodeActions } from '@/components/design-system/automation-node-actions';
 import { AutomationNode as AutomationNodeView } from '@/components/design-system/automation-node';
+import { readableFieldLabel } from './editor-field';
 import type { StageDefinition } from '@/lib/hrm/model';
 import '@xyflow/react/dist/style.css';
 
@@ -93,6 +94,7 @@ function BlockView({ id, data, selected }: NodeProps<FlowNode>) {
   const Icon = blockIcons[data.block.kind];
   return <AutomationNodeView
     title={data.block.title || blockCatalog[data.block.kind].title}
+    description={data.triggers[0] || data.actions[0] || data.summary || data.block.description}
     icon={Icon}
     selected={selected}
     issue={data.issue}
@@ -205,13 +207,15 @@ export function AutomationCanvas({
               : block.kind === 'stage-changed'
                 ? `${block.config.fromStageId ? `Из «${stages.find(stage => stage.id === block.config.fromStageId)?.title ?? 'Удалённый этап'}» → ` : 'При переходе → '}${block.config.stageId ? `«${stages.find(stage => stage.id === block.config.stageId)?.title ?? 'Удалённый этап'}»` : 'любой этап'}`
                 : '',
-          triggers: (block.config.triggers ?? []).map((trigger) => {
-            const field = fields.find((option) => option.value === trigger.field)?.label ?? trigger.field;
+          triggers: [...(block.config.activation ? [block.config.activation] : []), ...(block.config.triggers ?? [])].map((trigger) => {
+            const stored = fields.find((option) => option.value === trigger.field);
+            const field = trigger.field ? readableFieldLabel(stored ?? { value: trigger.field }) : '';
+            if ('fieldMode' in trigger && trigger.event === 'field-changed') return `${field || 'Выберите поле'} · ${trigger.fieldMode === 'filled' ? 'Заполнено' : 'Следующее изменение'}`;
             if (trigger.event === 'field-filled') return field ? `«${field}» заполнено` : 'Выберите поле';
-            const event = eventOptions.find((option) => option.value === trigger.event)?.label ?? 'Выберите поле';
+            const event = eventOptions.find((option) => option.value === trigger.event)?.label ?? 'Выберите тип триггера';
             return field ? `${event} · ${field}` : event;
           }),
-          actions: (block.config.actions ?? []).map(
+          actions: (block.kind === 'lead' ? (block.config.groups ?? []).flatMap(group => group.actions) : block.config.actions ?? []).map(
             (action) =>
               action.action === 'stage-transition'
                 ? action.stageId
