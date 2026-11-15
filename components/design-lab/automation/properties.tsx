@@ -31,6 +31,7 @@ import { EditorChoice, EditorInput, EditorNumber, EditorSelect, EditorTextArea, 
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import type { StageDefinition } from '@/lib/hrm/model';
 import { describeFieldValue, fieldWaitDescription } from '@/lib/automation/field-wait';
+import { clearActionKindSelection, clearSetFieldSelection } from '@/lib/automation/workspace-ui';
 
 export function NodeProperties({
   funnelId,
@@ -138,11 +139,11 @@ export function NodeProperties({
             />
           )}
           {config.event === 'time' && (
-            <EditorInput
+            <DateTimeField
+              size={Size.Sm}
               label="Дата и время запуска"
-              type="datetime-local"
-              value={config.scheduledAt ?? ''}
-              onChange={(event) => patch({ scheduledAt: event.target.value })}
+              value={config.scheduledAt}
+              onChange={(scheduledAt) => patch({ scheduledAt: scheduledAt || undefined })}
             />
           )}
         </>
@@ -152,7 +153,7 @@ export function NodeProperties({
           label="Действие"
           value={config.action ?? ''}
           options={actionOptions}
-          onChange={(action) => patch({ action: action as BlockConfig['action'] })}
+          onChange={(next) => patch(clearActionKindSelection(next as NonNullable<BlockConfig['action']>))}
         />
       )}
       {action === 'set-field' && (
@@ -161,7 +162,7 @@ export function NodeProperties({
             label="Поле"
             value={config.field ?? ''}
             options={processFields}
-            onChange={(field) => patch({ field, value: '' })}
+            onChange={(field) => patch(clearSetFieldSelection(field))}
           />
           {config.field === 'stage' ? (
             <EditorChoice

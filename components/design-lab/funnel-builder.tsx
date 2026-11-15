@@ -62,8 +62,23 @@ export function FunnelBuilder({ id }: { id: string }) {
       <AutomationWorkspace funnelId={id} processId={params.get('process') || undefined} active={tab === 'automation'} onDirtyChange={setAutomationDirty} toolbarHost={automationToolbarHost} />
     </div>
     {settings && <FunnelDetailsDialog funnel={funnel} initialProject={funnel.programId} onClose={() => setSettings(false)} onSaved={() => setSettings(false)} />}
-    {leaving && <Modal open title="Выйти без сохранения?" onOpenChange={setLeaving} bottomSlot={<div className="lab-actions"><Button type={Type.Flat} onClick={() => setLeaving(false)}>Остаться</Button><Button asChild color={Color.Danger}><Link replace href={LAB_FUNNELS}>Выйти без сохранения</Link></Button></div>}>
-      <Text>Несохранённые изменения этапов или автоматизации будут потеряны. Переключение вкладок сохраняет черновики до выхода из конструктора.</Text>
-    </Modal>}
+    {leaving && (
+      <Modal
+        open
+        size={Size.Sm}
+        title="Выйти без сохранения?"
+        onOpenChange={setLeaving}
+        bottomSlot={
+          <div className="bp-modal-footer">
+            <Button size={Size.Sm} type={Type.Flat} onClick={() => setLeaving(false)}>Остаться</Button>
+            <Button size={Size.Sm} type={Type.Fill} color={Color.Danger} asChild>
+              <Link replace href={LAB_FUNNELS}>Выйти без сохранения</Link>
+            </Button>
+          </div>
+        }
+      >
+        <Text>Несохранённые изменения этапов или автоматизации будут потеряны. Переключение вкладок сохраняет черновики до выхода из конструктора.</Text>
+      </Modal>
+    )}
   </div>;
 }

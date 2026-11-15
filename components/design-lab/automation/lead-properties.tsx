@@ -1,5 +1,5 @@
 'use client';
-import { Button, ButtonDrop, CheckBox, Color, IconButton, Modal, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, ButtonDrop, Card, CardVariant, CheckBox, Color, IconButton, Modal, Separator, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { ChevronDown, ChevronRight, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { actionOptions, entryNodes, newGroup, newLeadGroup, outputBranch, ports, type ActionConfig, type Automation, type AutomationEdge, type AutomationNode, type LeadGroup, type NodeActivation, type Operator, type ProcessField } from '@/lib/automation/model';
@@ -70,35 +70,62 @@ export function LeadProperties({ node, process, stages, fields, onChange, onEntr
       {isEntry ? <Text variant="b3" className="bp-rule-hint">Точка запуска · без входящих связей</Text> : activation && onEntry && <Button size={Size.Sm} type={Type.Flat} disabled={process.edges.some(edge => edge.target === node.id)} onClick={onEntry}>Сделать точкой запуска</Button>}
     </RuleSection>
     {groups.length > 1 && <EditorChoice label="Выполнение групп" value={node.config.groupMode ?? 'first'} options={[{ value: 'first', label: 'Первая подходящая' }, { value: 'all', label: 'Все подходящие' }]} onChange={groupMode => patchConfig({ groupMode: groupMode as 'first' | 'all' })} />}
-    {groups.map((item, index) => <section key={item.id} className="bp-rule-group" aria-label={`Группа правил ${index + 1}`}>
-      <div className="bp-rule-group-header">
-        <Button type={Type.Flat} size={Size.Sm} color={Color.Secondary} iconLeft={group?.id === item.id ? ChevronDown : ChevronRight} aria-expanded={group?.id === item.id} onClick={() => { setActiveId(group?.id === item.id ? null : item.id); setRenaming(false); }}>{item.title === 'Далее' ? `Группа ${index + 1}` : item.title}</Button>
-        <ButtonDrop iconOnly size={Size.Sm} type={Type.Flat} color={Color.Secondary} aria-label={`Настройки группы ${index + 1}`} items={[
-          { value: 'rename', label: 'Переименовать', onClick: () => { setActiveId(item.id); setRenaming(true); } },
-          { value: 'up', label: 'Выше', disabled: index === 0, onClick: () => moveGroup(index, index - 1) },
-          { value: 'down', label: 'Ниже', disabled: index === groups.length - 1, onClick: () => moveGroup(index, index + 1) },
-          { value: 'remove', label: 'Удалить группу', disabled: groups.length === 1, onClick: () => { setActiveId(item.id); setConfirm('group'); } },
-        ]} />
-      </div>
-      {group?.id === item.id && <div className="bp-stack bp-rule-group-content">
-        {renaming && <EditorInput label="Название группы" value={group.title} onChange={event => patchGroup({ title: event.target.value })} suffix={<IconButton icon={X} type={Type.Flat} size={Size.Sm} color={Color.Secondary} aria-label="Закончить переименование" onClick={() => setRenaming(false)} />} />}
-        {group.condition?.children.length ? <ConditionEditor embedded group={group.condition} processFields={fields} stages={stages} onChange={condition => patchGroup({ condition })} /> : <div className="bp-rule-empty-condition"><Text variant="b3" className="bp-rule-hint">Без условий — выполнить при срабатывании ноды</Text><Button type={Type.Flat} size={Size.Sm} iconLeft={Plus} onClick={() => patchGroup({ condition: { ...newGroup(), children: [{ id: crypto.randomUUID(), type: 'rule', field: '', operator: '' as Operator, value: '' }] } })}>Условие</Button></div>}
-        <div className="bp-stack bp-action-list">
-          {group.actions.map((action, actionIndex) => <RuleSection key={action.id} label="ДЕЙСТВИЕ" description="Выполняется после условий" tone="action"
-            dragKey={`actions:${group.id}`} index={actionIndex} onDropIndex={from => moveAction(from, actionIndex)}
-            first={actionIndex === 0} last={actionIndex === group.actions.length - 1} onUp={group.actions.length > 1 ? () => moveAction(actionIndex, actionIndex - 1) : undefined} onDown={group.actions.length > 1 ? () => moveAction(actionIndex, actionIndex + 1) : undefined}
-            onRemove={() => patchGroup({ actions: group.actions.filter(value => value.id !== action.id) })}>
-            <LeadActionEditor action={action} stages={stages} fields={fields} onChange={next => patchGroup({ actions: group.actions.map(value => value.id === action.id ? next : value) })} />
-          </RuleSection>)}
-          <Button type={Type.Flat} size={Size.Sm} iconLeft={Plus} onClick={() => patchGroup({ actions: [...group.actions, { id: crypto.randomUUID() }] })}>Действие</Button>
-        </div>
-        <RuleSection label="ВЫХОД" description="Куда направить результат" tone="output">
-          <Text variant="b3" className="bp-rule-hint">Перейти на выход</Text>
-          <EditorChoice label="Выход группы" value={group.outputPortId ?? group.outputId} options={ports(node).filter(port => outputBranch(node, port.id) !== 'default').map(port => ({ value: port.id, label: port.id === group.outputId && group.title === 'Далее' ? 'Далее' : port.title }))} onChange={outputPortId => patchGroup({ outputPortId })} />
-        </RuleSection>
-      </div>}
-    </section>)}
+    {groups.map((item, index) => (
+      <Card
+        key={item.id}
+        size={Size.Xs}
+        variant={CardVariant.Secondary}
+        className="bp-rule-group"
+        role="group"
+        aria-label={`Группа правил ${index + 1}`}
+      >
+        <Card.Header className="bp-rule-group-header">
+          <Button type={Type.Flat} size={Size.Sm} color={Color.Secondary} iconLeft={group?.id === item.id ? ChevronDown : ChevronRight} aria-expanded={group?.id === item.id} onClick={() => { setActiveId(group?.id === item.id ? null : item.id); setRenaming(false); }}>{item.title === 'Далее' ? `Группа ${index + 1}` : item.title}</Button>
+          <Card.Actions>
+            <ButtonDrop iconOnly size={Size.Sm} type={Type.Flat} color={Color.Secondary} aria-label={`Настройки группы ${index + 1}`} items={[
+              { value: 'rename', label: 'Переименовать', onClick: () => { setActiveId(item.id); setRenaming(true); } },
+              { value: 'up', label: 'Выше', disabled: index === 0, onClick: () => moveGroup(index, index - 1) },
+              { value: 'down', label: 'Ниже', disabled: index === groups.length - 1, onClick: () => moveGroup(index, index + 1) },
+              { value: 'remove', label: 'Удалить группу', disabled: groups.length === 1, onClick: () => { setActiveId(item.id); setConfirm('group'); } },
+            ]} />
+          </Card.Actions>
+        </Card.Header>
+        {group?.id === item.id && (
+          <Card.Content className="bp-stack bp-rule-group-content">
+            {renaming && <EditorInput label="Название группы" value={group.title} onChange={event => patchGroup({ title: event.target.value })} suffix={<IconButton icon={X} type={Type.Flat} size={Size.Sm} color={Color.Secondary} aria-label="Закончить переименование" onClick={() => setRenaming(false)} />} />}
+            {group.condition?.children.length ? <ConditionEditor embedded group={group.condition} processFields={fields} stages={stages} onChange={condition => patchGroup({ condition })} /> : <div className="bp-rule-empty-condition"><Text variant="b3" className="bp-rule-hint">Без условий — выполнить при срабатывании ноды</Text><Button type={Type.Flat} size={Size.Sm} iconLeft={Plus} onClick={() => patchGroup({ condition: { ...newGroup(), children: [{ id: crypto.randomUUID(), type: 'rule', field: '', operator: '' as Operator, value: '' }] } })}>Условие</Button></div>}
+            <div className="bp-stack bp-action-list">
+              {group.actions.map((action, actionIndex) => (
+                <RuleSection
+                  key={action.id}
+                  framed={false}
+                  label="ДЕЙСТВИЕ"
+                  description="Выполняется после условий"
+                  tone="action"
+                  dragKey={`actions:${group.id}`}
+                  index={actionIndex}
+                  onDropIndex={from => moveAction(from, actionIndex)}
+                  first={actionIndex === 0}
+                  last={actionIndex === group.actions.length - 1}
+                  onUp={group.actions.length > 1 ? () => moveAction(actionIndex, actionIndex - 1) : undefined}
+                  onDown={group.actions.length > 1 ? () => moveAction(actionIndex, actionIndex + 1) : undefined}
+                  onRemove={() => patchGroup({ actions: group.actions.filter(value => value.id !== action.id) })}
+                >
+                  <LeadActionEditor action={action} stages={stages} fields={fields} onChange={next => patchGroup({ actions: group.actions.map(value => value.id === action.id ? next : value) })} />
+                </RuleSection>
+              ))}
+              <Button type={Type.Flat} size={Size.Sm} iconLeft={Plus} onClick={() => patchGroup({ actions: [...group.actions, { id: crypto.randomUUID() }] })}>Действие</Button>
+            </div>
+            <RuleSection framed={false} label="ВЫХОД" description="Куда направить результат" tone="output">
+              <Text variant="b3" className="bp-rule-hint">Перейти на выход</Text>
+              <EditorChoice label="Выход группы" value={group.outputPortId ?? group.outputId} options={ports(node).filter(port => outputBranch(node, port.id) !== 'default').map(port => ({ value: port.id, label: port.id === group.outputId && group.title === 'Далее' ? 'Далее' : port.title }))} onChange={outputPortId => patchGroup({ outputPortId })} />
+            </RuleSection>
+          </Card.Content>
+        )}
+      </Card>
+    ))}
     <Button type={Type.Flat} size={Size.Sm} iconLeft={Plus} onClick={() => { const next = { ...newLeadGroup(), title: `Группа ${groups.length + 1}` }; updateGroups([...groups, next]); setActiveId(next.id); setRenaming(false); }}>Группа правил</Button>
+    <Separator margin="var(--bp-gap-sections) 0 0" width="100%" />
     <div className="bp-no-match">
       <Text variant="b2" weight="medium">Если ни одна группа не подошла</Text>
       <EditorChoice label="Поведение ноды" value={node.config.onNoMatch ?? 'else'} options={[{ value: 'else', label: 'Продолжить по «Иначе»' }, { value: 'wait', label: 'Ждать выполнения условий' }]} onChange={value => setPolicy(value as 'else' | 'wait')} />

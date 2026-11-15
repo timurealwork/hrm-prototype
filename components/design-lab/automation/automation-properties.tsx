@@ -1,5 +1,5 @@
 'use client';
-import { Button, Segmented, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, Segmented, Separator, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { Plus } from 'lucide-react';
 import {
   actionOptions,
@@ -11,7 +11,8 @@ import {
   type ProcessField,
 } from '@/lib/automation/model';
 import type { StageDefinition } from '@/lib/hrm/model';
-import { EditorChoice, EditorInput, fieldChoices } from './editor-field';
+import { EditorChoice, fieldChoices } from './editor-field';
+import { DateTimeField } from '../field-value-editor';
 import { LeadActionEditor } from './lead-properties';
 import { RuleSection } from './rule-section';
 
@@ -90,7 +91,14 @@ export function AutomationProperties({
                 <EditorChoice label="Исходный этап" value={trigger.fromStageId ?? ''} options={[{ value: '', label: 'Любой этап' }, ...stageOptions]} onChange={(fromStageId) => triggerChange(trigger.id, { fromStageId: fromStageId || undefined })} />
                 <EditorChoice label="Целевой этап" value={trigger.stageId ?? ''} options={[{ value: '', label: 'Любой этап' }, ...stageOptions]} onChange={(stageId) => triggerChange(trigger.id, { stageId: stageId || undefined })} />
               </>}
-              {trigger.event === 'time' && <EditorInput label="Дата и время запуска" type="datetime-local" value={trigger.scheduledAt ?? ''} onChange={(event) => triggerChange(trigger.id, { scheduledAt: event.target.value })} />}
+              {trigger.event === 'time' && (
+                <DateTimeField
+                  size={Size.Sm}
+                  label="Дата и время запуска"
+                  value={trigger.scheduledAt}
+                  onChange={(scheduledAt) => triggerChange(trigger.id, { scheduledAt: scheduledAt || undefined })}
+                />
+              )}
             </RuleSection>
           );
         })}
@@ -103,7 +111,7 @@ export function AutomationProperties({
           Триггер
         </Button>
       </section>
-      <div className="bp-divider" role="separator" />
+      <Separator margin="var(--bp-gap-sections) 0" width="100%" />
       <section className="bp-stack" aria-label="Действия">
         <div className="bp-section-copy">
           <Text as="h3" variant="b2" weight="medium">Тогда</Text>

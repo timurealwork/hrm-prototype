@@ -7,20 +7,31 @@
   border-radius: var(--br-md-radius);
   background: var(--background-basic-generic);
   color: var(--text-basic-primary);
-  /* Figma's inside stroke does not consume layout space. */
-  box-shadow: inset 0 0 0 1px var(--line-basic-generic), 0 1px 2px var(--colors-light-black-70);
+  /*
+   * Diagram chrome (no DS graph primitive): inset stroke uses line tokens + spacing width;
+   * drop shadow keeps --colors-light-black-70 (Card elevation / --shadow-popover are unsuitable for RF nodes).
+   */
+  box-shadow:
+    inset 0 0 0 var(--generic-spacing-05) var(--line-basic-generic),
+    0 var(--generic-spacing-05) var(--generic-spacing-1) var(--colors-light-black-70);
   transition: box-shadow 180ms ease, background-color 180ms ease;
 }
 .automation-node:hover {
-  box-shadow: inset 0 0 0 1px var(--line-basic-generic-hover), 0 1px 2px var(--colors-light-black-70);
+  box-shadow:
+    inset 0 0 0 var(--generic-spacing-05) var(--line-basic-generic-hover),
+    0 var(--generic-spacing-05) var(--generic-spacing-1) var(--colors-light-black-70);
 }
 .automation-node[data-issue='true'] {
-  box-shadow: inset 0 0 0 1px var(--line-danger-heavy), 0 1px 2px var(--colors-light-black-70);
+  box-shadow:
+    inset 0 0 0 var(--generic-spacing-05) var(--line-danger-heavy),
+    0 var(--generic-spacing-05) var(--generic-spacing-1) var(--colors-light-black-70);
 }
 .automation-node[data-selected='true'],
 .automation-node:focus-within,
 .react-flow__node:focus-visible .automation-node {
-  box-shadow: inset 0 0 0 1px var(--line-brand-light), 0 1px 2px var(--colors-light-black-70);
+  box-shadow:
+    inset 0 0 0 var(--generic-spacing-05) var(--line-brand-light),
+    0 var(--generic-spacing-05) var(--generic-spacing-1) var(--colors-light-black-70);
 }
 .automation-node-heading {
   position: relative;
@@ -109,7 +120,9 @@
 .automation-node[data-state='Ожидание'] { background: var(--background-warning-light-default); }
 .automation-node[data-state='Текущий блок'] {
   background: var(--background-brand-light-default);
-  box-shadow: inset 0 0 0 1px var(--line-brand-light), 0 1px 2px var(--colors-light-black-70);
+  box-shadow:
+    inset 0 0 0 var(--generic-spacing-05) var(--line-brand-light),
+    0 var(--generic-spacing-05) var(--generic-spacing-1) var(--colors-light-black-70);
 }
 .automation-node .react-flow__handle {
   box-sizing: border-box;
@@ -118,7 +131,7 @@
   min-width: 0;
   min-height: 0;
   top: 50%;
-  border: 0.8px solid var(--line-basic-generic);
+  border: var(--generic-spacing-05) solid var(--line-basic-generic);
   border-radius: var(--br-xl-radius);
   background: var(--background-basic-generic);
   transition: border-color 180ms ease;

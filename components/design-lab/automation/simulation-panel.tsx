@@ -1,6 +1,6 @@
 'use client';
-import { useState } from 'react';
-import { Button, Color, Input, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { useMemo, useState } from 'react';
+import { Button, Color, Size, Table, Text, Type, type ColumnDef } from '@games-alabuga/ui-kit-dev-redesign';
 import {
   eventOptions,
   type EventKind,
@@ -10,9 +10,10 @@ import {
   type Value,
 } from '@/lib/automation/model';
 import { joinProgress, type Simulation } from '@/lib/automation/runtime';
+import { describeFieldValue } from '@/lib/automation/field-wait';
 import type { StageDefinition } from '@/lib/hrm/model';
 import { Choice } from '../kit-field';
-import { FieldValueEditor } from '../field-value-editor';
+import { DateTimeField, FieldValueEditor } from '../field-value-editor';
 
 const statuses = {
   running: 'Выполняется',
@@ -21,6 +22,20 @@ const statuses = {
   stopped: 'Остановлено',
   error: 'Ошибка выполнения',
 };
+
+type ResultRow = { id: string; label: string; before: string; after: string };
+
+function emptyLead(stageId: string): TestLead {
+  return {
+    id: 'empty-lead',
+    name: 'Нет тестовых лидов',
+    fields: {},
+    stageId,
+    tasks: [],
+    notifications: [],
+  };
+}
+
 export function SimulationPanel({
   initialEvent,
   fields,
@@ -58,19 +73,44 @@ export function SimulationPanel({
   onFocus: (id: string) => void;
   onClose: () => void;
 }) {
+  const fallbackStageId = stages[0]?.id ?? '';
   const [selectedId, setSelectedId] = useState(leads[0]?.id ?? '');
-  const [input, setInput] = useState<TestLead>(() => structuredClone(leads[0]));
+  const [input, setInput] = useState<TestLead>(() =>
+    leads[0] ? structuredClone(leads[0]) : emptyLead(fallbackStageId),
+  );
   const [event, setEvent] = useState<SimulationEvent>({
     kind: initialEvent?.kind ?? 'lead-created',
     field: initialEvent?.field ?? 'phone',
-    at: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16),
+    at: new Date().toISOString(),
   });
   const [showInput, setShowInput] = useState(false);
   const [fieldDraft, setFieldDraft] = useState<{ field: string; value: Value } | null>(null);
   const active = run && ['running', 'waiting'].includes(run.status);
+  const hasLeads = leads.length > 0;
   const stageTitle = (id: string) => stages.find((stage) => stage.id === id)?.title ?? 'Удалённый этап';
   const editableFields = fields.filter((field) => field.value !== 'stage');
   const selectedField = editableFields.find((field) => field.value === fieldDraft?.field);
+  const formatValue = (field: ProcessField, lead: TestLead) =>
+    field.value === 'stage'
+      ? stageTitle(lead.stageId)
+      : describeFieldValue(field, lead.fields[field.value]);
+  const resultRows = useMemo<ResultRow[]>(() => {
+    if (!run) return [];
+    return fields.map((field) => ({
+      id: field.value,
+      label: field.label,
+      before: formatValue(field, run.initialLead),
+      after: formatValue(field, run.lead),
+    }));
+  }, [fields, run, stages]);
+  const resultColumns = useMemo<ColumnDef<ResultRow>[]>(
+    () => [
+      { accessorKey: 'label', header: 'Поле', size: 160 },
+      { accessorKey: 'before', header: 'До', size: 140 },
+      { accessorKey: 'after', header: 'После', size: 140 },
+    ],
+    [],
+  );
   return (
     <section className="bp-simulation" aria-label="Симуляция процесса">
       <div className="bp-row bp-section-title">
@@ -84,26 +124,39 @@ export function SimulationPanel({
       </div>
       <div className="bp-simulation-controls">
         <Choice
+          size={Size.Sm}
           label="Тестовый лид"
           value={selectedId}
-          options={leads.map((lead) => ({ value: lead.id, label: lead.name }))}
-          disabled={!!active}
+          options={
+            hasLeads
+              ? leads.map((lead) => ({ value: lead.id, label: lead.name }))
+              : [{ value: '', label: 'Нет доступных лидов' }]
+          }
+          disabled={!!active || !hasLeads}
           onChange={(id) => {
+            const next = leads.find((lead) => lead.id === id);
+            if (!next) return;
             setSelectedId(id);
-            setInput(structuredClone(leads.find((lead) => lead.id === id)!));
+            setInput(structuredClone(next));
           }}
         />
         {showEventControls && (
           <Choice
+            size={Size.Sm}
             label="Тестовое событие"
             value={event.kind}
             disabled={!!active}
-            options={eventOptions.filter(option => ['lead-created', 'field-changed', 'stage-changed'].includes(option.value) || option.value === initialEvent?.kind)}
+            options={eventOptions.filter(
+              (option) =>
+                ['lead-created', 'field-changed', 'stage-changed'].includes(option.value) ||
+                option.value === initialEvent?.kind,
+            )}
             onChange={(kind) => setEvent({ ...event, kind: kind as EventKind })}
           />
         )}
         {showEventControls && ['field-changed', 'field-filled'].includes(event.kind) && (
           <Choice
+            size={Size.Sm}
             label="Поле события"
             value={event.field}
             options={fields}
@@ -112,16 +165,17 @@ export function SimulationPanel({
           />
         )}
         {showEventControls && (
-          <Input
+          <DateTimeField
+            size={Size.Sm}
             label="Время события"
-            type="datetime-local"
             value={event.at}
             disabled={!!active}
-            onChange={(e) => setEvent({ ...event, at: e.target.value })}
+            onChange={(at) => setEvent({ ...event, at: at || new Date().toISOString() })}
           />
         )}
         <Button
           size={Size.Sm}
+          disabled={!hasLeads}
           onClick={() => {
             setFieldDraft(null);
             onStart(input, event);
@@ -142,26 +196,40 @@ export function SimulationPanel({
           {showInput ? 'Скрыть данные' : 'Данные теста'}
         </Button>
       </div>
+      {!hasLeads && (
+        <Text variant="c2">Нет тестовых лидов для этой воронки. Добавьте лид или используйте демо-данные.</Text>
+      )}
       {showInput && (
         <div className="bp-test-fields">
-          {editableFields
-            .map((field) => (
-              <FieldValueEditor
-                key={field.value}
-                label={field.label}
-                definition={field.definition ?? { id: field.value, key: field.value, label: field.label, type: field.type === 'stage' ? 'text' : field.type, source: 'system', scope: 'lead', section: '' }}
-                value={input.fields[field.value] ?? null}
-                disabled={!!active}
-                onChange={(value) =>
-                  setInput({ ...input, fields: { ...input.fields, [field.value]: value } })
+          {editableFields.map((field) => (
+            <FieldValueEditor
+              key={field.value}
+              size={Size.Sm}
+              label={field.label}
+              definition={
+                field.definition ?? {
+                  id: field.value,
+                  key: field.value,
+                  label: field.label,
+                  type: field.type === 'stage' ? 'text' : field.type,
+                  source: 'system',
+                  scope: 'lead',
+                  section: '',
                 }
-              />
-            ))}
+              }
+              value={input.fields[field.value] ?? null}
+              disabled={!!active || !hasLeads}
+              onChange={(value) =>
+                setInput({ ...input, fields: { ...input.fields, [field.value]: value } })
+              }
+            />
+          ))}
           <Choice
+            size={Size.Sm}
             label="Начальный этап"
             value={input.stageId}
             options={stages.map((stage) => ({ value: stage.id, label: stage.title }))}
-            disabled={!!active}
+            disabled={!!active || !hasLeads}
             onChange={(stageId) => setInput({ ...input, stageId })}
           />
         </div>
@@ -178,16 +246,25 @@ export function SimulationPanel({
             <Text>Виртуальное время — {new Date(run.clock).toLocaleString('ru-RU')}</Text>
             <Text>В очереди — {run.queue.length}</Text>
           </div>
-          {liveFields && ['running', 'waiting'].includes(run.status) && <Choice size={Size.Sm} label="Изменить текущий этап в тесте" value={run.lead.stageId} options={stages.map(stage => ({ value: stage.id, label: stage.title }))} onChange={onStageChange} />}
+          {liveFields && ['running', 'waiting'].includes(run.status) && (
+            <Choice
+              size={Size.Sm}
+              label="Изменить текущий этап в тесте"
+              value={run.lead.stageId}
+              options={stages.map((stage) => ({ value: stage.id, label: stage.title }))}
+              onChange={onStageChange}
+            />
+          )}
           {liveFields && !['error', 'stopped'].includes(run.status) && (
             <form
-              className="bp-row"
+              className="bp-row bp-simulation-field-row"
               onSubmit={(event) => {
                 event.preventDefault();
                 if (fieldDraft) onFieldChange(fieldDraft.field, fieldDraft.value);
               }}
             >
               <Choice
+                size={Size.Sm}
                 label="Изменить поле кандидата"
                 value={fieldDraft?.field ?? ''}
                 options={editableFields}
@@ -195,8 +272,19 @@ export function SimulationPanel({
               />
               {fieldDraft && selectedField && (
                 <FieldValueEditor
+                  size={Size.Sm}
                   label={selectedField.label}
-                  definition={selectedField.definition ?? { id: selectedField.value, key: selectedField.value, label: selectedField.label, type: selectedField.type === 'stage' ? 'text' : selectedField.type, scope: 'lead', source: 'system', section: '' }}
+                  definition={
+                    selectedField.definition ?? {
+                      id: selectedField.value,
+                      key: selectedField.value,
+                      label: selectedField.label,
+                      type: selectedField.type === 'stage' ? 'text' : selectedField.type,
+                      scope: 'lead',
+                      source: 'system',
+                      section: '',
+                    }
+                  }
                   value={fieldDraft.value}
                   onChange={(value) => setFieldDraft({ field: fieldDraft.field, value })}
                 />
@@ -204,13 +292,26 @@ export function SimulationPanel({
               <Button
                 size={Size.Sm}
                 htmlType="submit"
-                disabled={!fieldDraft || JSON.stringify(fieldDraft.value) === JSON.stringify(run.lead.fields[fieldDraft.field] ?? null)}
+                disabled={
+                  !fieldDraft ||
+                  JSON.stringify(fieldDraft.value) ===
+                    JSON.stringify(run.lead.fields[fieldDraft.field] ?? null)
+                }
               >
                 Применить
               </Button>
             </form>
           )}
-          {run.process.nodes.filter(node => node.kind === 'parallel-join').map(node => { const progress = joinProgress(run, node.id); return progress ? <Text key={node.id}>{node.title} · {progress}</Text> : null; })}
+          {run.process.nodes
+            .filter((node) => node.kind === 'parallel-join')
+            .map((node) => {
+              const progress = joinProgress(run, node.id);
+              return progress ? (
+                <Text key={node.id}>
+                  {node.title} · {progress}
+                </Text>
+              ) : null;
+            })}
           {run.pending.map((item) => (
             <div className="bp-pending" key={item.id}>
               <Text>{item.message}</Text>
@@ -229,10 +330,16 @@ export function SimulationPanel({
                       Отклонить
                     </Button>
                   </>
-                ) : !['automation', 'field', 'condition', 'node'].includes(item.kind) && (
-                  <Button size={Size.Sm} type={Type.Flat} onClick={() => onResume(item.id, 'continue')}>
-                    {item.kind === 'task' ? 'Завершить тестовую задачу' : item.kind === 'duration' ? 'Продвинуть виртуальное время' : 'Отправить тестовое событие'}
-                  </Button>
+                ) : (
+                  !['automation', 'field', 'condition', 'node'].includes(item.kind) && (
+                    <Button size={Size.Sm} type={Type.Flat} onClick={() => onResume(item.id, 'continue')}>
+                      {item.kind === 'task'
+                        ? 'Завершить тестовую задачу'
+                        : item.kind === 'duration'
+                          ? 'Продвинуть виртуальное время'
+                          : 'Отправить тестовое событие'}
+                    </Button>
+                  )
                 )}
               </div>
             </div>
@@ -261,32 +368,18 @@ export function SimulationPanel({
               <Text weight="bold">
                 {run.status === 'completed' ? 'Итоговое состояние' : 'Текущее состояние'} лида
               </Text>
-              <table className="bp-result-table">
-                <thead>
-                  <tr>
-                    <th>Поле</th>
-                    <th>До</th>
-                    <th>После</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {fields.map((field) => (
-                    <tr key={field.value}>
-                      <td>{field.label}</td>
-                      <td>
-                        {field.value === 'stage'
-                          ? stageTitle(run.initialLead.stageId)
-                          : String(run.initialLead.fields[field.value] ?? '—')}
-                      </td>
-                      <td>
-                        {field.value === 'stage'
-                          ? stageTitle(run.lead.stageId)
-                          : String(run.lead.fields[field.value] ?? '—')}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <Table
+                aria-label="Состояние полей до и после"
+                data={resultRows}
+                columns={resultColumns}
+                getRowId={(row) => row.id}
+                showToolbar={false}
+                compact
+                embedded
+                enableColumnFilters={false}
+                enableGlobalFilter={false}
+                enableRowSelection={false}
+              />
               <Text weight="bold">Задачи · {run.lead.tasks.length}</Text>
               {run.lead.tasks.map((task, index) => (
                 <Text key={index}>{task}</Text>

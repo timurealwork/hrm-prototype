@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Background,
   BackgroundVariant,
@@ -18,7 +18,7 @@ import {
   type NodeProps,
   type ReactFlowInstance,
 } from '@xyflow/react';
-import { Button, Color, IconButton, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, Color, IconButton, Separator, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import {
   CirclePlay,
   CircleStop,
@@ -58,8 +58,36 @@ import { addNodePort, canAddPort, portLabel, type PortDirection } from '@/lib/au
 import { AutomationNodeActions } from '@/components/design-system/automation-node-actions';
 import { AutomationNode as AutomationNodeView } from '@/components/design-system/automation-node';
 import { readableFieldLabel } from './editor-field';
+import {
+  advanceFocusFitPlan,
+  defaultFitPadding,
+  fitViewFrameFromMeasurements,
+  type DeleteIntent,
+  type FitViewFrame,
+  type FocusFitPlan,
+  type ViewportRect,
+} from '@/lib/automation/workspace-ui';
 import type { StageDefinition } from '@/lib/hrm/model';
 import '@xyflow/react/dist/style.css';
+
+const MIN_ZOOM = 0.1;
+const MAX_ZOOM = 2.5;
+
+function readViewportRect(element: Element | null): ViewportRect | null {
+  if (!element || !(element instanceof HTMLElement)) return null;
+  const style = getComputedStyle(element);
+  if (style.display === 'none' || style.visibility === 'hidden') return null;
+  const rect = element.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return null;
+  return {
+    left: rect.left,
+    top: rect.top,
+    right: rect.right,
+    bottom: rect.bottom,
+    width: rect.width,
+    height: rect.height,
+  };
+}
 
 export const blockIcons = {
   lead: UserRound,
@@ -118,23 +146,34 @@ function FitOnRequest({
   instance,
   request,
   blocks,
+  frame,
 }: {
   instance: ReactFlowInstance<FlowNode> | null;
   request: number;
   blocks: AutomationNode[];
+  frame: FitViewFrame;
 }) {
   const initialized = useNodesInitialized();
   const fitted = useRef(0);
   useEffect(() => {
-    if (!instance || !initialized || request === fitted.current) return;
-    const frame = requestAnimationFrame(() => {
+    if (!instance || !initialized || !frame.ready || request === fitted.current) return;
+    const handle = requestAnimationFrame(() => {
       if (!blocks.every(({ id }) => instance.getNode(id)?.measured?.height)) return;
       fitted.current = request;
-      void instance.fitView({ padding: 0.2 });
+      void instance.fitView({ padding: frame.padding });
     });
-    return () => cancelAnimationFrame(frame);
-  }, [blocks, initialized, instance, request]);
+    return () => cancelAnimationFrame(handle);
+  }, [blocks, frame, initialized, instance, request]);
   return null;
+}
+
+function applySafeFit(
+  instance: ReactFlowInstance<FlowNode> | null | undefined,
+  frame: FitViewFrame,
+  options?: { nodes?: { id: string }[]; maxZoom?: number; duration?: number },
+) {
+  if (!instance || !frame.ready) return;
+  void instance.fitView({ padding: frame.padding, ...options });
 }
 
 export function AutomationCanvas({
@@ -150,6 +189,8 @@ export function AutomationCanvas({
   onError,
   onConnecting,
   onAdd,
+  onRequestDelete,
+  panels,
   stages,
   fields,
 }: {
@@ -165,6 +206,8 @@ export function AutomationCanvas({
   onError: (error: string) => void;
   onConnecting: (value: boolean) => void;
   onAdd: (kind: BlockKind, position: { x: number; y: number }) => void;
+  onRequestDelete: (intent: DeleteIntent) => void;
+  panels?: { left?: boolean; right?: boolean };
   stages: StageDefinition[];
   fields: ProcessField[];
 }) {
@@ -172,9 +215,61 @@ export function AutomationCanvas({
   const root = useRef<HTMLDivElement>(null);
   const [showMap, setShowMap] = useState(false);
   const [zoom, setZoom] = useState(process.viewport.zoom);
-  const [unit, setUnit] = useState(60);
-  const latest = useRef({ process, onChange });
-  latest.current = { process, onChange };
+  const [fitFrame, setFitFrame] = useState<FitViewFrame>(() => ({
+    ready: true,
+    padding: defaultFitPadding(),
+    usableWidth: Number.POSITIVE_INFINITY,
+    usableHeight: Number.POSITIVE_INFINITY,
+  }));
+  const latest = useRef({ process, onChange, onRequestDelete });
+  latest.current = { process, onChange, onRequestDelete };
+  const focusPlan = useRef<FocusFitPlan>({ deferred: null, consumedNonce: null });
+  const focusFitToken = useRef(0);
+  const measureFrame = () => {
+    const canvasEl = root.current;
+    if (!canvasEl) {
+      return {
+        ready: false as const,
+        reason: 'insufficient-area' as const,
+        padding: defaultFitPadding(),
+        usableWidth: 0,
+        usableHeight: 0,
+      };
+    }
+    const layout = canvasEl.parentElement;
+    const canvas = readViewportRect(canvasEl);
+    if (!canvas) {
+      return {
+        ready: false as const,
+        reason: 'insufficient-area' as const,
+        padding: defaultFitPadding(),
+        usableWidth: 0,
+        usableHeight: 0,
+      };
+    }
+    const leftPanel = readViewportRect(layout?.querySelector('.bp-editor-panel-left') ?? null);
+    const rightPanel = readViewportRect(layout?.querySelector('.bp-editor-panel-right') ?? null);
+    return fitViewFrameFromMeasurements({ canvas, leftPanel, rightPanel });
+  };
+  useLayoutEffect(() => {
+    const canvasEl = root.current;
+    if (!canvasEl) return;
+    const layout = canvasEl.parentElement;
+    const measure = () => setFitFrame(measureFrame());
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(canvasEl);
+    if (layout) observer.observe(layout);
+    const leftPanel = layout?.querySelector('.bp-editor-panel-left');
+    const rightPanel = layout?.querySelector('.bp-editor-panel-right');
+    if (leftPanel) observer.observe(leftPanel);
+    if (rightPanel) observer.observe(rightPanel);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [panels?.left, panels?.right]);
   const projected = useMemo<FlowNode[]>(
     () =>
       process.nodes.map((block) => ({
@@ -192,13 +287,7 @@ export function AutomationCanvas({
           },
           onDelete: () => {
             if (locked) return;
-            const current = latest.current.process;
-            latest.current.onChange({
-              ...current,
-              nodes: current.nodes.filter(node => node.id !== block.id),
-              edges: current.edges.filter(edge => edge.source !== block.id && edge.target !== block.id),
-            });
-            onSelect(null);
+            latest.current.onRequestDelete({ nodeIds: [block.id], edgeIds: [] });
           },
           summary: block.kind === 'lead' ? `${block.config.groups?.length ?? 0} групп · ${block.config.groups?.reduce((sum, group) => sum + group.actions.length, 0) ?? 0} действий · ${block.config.groupMode === 'all' ? 'все подходящие' : 'первая подходящая'}` : block.kind === 'wait' ? block.config.waitMode === 'condition' ? 'До выполнения условия' : block.config.waitMode === 'date' ? `До ${block.config.scheduledAt ? new Date(block.config.scheduledAt).toLocaleString('ru-RU') : 'выбора даты'}` : `Через ${block.config.minutes ?? 0} мин.` : block.kind === 'end' && block.config.finishMode === 'funnel' ? 'Передача в другую воронку' : block.kind === 'end' && block.config.finishMode === 'process' ? 'Передача в другой процесс' : block.kind === 'parallel-join'
             ? `Слияние: ${block.config.joinMode === 'or' ? 'ИЛИ · первая ветка' : 'И · все ветки'}`
@@ -236,7 +325,7 @@ export function AutomationCanvas({
                   : '',
         },
       })),
-    [process.nodes, selected, issues, run, stages, fields, locked, onSelect],
+    [process.nodes, selected, issues, run, stages, fields, locked],
   );
   const [nodes, setNodes] = useState(projected);
   const nodesRef = useRef(nodes);
@@ -245,17 +334,30 @@ export function AutomationCanvas({
     setNodes(projected);
   }, [projected]);
   useEffect(() => {
-    const value = parseFloat(getComputedStyle(root.current!).getPropertyValue('--generic-spacing-20'));
-    if (value > 0) setUnit(value);
-  }, []);
-  useEffect(() => {
     if (instance) void instance.setViewport(process.viewport);
   }, [instance, process.viewport]);
   useEffect(() => {
-    if (!instance || !focus) return;
-    const node = latest.current.process.nodes.find((item) => item.id === focus.id);
-    if (node) void instance.setCenter(node.position.x + unit * 2, node.position.y + unit, { zoom: 1 });
-  }, [focus, instance, unit]);
+    if (!instance) return;
+    // Consume only after rAF survives cleanup and fresh geometry is known.
+    // Advancing before rAF loses deferred requests when cleanup cancels or measure blocks.
+    const incoming = focus;
+    const token = ++focusFitToken.current;
+    const handle = requestAnimationFrame(() => {
+      if (token !== focusFitToken.current) return;
+      const fresh = measureFrame();
+      setFitFrame(fresh);
+      const decision = advanceFocusFitPlan(focusPlan.current, incoming, fresh.ready);
+      focusPlan.current = decision.next;
+      if (!decision.fitId) return;
+      if (!latest.current.process.nodes.some((item) => item.id === decision.fitId)) return;
+      applySafeFit(instance, fresh, {
+        nodes: [{ id: decision.fitId }],
+        maxZoom: 1,
+        duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 160,
+      });
+    });
+    return () => cancelAnimationFrame(handle);
+  }, [fitFrame.ready, focus, instance]);
   const edges: Edge[] = process.edges.map((edge) => ({
     ...edge,
     sourceHandle: edge.branch,
@@ -323,20 +425,16 @@ export function AutomationCanvas({
         nodeTypes={nodeTypes}
         onInit={setInstance}
         defaultViewport={process.viewport}
-        minZoom={0.1}
-        maxZoom={2.5}
+        minZoom={MIN_ZOOM}
+        maxZoom={MAX_ZOOM}
         deleteKeyCode={locked ? null : ['Delete', 'Backspace']}
-        onDelete={({ nodes: deletedNodes, edges: deletedEdges }) => {
-          if (locked) return;
-          const current = latest.current.process;
-          const nodeIds = new Set(deletedNodes.map(node => node.id));
-          const edgeIds = new Set(deletedEdges.map(edge => edge.id));
-          latest.current.onChange({
-            ...current,
-            nodes: current.nodes.filter(node => !nodeIds.has(node.id)),
-            edges: current.edges.filter(edge => !edgeIds.has(edge.id) && !nodeIds.has(edge.source) && !nodeIds.has(edge.target)),
+        onBeforeDelete={async ({ nodes: pendingNodes, edges: pendingEdges }) => {
+          if (locked) return false;
+          latest.current.onRequestDelete({
+            nodeIds: pendingNodes.map((node) => node.id),
+            edgeIds: pendingEdges.map((edge) => edge.id),
           });
-          onSelect(null);
+          return false;
         }}
         panOnDrag={[0, 1]}
         multiSelectionKeyCode={null}
@@ -374,7 +472,9 @@ export function AutomationCanvas({
         }}
         onReconnectStart={() => onConnecting(true)}
         onReconnectEnd={() => onConnecting(false)}
-        onNodeClick={(_, node) => { onSelect({ kind: 'node', id: node.id }); void instance?.setCenter(node.position.x + 120, node.position.y + (node.measured?.height ?? 52) / 2, { zoom: instance.getZoom(), duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 160 }); }}
+        onNodeClick={(_, node) => {
+          onSelect({ kind: 'node', id: node.id });
+        }}
         onEdgeClick={(_, edge) => onSelect({ kind: 'edge', id: edge.id })}
         onPaneClick={() => onSelect(null)}
         onMove={(_, viewport) => setZoom(viewport.zoom)}
@@ -389,7 +489,7 @@ export function AutomationCanvas({
           'minimap.ariaLabel': 'Миникарта процесса',
         }}
       >
-        <FitOnRequest instance={instance} request={fitRequest} blocks={process.nodes} />
+        <FitOnRequest instance={instance} request={fitRequest} blocks={process.nodes} frame={fitFrame} />
         <Background
           variant={BackgroundVariant.Dots}
           gap={24}
@@ -416,38 +516,49 @@ export function AutomationCanvas({
         />}
         <Panel position="bottom-right">
           <div className="bp-canvas-tools">
-            <IconButton size={Size.Md} iconSize={16} type={Type.Flat} color={Color.Secondary} icon={Map} aria-label="Миникарта" aria-pressed={showMap} onClick={() => setShowMap(value => !value)} />
-            <span className="bp-tool-separator" aria-hidden="true" />
+            <IconButton
+              size={Size.Sm}
+              type={Type.Flat}
+              color={Color.Secondary}
+              icon={Map}
+              aria-label={showMap ? 'Скрыть миникарту' : 'Показать миникарту'}
+              title={showMap ? 'Скрыть миникарту' : 'Показать миникарту'}
+              aria-pressed={showMap}
+              onClick={() => setShowMap((value) => !value)}
+            />
+            <Separator rotate margin="0" width="var(--generic-spacing-8)" className="bp-tool-separator" aria-hidden="true" />
             <div className="bp-zoom-controls">
             <IconButton
-              size={Size.Md}
-              iconSize={16}
+              size={Size.Sm}
               color={Color.Secondary}
               type={Type.Flat}
               icon={Minus}
-              aria-label="Уменьшить"
+              aria-label="Уменьшить масштаб"
+              title="Уменьшить масштаб"
+              disabled={zoom <= MIN_ZOOM + 1e-6}
               onClick={() => instance?.zoomOut()}
             />
             <Text className="bp-zoom-value" variant="b3">{Math.round(zoom * 100)}%</Text>
             <IconButton
-              size={Size.Md}
-              iconSize={16}
+              size={Size.Sm}
               color={Color.Secondary}
               type={Type.Flat}
               icon={Plus}
-              aria-label="Увеличить"
+              aria-label="Увеличить масштаб"
+              title="Увеличить масштаб"
+              disabled={zoom >= MAX_ZOOM - 1e-6}
               onClick={() => instance?.zoomIn()}
             />
             </div>
-            <span className="bp-tool-separator" aria-hidden="true" />
+            <Separator rotate margin="0" width="var(--generic-spacing-8)" className="bp-tool-separator" aria-hidden="true" />
             <IconButton
-              size={Size.Md}
-              iconSize={16}
+              size={Size.Sm}
               color={Color.Secondary}
               type={Type.Flat}
               icon={Focus}
-              aria-label="Показать всю схему"
-              onClick={() => instance?.fitView({ padding: 0.2 })}
+              aria-label="Вписать схему в видимую область"
+              title="Вписать схему в видимую область"
+              onClick={() => applySafeFit(instance, fitFrame)}
             />
           </div>
         </Panel>
