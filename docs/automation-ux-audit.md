@@ -1,217 +1,243 @@
-# Automation UX/UI audit
+# Аудит UX/UI автоматизаций
 
-Date: 2026-11-15  
-Package: `@games-alabuga/ui-kit-dev-redesign` (docs snapshot 0.0.324)  
-Browser check: **unavailable** — Cursor session tools have no functional browser interaction (no Playwright/Puppeteer/Chrome DevTools MCP; only Cursor shell/web/image + Figma `mcp_auth`). Existing `artifacts/ux-review/*.png` kept as baseline evidence and were **not** overwritten. No unsupported visual PASS claims.
+Дата: 2026-11-15
+Пакет: `@games-alabuga/ui-kit-dev-redesign` (снимок документации 0.0.324)
+Браузер: **недоступен** в этой сессии Cursor (нет Playwright/Puppeteer/Chrome DevTools MCP). Базовые `artifacts/ux-review/*.png` **не** перезаписывались. Визуальный PASS **не** заявляется.
 
-## 1. Normalization rules (Alabuga DS)
+## Контрольные точки / авторство
 
-| Element | Rule |
+| Элемент | Значение |
 | --- | --- |
-| Primary actions | `Button` `Type.Fill`, usually `Size.Sm`, `Color.Brand` (or `Danger` for destructive confirm) |
-| Secondary / cancel | `Button` `Type.Flat` (HRM rule: never `Type.Outline`), `Size.Sm`, immediately before primary |
-| Icon-only toolbar / contextual | `IconButton` `Size.Sm` `Type.Flat` (not `Button` `iconOnly`) |
-| Panel / overlay close | kit `CloseBtn` when closing a panel/overlay |
-| Text add actions | `Button` `Size.Sm` `Type.Flat` with visible label (+ optional `iconLeft`) |
-| Duration / numeric | kit `InputNumber` via `EditorNumber` (not `Input type="number"`) |
-| Surfaces with header actions | compound `Card` (`Header` / `HeaderText` / `Title` / `Actions` / `Content`) |
-| Typography | kit `Text` + variants; no raw heading CSS |
-| Dialogs | kit `Modal` with `bottomSlot` for actions; `title`/`subtitle` for context |
-| Modal footer layout | DS `bottomSlot` is only a padded shell (`footerClasses`: border/padding/bg). **No** DS flex/justify for action rows. Scoped product layout `.bp-modal-footer` (token gap, `justify-content: flex-end`) mirrors TableColumnsModal’s `justify-end gap-3` pattern. Priority of prior left-aligned footers: **P2** (consistency), not P1 |
-| Forms in modals | Real `<form>` + `htmlType="submit"` / `form={id}`; Enter submits; `noValidate` when inline `hintError` must win over native required balloons; trim + inline `Input` `error`/`hintError`; keep `expected` concurrency guard |
-| Tokens | Prefer `--generic-spacing-*`, `--line-*`, `--background-*`, `--text-*`; no arbitrary hex/radius; **do not** override kit control size/padding/background/hover |
+| Чекпоинт групп 1+2 | `007171eb1dc7414dd2e74a5da0ec5562cf4d3100` |
+| Implemented-by (1–3 + ds-final) | Cursor |
+| Reviewed-by (все группы и доработки) | Codex (принято по коду и доступным проверкам) |
+| Группа 3 | Реализация + rework1/2 + **ds-final** (Card/Separator/late focus consume); **принято Codex по коду и доступным проверкам** |
+| Чекпоинт заключительной реализации | `382277b2d66abd190194248545d62b03eb4c48e2` |
 
-## 2. Implementation groups
+## 1. Нормы Alabuga DS (кратко)
 
-| Group | Scope | Status |
+| Элемент | Правило |
+| --- | --- |
+| Primary | `Button` `Type.Fill` `Size.Sm` (`Danger` для деструктивного confirm) |
+| Secondary | `Type.Flat` (в HRM **не** `Outline`) |
+| Icon-only | `IconButton` `Size.Sm` `Type.Flat` |
+| Закрытие панели | kit `CloseBtn` |
+| Диалоги | kit `Modal` + `bottomSlot` + продуктовый `.bp-modal-footer` |
+| Карточки секций | kit `Card` `Size.Xs` `CardVariant.Secondary` + `Header` / `Actions` / `Content` |
+| Разделители | kit `Separator` (`margin` / `width` / `rotate`) — без handmade border-div |
+| Токены | `--generic-spacing-*`, `--line-*`, `--background-*`, `--text-*`; без принудительных size/padding/hover kit-контролов |
+
+## 2. Группы реализации
+
+| Группа | Область | Статус |
 | --- | --- | --- |
-| **1** | Simulation close consistency, live-run exit, modal footers (create/rename/delete/unsaved switch), create/rename Enter+validate | **Accepted** (Codex review + follow-up corrections in this pass) |
-| **2** | Right sidebar / node properties density & action placement; port/rule IconButton; CloseBtn panels; node CSS kit overrides; create/rename Size.Sm + noValidate | **Implemented (this pass)** |
-| 3 | Block library search/categories/empty | Remaining |
-| 4 | Node cards, ports, contextual menus | Remaining (diagram handle geometry preserved; kit button overrides removed in group 2) |
-| 5 | Canvas tools, selection chrome, floating controls | Remaining |
-| 6 | Remaining modals/menus outside groups 1–2 | Remaining |
-| 7 | Simulation panel internals, validation strip, empty/loading states | Remaining |
-| 8 | Final cross-feature consistency pass | Remaining |
+| **1** | Закрытие симуляции, выход из live-run, футеры модалок, create/rename | **Принято Codex** @ `007171e…` |
+| **2** | Свойства/порты/правила, CloseBtn, снятие CSS-подмены kit на нодах | **Принято Codex** @ `007171e…` |
+| **3** | Live-сцена vs draft, библиотека, единый delete confirm, measured fit, Table симуляции, полосы validation/live | **Принято Codex** @ `382277b` |
+| 4–8 | Дальнейший chrome нод / connect / финальная согласованность | Проверено статически; известные подтверждённые дефекты устранены; визуальные ограничения — §13 |
 
-## 3. Scenario matrix (12 required)
+## 3. Матрица из 12 сценариев
 
-| # | Scenario | Priority findings | Group | State |
+Уровни доказательств: **static** = разбор JSX/CSS/хелперов; **tests** = `npm test` (рантайм/хранилище/валидация + UI-хелперы); **browser** = недоступен.
+
+| # | Сценарий | Группа | Состояние | Доказательство |
 | --- | --- | --- | --- | --- |
-| 1 | Create / configure nodes | Library + properties inconsistencies (sizes, action placement) | 2–4 | **Partially improved (code)** — properties/ports/rules normalized in group 2; library (group 3) and node chrome (group 4) still open. Not browser-verified |
-| 2 | Copy / delete nodes | Delete confirm footer was left-aligned via `bp-row`; weak object title | **1** | **Footer + subtitle fixed in code** (group 1). Full copy/delete scenario not browser-verified; do not treat whole scenario as closed |
-| 3 | Create / delete ports | Port delete far from heading; add was icon-only; confirm used `bp-row` | **2** | **Fixed in code** — header delete, text add, `.bp-modal-footer`. Not browser-verified |
-| 4 | Connect nodes | Canvas/edge UX density | 5 | Open (audit) |
-| 5 | Rule groups | Section headers / nested cards; icon-only Button sizes | **2** | **Fixed in code** — `RuleSection` → `IconButton` Sm Flat; group header Sm. Not browser-verified |
-| 6 | Add / delete conditions | Action placement vs object | **2** | **Fixed in code** via shared `RuleSection` IconButtons + existing text add. Not browser-verified |
-| 7 | Add / delete actions | Same | **2** | **Fixed in code** via shared `RuleSection` + text «Действие». Not browser-verified |
-| 8 | Change parameters | Field density / kit field wrappers; duration used `Input type="number"` | **2** | **Duration → `EditorNumber`**; other fields already Size.Sm wrappers. Not browser-verified |
-| 9 | Save / publish | Dirty/lock interactions OK; no domain change | — | Preserved |
-| 10 | Simulation / run history | Toolbar flask toggled panel while run stayed locked/playing; live inspect had no obvious exit | **1** | **Fixed in code** (group 1). Not browser-verified |
-| 11 | Undo / redo | Present; locked during live/sim run | — | Preserved |
-| 12 | Modals / menus / notices | Create/rename form + footers; port/lead confirms | **1+2** | **Group1 create/rename/delete/unsaved footers + form**; **group2 port + lead confirms → `.bp-modal-footer`**, create/rename `Size.Sm` + `noValidate`. Other dialogs (JSON, processes list polish) remain for later groups |
+| 1 | Создать / настроить ноды | 2–3 | Библиотека: home снова даёт **«Блок процесса»** (lead) click+drag + навигаторы разделов; search/empty сохранены | static + tests (`primaryKinds=['lead']`) · browser нет |
+| 2 | Копировать / удалить ноды | 1+3 | Единый `requestDelete` / `onBeforeDelete` → Modal; края чистятся; undo через history | static + tests (delete intent) · browser нет |
+| 3 | Порты | 2 | Header delete, text add, footer; kit Card Xs | static · browser нет |
+| 4 | Соединения | — | Inspected: `connectionIssue` + Alert; chrome-бага без browser не зафиксировано | static only |
+| 5–7 | Правила / условия / действия | 2+ds-final | Framed `RuleSection` → kit Card; embedded unframed layout-only; группы lead → Card; drag/reorder/collapse/confirm сохранены | static · browser нет |
+| 8 | Параметры | 2+rework | Duration→InputNumber; set-field clear; **time triggers → DateTimeField Sm** (ISO/Москва) | static + tests · browser нет |
+| 9 | Save / publish | — | Семантика storage/concurrency **не менялась** | tests · Preserved |
+| 10 | Симуляция / журнал | 1+3+ds-final | Live metadata/Table; focus **consume after rAF + fresh measure**; validate в live disabled | static + tests (plan + late-consume lifecycle) · browser нет |
+| 11 | Undo / redo | — | Есть; locked в live/sim; delete confirm → history | static · Preserved |
+| 12 | Модалки | 1–3 | Футеры; process/JSON Size.Sm; host leave footer | static · browser нет |
 
-## 4. Group 1 — problems found / fixed / remaining
+Legacy-виды блоков (`automation` / `start` / `trigger` / `action` / `approval` / `wait-field` и пр.): редакторы в `properties.tsx` / `lead-properties.tsx` / `automation-properties.tsx` сохранены; библиотека не обязана их все экспонировать. Контролы не удалялись.
 
-### Counts
+## 4. Подсчёт находок (области vs уникальные)
 
-| | |
+Не суммировать «области проходов» как уникальные дефекты: один дефект мог фигурировать в нескольких группах/rewiew.
+
+| Проход | Области / пункты прохода | Подтверждённые пункты исправлений | Исправлено | Осталось в scope |
+| --- | --- | --- | --- | --- |
+| Группа 1 | 4 | 4 | 4 | 0 |
+| Группа 2 | 8 | 8 | 8 | 0 |
+| Группа 3 (Codex A–F) | 6 областей | 6 | 6 | 0 |
+| Rework1 (Codex) | 5 | 5 | 5 | 0 |
+| Rework2 (Codex review2) | 4 | 4 | 4 | 0 |
+| **ds-final** (Codex notes) | **3 области** (Card surfaces; true Separator; late focus consume) | **3** | **3** | **0** |
+| Полоса validation в live | — | — | Уже было `!liveRun` — **пропущено** по уточнению Codex | — |
+
+В таблице считаются пункты задач внутри каждого прохода. Повторные доработки могут относиться к той же области, поэтому общего числа уникальных продуктовых дефектов из этих чисел не выводим. Подтверждённых открытых P0/P1/P2 по завершённому статическому ревью не осталось. Это не утверждение о проверке отрисованного интерфейса.
+
+UI-хелпер тесты: **8** в `automation-workspace-ui.test.ts` (было 7; + late-consume lifecycle).
+Существующий runtime suite не покрывает hover/скриншоты. Focus UI в browser **не** тестировался — покрыта модель `advanceFocusFitPlan` + контракт «consume after measure».
+
+## 5. Группа 3 + rework + ds-final — что сделано
+
+### A–F + rework1/2 (кратко, ранее)
+
+Live-сцена vs draft; library `primaryKinds`; единый delete; measured fit; Table симуляции; validation vs live; set-field clear; node tokens; DateTimeField; focus plan без stale replay.
+
+### ds-final — конкретные замены
+
+| # | Было | Стало |
+| --- | --- | --- |
+| 1 | `RuleSection` framed: raw `<section>` + CSS border/radius/padding/background (и tone-border overrides) | kit `Card` `Size.Xs` `CardVariant.Secondary` + `Card.Header` / `Card.Actions` / `Card.Content`; тон через `Label` Color |
+| 2 | Lead rule groups: raw `<section class="bp-rule-group">` + handmade card CSS | kit `Card` + `Header`/`Actions`/`Content`; collapse/ButtonDrop/reorder/confirm сохранены |
+| 3 | Embedded условия/действия/выход внутри группы: вложенные card-lookalikes / border-strip CSS | `framed={false}` — layout-only `<section class="bp-rule-section-plain">`, без nested Card |
+| 4 | `automation-properties`: `<div class="bp-divider" role="separator">` | kit `Separator` `margin`/`width` |
+| 5 | Canvas tools: `<span class="bp-tool-separator">` + CSS width/background | kit `Separator` `rotate` + composition `className` align; handmade fill CSS убран |
+| 6 | `.bp-no-match` handmade `border-top` | kit `Separator` перед блоком; layout-only `.bp-no-match` |
+| 7 | Focus effect: `advanceFocusFitPlan` **до** rAF → consume при cancel / fresh `ready=false` | rAF → cancel-token → `measureFrame()` → **затем** `advanceFocusFitPlan(..., fresh.ready)` → fit |
+
+## 6. DS-компоненты и осознанные отступления
+
+**Использовано:** Modal, Button, IconButton, CloseBtn, Input (+clearable), TextArea, Table, Text, Alert, Card (+compound), Separator, ListItem, InputNumber/EditorNumber, Segmented, DateTimeField, Label, ButtonDrop, CheckBox.
+
+**Отступления (обоснованные):**
+
+1. **RF-ноды / handles** — в DS нет graph-примитива; кастомный chrome с line/spacing tokens. Не Card elevation / не `--shadow-popover`.
+2. **`.bp-modal-footer`** — DS `bottomSlot` без flex action-row.
+3. **Plug для empty library** — нет minimal/compact в public types → Text+Button.
+4. **Переходы 180ms** на ноде — diagram chrome; `prefers-reduced-motion: reduce` обнуляет.
+5. **`.bp-tool-separator`** — только composition align/`flex-shrink` на kit Separator; не redraw линии.
+6. **`.bp-editor-panel` / header border** — composition на kit Card панели; не lookalike отдельной карточки правил.
+
+**Скан lookalike после ds-final:** в automation UI нет `bp-divider` handmade fill; framed rule/group surfaces = kit Card; RF handles — допустимое исключение.
+
+## 7. Повторные состояния контролов (static, без browser)
+
+| Контрол / поверхность | Normal | Selected / pressed | Hover | Focus-visible | Disabled | Error / empty |
+| --- | --- | --- | --- | --- | --- | --- |
+| Button Fill/Flat Sm | kit default | kit | kit (не переопределяем) | kit | `disabled` на validate live, reorder first/last, entry | — |
+| IconButton Sm Flat | kit | `aria-pressed` map | kit | kit | zoom min/max, order ends | — |
+| Input / Select / Number / DateTimeField Sm | kit | kit | kit | kit | condition ops без field | empty placeholders / clearable library |
+| Label tone (condition/action/output) | Info/Action/Secondary | — | — | — | — | — |
+| Card Xs Secondary (rule/group/port) | kit surface | — | `hoverable` не включали | — | — | empty condition row + Flat add |
+| Separator | kit line | — | — | — | — | — |
+| Modal Sm | open/close | — | — | kit | — | confirm copy |
+| Table sim | embedded rows | — | — | — | — | empty leads без crash |
+| RF node chrome | tokens | `data-selected` | CSS transition | — | locked live | `data-issue` |
+
+Hover/focus rings **визуально не подтверждены** в browser — опора на kit defaults + отсутствие product CSS override на эти состояния.
+
+## 8. Инварианты домена (не менялись)
+
+Save/publish concurrency (`expected`), validateAutomation семантика, port topology, simulation runtime, undo history semantics, data-loss guards — без изменений бизнес-правил. Без правок DS source, зависимостей, domain-rule файлов, agents, stage/commit/push.
+
+## 9. Технические проверки (отдельные процессы, exit code)
+
+| Команда | Exit | Результат |
+| --- | --- | --- |
+| `npx tsc --noEmit` | **0** | Pass |
+| `npm test` | **0** | **157/157** pass (8 UI-helper tests, +late-consume) |
+| `npm run build` | **0** | Next.js 16.3.6 compiled successfully |
+
+## 10. Viewport / browser (честно)
+
+| Проверка | Статус |
 | --- | --- |
-| Found | 4 (sim close, live-run exit, modal footers, create/rename UX) |
-| Fixed | 4 in code |
-| Remaining in group 1 scope | 0 |
-| Follow-ups applied in group 2 pass | create/rename `Input` `Size.Sm`; form `noValidate`; docs: footer alignment classified **P2**; record exact check outcomes |
+| 1024 / 1280 / 1440 / 1920 layout | **Не выполнена в browser** |
+| narrow 700 / 390 | **Не выполнена в browser** |
+| Измеренный fit в живом DOM | Unit-модель + ResizeObserver в коде; visual confirm нет |
+| Late focus consume в UI | Unit lifecycle; DOM rAF/cancel **не** browser-verified |
+| Hover / focus rings / скриншоты | **Не выполнены** |
 
-### Found (code + baseline screenshots; not browser-verified after change)
+## 11. Файлы (исчерпывающий список по группам)
 
-1. **P1 — Simulation close inconsistency**  
-   Toolbar flask toggled `showSimulation` only. Panel `Закрыть` called stop for `running`/`waiting` and cleared `playing`. Hiding via toolbar left a locked editor + playing timer.
+### Группы 1–2 (принято @ `007171e…`; не полный diff здесь)
 
-2. **P1 — Live-run inspect dead-end**  
-   Opening a history run locked the editor (`locked = !!liveRun`). Exit required reopening History → «Редактирование схемы». No contextual Flat exit on the inspection strip. Test panel could remain conceptually active alongside live inspect.
+Входили workspace/chrome/modal/footer/CloseBtn/node CSS kit-overrides и связанные automation UI файлы на том чекпоинте.
 
-3. **P2 — Modal footer composition** (was listed as P1 in early notes; reclassified **P2** — consistency / alignment, not blocking)  
-   Delete / unsaved-process / create-rename used `bp-row` or `lab-actions`. `lab-actions` pushes the first child with `margin-inline-end: auto`. `bp-row` keeps both start-aligned. DS Modal `bottomSlot` does not provide action-row layout.
+### Группа 3 + rework1 + rework2 + ds-final (текущее дерево Cursor)
 
-4. **P1 — Create/rename UX**  
-   Save only via button click; blank name thrown as Alert after submit attempt; no `hintError`; not a real form (Enter unreliable); nested list+form Modals rely on kit focus (kept).
-
-### Fixed
-
-| Fix | Files |
-| --- | --- |
-| Shared `closeSimulation()` used by toolbar toggle off and panel `onClose` (stop active run, clear playing, hide panel) | `workspace.tsx` |
-| `openSimulation()` clears live run; `openLiveRun()` closes simulation first; panel hidden when `liveRun` | `workspace.tsx` |
-| Contextual Flat «Вернуться к редактированию» on live-run strip | `workspace.tsx` |
-| Delete + unsaved-switch dialogs: `.bp-modal-footer`, `Size.Sm`, Flat cancel → Fill(+Danger) primary, selected-object `subtitle` | `workspace.tsx`, `styles.css` |
-| Create/rename: `<form>` + Enter, trim + `Input` error/hintError, `expected` concurrency preserved, footer normalized, helpful titles/subtitle | `automations-screen.tsx`, `styles.css` |
-| Follow-up: create/rename `Input` `size={Size.Sm}`; form `noValidate` so native required UI does not bypass inline `hintError` (semantic `required` retained) | `automations-screen.tsx` |
-
-### Remaining (out of group 1 / needs later groups or browser)
-
-- Simulation panel internal control density (group 7).
-- Visual confirmation at 1280×800 / 1440×900 / 1920×1080 / 1024 width — **not performed** (no browser tool).
-- Git control commit deferred (Cursor instruction: no commits/push this assignment).
-
-### Group 1 technical checks (actual Cursor shell outcomes; Codex independently re-ran)
-
-| Check | Outcome |
-| --- | --- |
-| `npx tsc --noEmit` | Pass (exit 0) — Cursor shell + Codex re-check |
-| Diff check vs assignment scope | Pass — Codex |
-| `npm test` | Pass — **149/149** (Cursor shell output inspected by Codex) |
-| `npm run build` | Pass — Next.js compiled successfully (Cursor shell output inspected by Codex) |
-
-## 5. Group 2 — problems found / fixed / remaining
-
-### Counts
-
-| | |
-| --- | --- |
-| Found | 8 |
-| Fixed | 8 in code |
-| Remaining in group 2 scope | 0 functional items; visual confirmation deferred |
-| New focused logic tests | 0 (no domain/logic change; UI-only control placement/composition) |
-
-### Found
-
-1. **P2 — PortEditor delete placement** — remove sat after fields, far from port heading.
-2. **P2 — PortEditor add** — icon-only Plus without visible «Добавить вход/выход» text in sidebar.
-3. **P2 — RuleSection icon actions** — `Button` `iconOnly` for drag/delete/reorder; density inconsistent with kit `IconButton`.
-4. **P2 — Panel close** — library/properties used `Button` `iconOnly={X}` instead of `CloseBtn`.
-5. **P1 — Node CSS impersonating kit controls** — `.automation-node-actions > button` and `.automation-node-add-port > button` forced width/height/padding/background/hover; `iconSize={16}` fought DS Sm sizing.
-6. **P3 — Duplicate CSS override blocks** — repeated `.bp-editor-panel` / `.bp-condition-rule` rules.
-7. **P2 — Wait duration** — `EditorInput type="number"` instead of `InputNumber`.
-8. **P2 — Port/lead confirm footers** — still `bp-row` (alignment consistency with group 1 pattern).
-
-### Fixed
-
-| Fix | Files |
-| --- | --- |
-| Port cards: compound `Card` Xs Secondary; delete `IconButton` in `Card.Actions` next to title; distinct `aria-label`s; text Flat add | `properties.tsx` |
-| Switch cases: same header-delete Card pattern | `properties.tsx` |
-| Wait duration → `EditorNumber` (`InputNumber`) | `properties.tsx` |
-| Port-delete confirm → `.bp-modal-footer`, Sm Flat/Fill Danger, subtitle | `properties.tsx` |
-| Lead group/fallback confirms → `.bp-modal-footer`; group chrome Sm; rename close → `IconButton` | `lead-properties.tsx` |
-| `RuleSection` drag/delete/reorder → `IconButton` Sm Flat | `rule-section.tsx` |
-| `EditorPanel` `onClose` → kit `CloseBtn`; workspace library/properties wired | `editor-panel.tsx`, `workspace.tsx` |
-| Removed node button size/hover overrides; dropped forced `iconSize={16}`; actions width `auto` when visible | `automation-node.tsx`, `automation-node-actions.tsx`, `automation-node.css` |
-| Deduped panel CSS; port card spacing without control overrides | `styles.css` |
-| Create/rename Size.Sm + `noValidate` (group 1 follow-up) | `automations-screen.tsx` |
-
-### Preserved (explicit)
-
-- Stable port IDs (`addNodePort` / existing ids)
-- Connected-port confirmation + `canRemovePort` minimum counts
-- Ordering / drag handlers (`application/hrm-rule`)
-- Branch reconciliation via existing `reconcilePortBranches` call sites
-- Action / condition / trigger settings and add controls (text Flat buttons retained)
-- Diagram handle geometry (custom RF handles kept; only kit-control impersonation CSS removed)
-
-### Remaining (later groups / browser)
-
-- Library search/categories/empty (group 3)
-- Broader node card chrome / menus (group 4) beyond kit-button override removal
-- Canvas tools (group 5)
-- Other modals (group 6)
-- Simulation panel internals (group 7)
-- Browser visual PASS at required viewports
-
-## 6. DS components used
-
-### Group 1
-`Modal` (`bottomSlot`, `title`, `subtitle`, `size`), `Button` (`Type.Flat` / `Type.Fill`, `Size.Sm`, `Color.Danger`, `htmlType="submit"`, `form`), `IconButton`, `Input` (`error`, `hintError`, `required`, `autoFocus`), `Alert`, `Text`, `Table` (unchanged list).
-
-### Group 2 (additional / normalized)
-`IconButton` (`Size.Sm`, `Type.Flat`), `CloseBtn` (`Size.Sm`), `Card` + `CardVariant.Secondary` + compound `Header`/`HeaderText`/`Title`/`Actions`/`Content`, `InputNumber` via `EditorNumber`, `Button` text add (`Size.Sm`, `Type.Flat`, `iconLeft={Plus}`), `Segmented`/`Text`/`Label` unchanged patterns, tokens only in product CSS.
-
-## 7. Validations
-
-- Create/rename: client trim; empty → inline `hintError` «Введите название автоматизации.»; `noValidate` prevents native required balloon from bypassing hint; semantic `required` kept; no blank save.
-- Concurrency: `saveAutomation(..., form.expected)` unchanged; conflict still surfaces as Alert.
-- Delete / leave-without-save confirmations preserved.
-- Port remove: unconnected deletes immediately; connected opens confirm; minimum ports still gated by `canRemovePort`.
-- Simulation stop still uses domain `stopSimulation` only for `running`/`waiting`.
-
-## 8. Visual limitations
-
-- No post-fix screenshots or viewport checks in this Cursor session.
-- Baseline only: `artifacts/ux-review/01-canvas.png` … `08-narrow-390.png`.
-- Do **not** claim footer alignment, port header density, or CloseBtn discoverability visually verified.
-
-## 9. Manual scenario steps (repeatable; honest evidence levels)
-
-Evidence tags: **code** = static/JSX review; **tests** = `npm test`; **browser** = unavailable this session.
-
-1. **Ports (scenario 3)** — Select node → «Входы и выходы» / port editors → delete control is in card header; «Добавить вход/выход» shows text; remove connected port → confirm footer end-aligned. Evidence: **code**. **tests**: existing port domain tests. **browser**: not run.
-2. **Rules / conditions / actions (5–7)** — Lead/automation properties → reorder/delete icons are IconButton Sm; add buttons keep visible labels. Evidence: **code**. **browser**: not run.
-3. **Parameters (8)** — Wait node duration uses numeric stepper field. Evidence: **code**. **browser**: not run.
-4. **Panel close** — Close library / node panel via CloseBtn in Card.Actions. Evidence: **code**. **browser**: not run.
-5. **Create/rename follow-up** — Open create form; clear name; submit → inline hintError (not only native balloon); field Size.Sm. Evidence: **code**. **browser**: not run.
-6. **Group 1 sim/live** — Still rely on prior code fixes; re-verify in browser when available. Evidence: **code** + prior **tests**/build.
-
-## 10. Technical checks (group 2 — actual Cursor shell outcomes)
-
-| Command | Result |
-| --- | --- |
-| `npx tsc --noEmit` | Pass (exit 0) |
-| `npm test` | Pass — **149/149** (`ℹ tests 149` / `ℹ pass 149` / `ℹ fail 0`) |
-| `npm run build` | Pass — Next.js 16.3.6 compiled successfully |
-
-## 11. Changed files (group 2 + group 1 follow-ups)
-
+- `components/design-lab/automation/workspace.tsx`
+- `components/design-lab/automation/canvas.tsx` — measured fit; **late focus consume**; kit Separator в toolbar
+- `components/design-lab/automation/simulation-panel.tsx`
 - `components/design-lab/automation/properties.tsx`
-- `components/design-lab/automation/lead-properties.tsx`
-- `components/design-lab/automation/rule-section.tsx`
+- `components/design-lab/automation/automation-properties.tsx` — DateTimeField; kit Separator
+- `components/design-lab/automation/lead-properties.tsx` — kit Card groups; unframed nested; Separator перед no-match; set-field clear
+- `components/design-lab/automation/rule-section.tsx` — kit Card framed / plain unframed
+- `components/design-lab/automation/condition-editor.tsx` — `framed={!embedded}` (без nested Card)
 - `components/design-lab/automation/editor-panel.tsx`
-- `components/design-lab/automation/automations-screen.tsx`
-- `components/design-lab/automation/workspace.tsx` (CloseBtn wiring only)
-- `components/design-lab/automation/styles.css`
-- `components/design-system/automation-node.tsx`
-- `components/design-system/automation-node-actions.tsx`
+- `components/design-lab/automation/styles.css` — сняты card-lookalike / handmade divider styles; composition tokens
+- `components/design-lab/funnel-builder.tsx` (только leave-modal footer)
 - `components/design-system/automation-node.css`
+- `lib/automation/library-search.ts`
+- `lib/automation/workspace-ui.ts`
+- `app/proto/lidy/crud-lidov/automation-workspace-ui.test.ts` — + late-consume lifecycle
 - `docs/automation-ux-audit.md`
 
-Unchanged intentionally: `condition-editor.tsx`, `automation-properties.tsx`, `editor-field.tsx` (already Size.Sm Flat text adds / `EditorNumber`; consumed via updated `RuleSection`).
+Без stage/commit/push.
 
-No DS package source edits, no dependency changes, no domain rule changes, no overwrite of `artifacts/ux-review/*`, no commits/push.
+## 12. Ручные шаги (когда появится browser)
+
+1. Live journal → клик по шагу на опубликованной схеме ≠ draft → фокус/подписи из snapshot.
+2. Библиотека: `ё`/`е`, trim, clear, empty, drag+click, lock; home primary lead.
+3. Delete: trash / Delete / sidebar → один Modal; Cancel; Confirm + Undo.
+4. Fit при library+properties; mid/narrow overlays — deferred fit после открытия площади.
+5. Focus: клик ноды при узкой панели → после расширения fit; быстрый A→B не теряет B; resize не replay.
+6. Rules: collapse group, drag/reorder actions/conditions, remove confirm; nested unframed без двойной рамки.
+7. set-field: смена поля → пустой редактор; DateTimeField Sm.
+8. Симуляция: Table labels; Sm поля.
+
+## 13. Остаток после статического аудита (ds-final)
+
+### P0 / P1
+
+Нет открытых подтверждённых дефектов из `ds-final-notes.txt` после правок Cursor.
+
+### Inspected, не баг
+
+| Наблюдение | Evidence | Вердикт |
+| --- | --- | --- |
+| Connect → Alert | `canvas.tsx` `onConnectEnd` | Осмысленно; без browser не P2 |
+| RF keyboard move | RF default | Не баг |
+| Нижняя validation в live | `showIssues && !liveRun` | Уже закрыто |
+| Native datetime | grep `datetime-local` в automation UI | **0** |
+| Nested framed Card | lead groups embed `framed={false}` | Намеренно |
+
+### Ограничения evidence
+
+Viewport 1024/1280/1440/1920/700/390 и визуальный Card/Separator/focus в UI — **не** browser-verified. Unit покрывает измерения, `advanceFocusFitPlan` и контракт late-consume; не DOM layout kit Card.
+
+## 14. Заключение ревью Codex
+
+Реализацию выполнял реальный Cursor Agent CLI; Codex формировал задачи, проверял diff и возвращал решения на доработку. Использован внутренний скилл Alabuga. Сторонние UX/UI-скиллы и новые зависимости не применялись.
+
+Контрольные коммиты реализации: `007171eb1dc7414dd2e74a5da0ec5562cf4d3100` и `382277b2d66abd190194248545d62b03eb4c48e2`. Оба содержат `Implemented-by: Cursor` и `Reviewed-by: Codex`. Git push не выполнялся. Исходные посторонние untracked-артефакты не включены.
+
+### Доказательства приёмки
+
+| Требование | Фактическое доказательство |
+| --- | --- |
+| Вся фича и 12 сценариев | Прочитаны все файлы компонентов автоматизации, общие ноды, host-dialog и связанные модель/порты/хранение/runtime/валидация; матрица §3. |
+| Дизайн-система | Публичные типы версии 0.0.324; Card/Separator/DateTimeField/Table/CloseBtn/IconButton вместо аналогов; скан без Outline, iconSize, нативных datetime и raw table/control. |
+| Сохранение функциональности | Runtime/storage/validation/model и зависимости без изменений; интерфейсные сбросы и подтверждения отдельно проверены по diff. |
+| Технические проверки | Codex независимо выполнил npx tsc --noEmit (exit 0) и npm test (157/157, exit 0). Проверен фактический вывод отдельного npm run build Cursor: BUILD_EXIT=0, Next.js 16.3.6. |
+| Возврат на доработку | Фиксированные размеры fit; snapshot-метаданные; старое typedValue; пропавший primary library item; повтор/потеря focus-request; самописные Card/Separator. Исправления проверены повторно. |
+| Интерактивные состояния | Normal/selected/error/empty проверены по JSX и моделям; disabled/hover/focus опираются на kit-компоненты и токены. Фактический keyboard focus, hover/rings, порядок фокуса модалок и геометрия DOM не проверены в браузере. |
+| Визуальная приёмка | Все 8 исходных screenshots просмотрены Codex как baseline. Новых скриншотов нет; 1024, 1280×800, 1440×900, 1920×1080 и narrow требуют отдельного визуального подтверждения. Отсутствие браузера заранее разрешено как ограничение, а не скрытый PASS. |
+
+### Полный состав файлов по сравнению с исходным состоянием
+
+- `app/proto/lidy/crud-lidov/automation-workspace-ui.test.ts`
+- `components/design-lab/automation/automation-properties.tsx`
+- `components/design-lab/automation/automations-screen.tsx`
+- `components/design-lab/automation/canvas.tsx`
+- `components/design-lab/automation/editor-panel.tsx`
+- `components/design-lab/automation/lead-properties.tsx`
+- `components/design-lab/automation/properties.tsx`
+- `components/design-lab/automation/rule-section.tsx`
+- `components/design-lab/automation/simulation-panel.tsx`
+- `components/design-lab/automation/styles.css`
+- `components/design-lab/automation/workspace.tsx`
+- `components/design-lab/funnel-builder.tsx`
+- `components/design-system/automation-node-actions.tsx`
+- `components/design-system/automation-node.css`
+- `components/design-system/automation-node.tsx`
+- `docs/automation-ux-audit.md`
+- `lib/automation/library-search.ts`
+- `lib/automation/workspace-ui.ts`
