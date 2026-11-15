@@ -6,7 +6,7 @@ import { availableTransferStages } from '@/lib/hrm/transfer';
 import { outgoingTunnels } from '@/lib/hrm/tunnels';
 import { AutomationProperties } from './automation-properties';
 
-import { Button, CheckBox, Color, Modal, Segmented, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, Card, CardVariant, CheckBox, Color, IconButton, Modal, Segmented, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { Plus, Trash2 } from 'lucide-react';
 import { addNodePort, canAddPort, canRemovePort, portLabel, type PortDirection } from '@/lib/automation/ports';
 import {
@@ -214,32 +214,49 @@ export function NodeProperties({
             options={processFields}
             onChange={(field) => patch({ field })}
           />
-          {config.cases?.map((item) => (
-            <div className="bp-condition-rule" key={item.id}>
-              <EditorInput
-                label="Название выхода"
-                value={item.title}
-                onChange={(event) =>
-                  patch({
-                    cases: config.cases!.map((other) =>
-                      other.id === item.id ? { ...item, title: event.target.value } : other,
-                    ),
-                  })
-                }
-              />
-              <EditorInput
-                label="Значение поля"
-                value={item.value}
-                onChange={(event) =>
-                  patch({
-                    cases: config.cases!.map((other) =>
-                      other.id === item.id ? { ...item, value: event.target.value } : other,
-                    ),
-                  })
-                }
-              />
-              <Button iconOnly={Trash2} size={Size.Sm} type={Type.Flat} color={Color.Danger} aria-label="Удалить вариант" title="Удалить вариант" onClick={() => patch({ cases: config.cases!.filter((other) => other.id !== item.id) })} />
-            </div>
+          {config.cases?.map((item, index) => (
+            <Card key={item.id} size={Size.Xs} variant={CardVariant.Secondary} className="bp-port-card">
+              <Card.Header>
+                <Card.HeaderText>
+                  <Card.Title as="h3">{item.title.trim() || `Вариант ${index + 1}`}</Card.Title>
+                </Card.HeaderText>
+                <Card.Actions>
+                  <IconButton
+                    icon={Trash2}
+                    size={Size.Sm}
+                    type={Type.Flat}
+                    color={Color.Danger}
+                    aria-label={`Удалить вариант ${index + 1}`}
+                    title={`Удалить вариант ${index + 1}`}
+                    onClick={() => patch({ cases: config.cases!.filter((other) => other.id !== item.id) })}
+                  />
+                </Card.Actions>
+              </Card.Header>
+              <Card.Content className="bp-stack">
+                <EditorInput
+                  label="Название выхода"
+                  value={item.title}
+                  onChange={(event) =>
+                    patch({
+                      cases: config.cases!.map((other) =>
+                        other.id === item.id ? { ...item, title: event.target.value } : other,
+                      ),
+                    })
+                  }
+                />
+                <EditorInput
+                  label="Значение поля"
+                  value={item.value}
+                  onChange={(event) =>
+                    patch({
+                      cases: config.cases!.map((other) =>
+                        other.id === item.id ? { ...item, value: event.target.value } : other,
+                      ),
+                    })
+                  }
+                />
+              </Card.Content>
+            </Card>
           ))}
           <Button
             size={Size.Sm}
@@ -276,12 +293,11 @@ export function NodeProperties({
               onChange={(event) => patch({ event: event as BlockConfig['event'] })}
             />
           ) : (
-            <EditorInput
+            <EditorNumber
               label="Длительность, минуты"
-              type="number"
               min={1}
-              value={String(config.minutes ?? '')}
-              onChange={(event) => patch({ minutes: Number(event.target.value) })}
+              value={config.minutes}
+              onChange={(minutes) => patch({ minutes })}
             />
           )}
         </>
@@ -326,15 +342,37 @@ function PortEditor({ node, process, direction, onChange }: { node: AutomationNo
   const output = direction === 'output'; const key = output ? 'outputs' : 'inputs'; const list = output ? ports(node) : inputPorts(node);
   const connected = (id: string) => process.edges.filter(edge => output ? edge.source === node.id && edge.branch === id : edge.target === node.id && (edge.targetPort ?? 'input') === id);
   function remove(id: string) { onChange({ ...node, [key]: list.filter(port => port.id !== id) }, process.edges.filter(edge => !connected(id).some(link => link.id === edge.id))); setRemoving(null); }
+  const addLabel = output ? 'Добавить выход' : 'Добавить вход';
   return <div className="bp-stack" data-port-editor={direction}>
     <Text weight="bold">{output ? 'Выходы' : 'Входы'}</Text>
-    {list.map((port, index) => <div className="bp-condition-rule" key={port.id}>
-      <Text weight="medium">{portLabel(direction, index)}</Text>
-      <EditorInput label="Название порта" value={port.title} onChange={event => onChange({ ...node, [key]: list.map(item => item.id === port.id ? { ...item, title: event.target.value } : item) }, process.edges)} />
-      {output && hasOutputBranches(node) && port.branch !== undefined && <EditorChoice label="Результат ветки" value={port.branch} options={defaultOutputPorts(node).map(branch => ({ value: branch.id, label: branch.title }))} onChange={branch => onChange({ ...node, outputs: list.map(item => item.id === port.id ? { ...item, branch } : item) }, process.edges)} />}
-      <Button iconOnly={Trash2} size={Size.Sm} type={Type.Flat} color={Color.Danger} aria-label="Удалить порт" title="Удалить порт" disabled={!canRemovePort(node, direction, port.id)} onClick={() => connected(port.id).length ? setRemoving(port.id) : remove(port.id)} />
-    </div>)}
-    <Button iconOnly={Plus} size={Size.Sm} type={Type.Flat} color={Color.Secondary} aria-label={output ? 'Добавить выход' : 'Добавить вход'} title={output ? 'Добавить выход' : 'Добавить вход'} onClick={() => onChange(addNodePort(node, direction), process.edges)} />
-    {removing && <Modal open title="Удалить подключённый порт?" onOpenChange={open => { if (!open) setRemoving(null); }} bottomSlot={<div className="bp-row"><Button type={Type.Flat} onClick={() => setRemoving(null)}>Отмена</Button><Button color={Color.Danger} onClick={() => remove(removing)}>Удалить порт и связи</Button></div>}><Text>Будут удалены связи: {connected(removing).length}. Проверьте схему перед публикацией.</Text></Modal>}
+    {list.map((port, index) => {
+      const heading = portLabel(direction, index);
+      const removeLabel = `Удалить ${heading}${port.title.trim() ? `: ${port.title.trim()}` : ''}`;
+      return <Card key={port.id} size={Size.Xs} variant={CardVariant.Secondary} className="bp-port-card">
+        <Card.Header>
+          <Card.HeaderText>
+            <Card.Title as="h3">{heading}</Card.Title>
+          </Card.HeaderText>
+          <Card.Actions>
+            <IconButton
+              icon={Trash2}
+              size={Size.Sm}
+              type={Type.Flat}
+              color={Color.Danger}
+              aria-label={removeLabel}
+              title={removeLabel}
+              disabled={!canRemovePort(node, direction, port.id)}
+              onClick={() => connected(port.id).length ? setRemoving(port.id) : remove(port.id)}
+            />
+          </Card.Actions>
+        </Card.Header>
+        <Card.Content className="bp-stack">
+          <EditorInput label="Название порта" value={port.title} onChange={event => onChange({ ...node, [key]: list.map(item => item.id === port.id ? { ...item, title: event.target.value } : item) }, process.edges)} />
+          {output && hasOutputBranches(node) && port.branch !== undefined && <EditorChoice label="Результат ветки" value={port.branch} options={defaultOutputPorts(node).map(branch => ({ value: branch.id, label: branch.title }))} onChange={branch => onChange({ ...node, outputs: list.map(item => item.id === port.id ? { ...item, branch } : item) }, process.edges)} />}
+        </Card.Content>
+      </Card>;
+    })}
+    <Button size={Size.Sm} type={Type.Flat} color={Color.Secondary} iconLeft={Plus} aria-label={addLabel} title={addLabel} onClick={() => onChange(addNodePort(node, direction), process.edges)}>{addLabel}</Button>
+    {removing && <Modal open size={Size.Sm} title="Удалить подключённый порт?" subtitle={list.find(port => port.id === removing)?.title || portLabel(direction, list.findIndex(port => port.id === removing))} onOpenChange={open => { if (!open) setRemoving(null); }} bottomSlot={<div className="bp-modal-footer"><Button size={Size.Sm} type={Type.Flat} onClick={() => setRemoving(null)}>Отмена</Button><Button size={Size.Sm} type={Type.Fill} color={Color.Danger} onClick={() => remove(removing)}>Удалить порт и связи</Button></div>}><Text>Будут удалены связи: {connected(removing).length}. Проверьте схему перед публикацией.</Text></Modal>}
   </div>;
 }

@@ -1,6 +1,6 @@
 'use client';
-import { Button, ButtonDrop, CheckBox, Color, Modal, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Pencil, Plus, X } from 'lucide-react';
+import { Button, ButtonDrop, CheckBox, Color, IconButton, Modal, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { ChevronDown, ChevronRight, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { actionOptions, entryNodes, newGroup, newLeadGroup, outputBranch, ports, type ActionConfig, type Automation, type AutomationEdge, type AutomationNode, type LeadGroup, type NodeActivation, type Operator, type ProcessField } from '@/lib/automation/model';
 import { activationOptions } from '@/lib/automation/standard-node';
@@ -67,12 +67,12 @@ export function LeadProperties({ node, process, stages, fields, onChange, onEntr
         <EditorChoice label="Исходный этап" value={activation.fromStageId ?? ''} options={[{ value: '', label: 'Любой этап' }, ...stageOptions]} onChange={fromStageId => patchActivation({ fromStageId: fromStageId || undefined })} />
         <EditorChoice label="Целевой этап" value={activation.stageId ?? ''} options={[{ value: '', label: 'Любой этап' }, ...stageOptions]} onChange={stageId => patchActivation({ stageId: stageId || undefined })} />
       </>}
-      {isEntry ? <Text variant="b3" className="bp-rule-hint">Точка запуска · без входящих связей</Text> : activation && onEntry && <Button size={Size.Xs} type={Type.Flat} disabled={process.edges.some(edge => edge.target === node.id)} onClick={onEntry}>Сделать точкой запуска</Button>}
+      {isEntry ? <Text variant="b3" className="bp-rule-hint">Точка запуска · без входящих связей</Text> : activation && onEntry && <Button size={Size.Sm} type={Type.Flat} disabled={process.edges.some(edge => edge.target === node.id)} onClick={onEntry}>Сделать точкой запуска</Button>}
     </RuleSection>
     {groups.length > 1 && <EditorChoice label="Выполнение групп" value={node.config.groupMode ?? 'first'} options={[{ value: 'first', label: 'Первая подходящая' }, { value: 'all', label: 'Все подходящие' }]} onChange={groupMode => patchConfig({ groupMode: groupMode as 'first' | 'all' })} />}
     {groups.map((item, index) => <section key={item.id} className="bp-rule-group" aria-label={`Группа правил ${index + 1}`}>
       <div className="bp-rule-group-header">
-        <Button type={Type.Flat} size={Size.Xs} color={Color.Secondary} iconLeft={group?.id === item.id ? ChevronDown : ChevronRight} aria-expanded={group?.id === item.id} onClick={() => { setActiveId(group?.id === item.id ? null : item.id); setRenaming(false); }}>{item.title === 'Далее' ? `Группа ${index + 1}` : item.title}</Button>
+        <Button type={Type.Flat} size={Size.Sm} color={Color.Secondary} iconLeft={group?.id === item.id ? ChevronDown : ChevronRight} aria-expanded={group?.id === item.id} onClick={() => { setActiveId(group?.id === item.id ? null : item.id); setRenaming(false); }}>{item.title === 'Далее' ? `Группа ${index + 1}` : item.title}</Button>
         <ButtonDrop iconOnly size={Size.Sm} type={Type.Flat} color={Color.Secondary} aria-label={`Настройки группы ${index + 1}`} items={[
           { value: 'rename', label: 'Переименовать', onClick: () => { setActiveId(item.id); setRenaming(true); } },
           { value: 'up', label: 'Выше', disabled: index === 0, onClick: () => moveGroup(index, index - 1) },
@@ -81,7 +81,7 @@ export function LeadProperties({ node, process, stages, fields, onChange, onEntr
         ]} />
       </div>
       {group?.id === item.id && <div className="bp-stack bp-rule-group-content">
-        {renaming && <EditorInput label="Название группы" value={group.title} onChange={event => patchGroup({ title: event.target.value })} suffix={<Button iconOnly={X} type={Type.Flat} size={Size.Sm} color={Color.Secondary} aria-label="Закончить переименование" onClick={() => setRenaming(false)} />} />}
+        {renaming && <EditorInput label="Название группы" value={group.title} onChange={event => patchGroup({ title: event.target.value })} suffix={<IconButton icon={X} type={Type.Flat} size={Size.Sm} color={Color.Secondary} aria-label="Закончить переименование" onClick={() => setRenaming(false)} />} />}
         {group.condition?.children.length ? <ConditionEditor embedded group={group.condition} processFields={fields} stages={stages} onChange={condition => patchGroup({ condition })} /> : <div className="bp-rule-empty-condition"><Text variant="b3" className="bp-rule-hint">Без условий — выполнить при срабатывании ноды</Text><Button type={Type.Flat} size={Size.Sm} iconLeft={Plus} onClick={() => patchGroup({ condition: { ...newGroup(), children: [{ id: crypto.randomUUID(), type: 'rule', field: '', operator: '' as Operator, value: '' }] } })}>Условие</Button></div>}
         <div className="bp-stack bp-action-list">
           {group.actions.map((action, actionIndex) => <RuleSection key={action.id} label="ДЕЙСТВИЕ" description="Выполняется после условий" tone="action"
@@ -104,7 +104,7 @@ export function LeadProperties({ node, process, stages, fields, onChange, onEntr
       <EditorChoice label="Поведение ноды" value={node.config.onNoMatch ?? 'else'} options={[{ value: 'else', label: 'Продолжить по «Иначе»' }, { value: 'wait', label: 'Ждать выполнения условий' }]} onChange={value => setPolicy(value as 'else' | 'wait')} />
       <Text variant="b3" className="bp-rule-hint">{node.config.onNoMatch === 'wait' ? 'Условия перепроверяются при изменении данных. Отдельная задача не создаётся.' : 'После проверки всех групп поток перейдёт на «Иначе».'}</Text>
     </div>
-    {confirm && <Modal open size={Size.Sm} title={confirm === 'group' ? 'Удалить группу?' : 'Переключить на ожидание?'} onOpenChange={open => { if (!open) setConfirm(null); }} bottomSlot={<div className="bp-row"><Button type={Type.Flat} size={Size.Sm} onClick={() => setConfirm(null)}>Отмена</Button><Button size={Size.Sm} color={Color.Danger} onClick={() => {
+    {confirm && <Modal open size={Size.Sm} title={confirm === 'group' ? 'Удалить группу?' : 'Переключить на ожидание?'} subtitle={confirm === 'group' ? (group?.title || undefined) : 'Если ни одна группа не подошла'} onOpenChange={open => { if (!open) setConfirm(null); }} bottomSlot={<div className="bp-modal-footer"><Button type={Type.Flat} size={Size.Sm} onClick={() => setConfirm(null)}>Отмена</Button><Button type={Type.Fill} size={Size.Sm} color={Color.Danger} onClick={() => {
       if (confirm === 'group') removeGroup();
       else { patchConfig({ onNoMatch: 'wait', fallbackEnabled: false }, process.edges.filter(edge => edge.source !== node.id || outputBranch(node, edge.branch) !== 'default')); setConfirm(null); }
     }}>Подтвердить</Button></div>}><Text>{confirm === 'group' ? 'Группа и связи её выхода будут удалены.' : 'Выход «Иначе» и его связи будут удалены. Нода будет ждать выполнения условий.'}</Text></Modal>}

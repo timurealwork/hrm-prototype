@@ -53,20 +53,12 @@
   transition: opacity 180ms ease, visibility 180ms ease, width 180ms ease, margin-inline-start 180ms ease;
 }
 .automation-node:is(:hover, :focus-within, [data-selected='true']) .automation-node-actions {
-  width: var(--generic-spacing-9);
+  width: auto;
   margin-inline-start: 0;
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
 }
-.automation-node-actions > button {
-  width: var(--generic-spacing-9);
-  height: var(--generic-spacing-9);
-  min-width: 0;
-  padding: 0;
-  background: transparent;
-}
-.automation-node-actions > button:hover:not(:disabled) { background: var(--background-danger-light-hover); }
 .automation-node-ports {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -111,14 +103,6 @@
   padding-inline: var(--generic-spacing-3);
 }
 .automation-node-port-column[data-direction='output'] .automation-node-add-port { justify-content: flex-end; }
-.automation-node-add-port > button {
-  width: var(--generic-spacing-9);
-  height: var(--generic-spacing-9);
-  min-width: 0;
-  padding: 0;
-  background: transparent;
-}
-.automation-node-add-port > button:hover:not(:disabled) { background: var(--background-brand-light-hover); }
 .automation-node-error, .automation-node-state { display: block; margin-block-start: var(--generic-spacing-3); }
 .automation-node-state { color: var(--text-basic-secondary); }
 .automation-node[data-state='Выполнено'] { background: var(--background-positive-light-default); }
@@ -144,9 +128,9 @@
 .automation-node .react-flow__handle[data-connected='true'],
 .automation-node .react-flow__handle:is(:hover, .connecting, .valid) { border-color: var(--line-brand-light); }
 @media (hover: none) {
-  .automation-node .automation-node-actions { width: var(--generic-spacing-9); margin-inline-start: 0; opacity: 1; visibility: visible; pointer-events: auto; }
+  .automation-node .automation-node-actions { width: auto; margin-inline-start: 0; opacity: 1; visibility: visible; pointer-events: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .automation-node, .automation-node-actions, .automation-node-actions > button, .automation-node-add-port > button,
+  .automation-node, .automation-node-actions,
   .automation-node .react-flow__handle { transition: none; }
 }

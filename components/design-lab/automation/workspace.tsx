@@ -30,7 +30,6 @@ import {
   Redo2,
   Copy,
   Trash2,
-  X,
 } from 'lucide-react';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { funnelCatalog } from '@/lib/hrm/funnels';
@@ -292,6 +291,7 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
       return;
     }
     try {
+      setLiveRunId('');
       setRun(
         startSimulation(
           process,
@@ -316,9 +316,29 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
       setError((cause as Error).message);
     }
   }
+  /** Hides the test panel and stops/pauses an active simulation without changing domain stop semantics. */
+  function closeSimulation() {
+    setShowSimulation(false);
+    setPlaying(false);
+    setRun((current) =>
+      current && ['running', 'waiting'].includes(current.status) ? stopSimulation(current) : current,
+    );
+  }
+  function openSimulation() {
+    setLiveRunId('');
+    setShowSimulation(true);
+  }
+  function exitLiveRun() {
+    setLiveRunId('');
+  }
+  function openLiveRun(id: string) {
+    closeSimulation();
+    setLiveRunId(id);
+    setShowRuns(false);
+  }
   const toolbar = <div className="bp-header-save" aria-label="Действия автоматизации">
           <Text className="bp-save-status" variant="c2"><CheckCircle2 size={16} aria-hidden="true" />{dirty ? 'Есть изменения' : 'Сохранено'}</Text>
-          <IconButton size={Size.Sm} type={Type.Flat} color={Color.Secondary} icon={FlaskConical} aria-label="Тестовый запуск" title="Тестовый запуск" disabled={!!liveRun} onClick={() => setShowSimulation(value => !value)} />
+          <IconButton size={Size.Sm} type={Type.Flat} color={Color.Secondary} icon={FlaskConical} aria-label="Тестовый запуск" title="Тестовый запуск" disabled={!!liveRun} onClick={() => (showSimulation ? closeSimulation() : openSimulation())} />
           <IconButton size={Size.Sm} type={Type.Flat} color={Color.Secondary} icon={History} aria-label="Журнал запусков" title="Журнал запусков" onClick={() => setShowRuns(true)} />
           <ButtonDrop iconOnly size={Size.Sm} type={Type.Flat} color={Color.Secondary} aria-label="Инструменты процесса" items={[
             { value: 'processes', label: 'Процессы и название', disabled: locked, onClick: () => setShowProcesses(true) },
@@ -341,7 +361,7 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
             <IconButton size={Size.Md} iconSize={16} type={Type.Flat} color={Color.Secondary} icon={Redo2} aria-label="Повторить изменение" disabled={!history.future.length || locked} onClick={() => { setHistory(current => ({ past: [...current.past, current.present], present: current.future[0], future: current.future.slice(1) })); setRun(null); }} />
           </div>
         </div>
-        {libraryVisible && <EditorPanel side="left" title="Библиотека блоков" actions={<Button type={Type.Flat} size={Size.Sm} iconOnly={X} aria-label="Закрыть библиотеку" onClick={() => setLibraryVisible(false)} />}>
+        {libraryVisible && <EditorPanel side="left" title="Библиотека блоков" onClose={() => setLibraryVisible(false)}>
           <div className="bp-stack bp-library">
             <EditorInput iconLeft={Search} label="Поиск" placeholder="Название блока" value={librarySearch} onChange={event => setLibrarySearch(event.target.value)} />
             {libraryCategory && <Button type={Type.Flat} size={Size.Sm} iconLeft={ArrowLeft} onClick={() => { setLibraryCategory(null); setLibrarySearch(''); }}>Все разделы</Button>}
@@ -372,20 +392,10 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
           fields={processFields}
         />
         {(selectedNode || selectedEdge) && !locked && (
-          <EditorPanel side="right" title={selectedEdge ? 'Настройка связи' : 'Настройка ноды'} actions={<>
-              {selectedNode && <ButtonDrop iconOnly size={Size.Sm} type={Type.Flat} color={Color.Secondary} aria-label="Действия с нодой" items={[
+          <EditorPanel side="right" title={selectedEdge ? 'Настройка связи' : 'Настройка ноды'} onClose={() => setSelected(null)} actions={selectedNode ? <ButtonDrop iconOnly size={Size.Sm} type={Type.Flat} color={Color.Secondary} aria-label="Действия с нодой" items={[
                 { value: 'copy', label: 'Копировать ноду', onClick: copy },
                 { value: 'delete', label: 'Удалить ноду', onClick: () => setDeleting(true) },
-              ]} />}
-              <Button
-                size={Size.Sm}
-                type={Type.Flat}
-                color={Color.Secondary}
-                iconOnly={X}
-                aria-label="Закрыть свойства"
-                onClick={() => setSelected(null)}
-              />
-            </>}>
+              ]} /> : undefined}>
             {selectedNode && showIssues && issues.some((issue) => issue.nodeId === selectedNode.id) && (
               <Alert
                 className="lab-inline-alert"
@@ -443,7 +453,19 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
           </EditorPanel>
         )}
       </div>
-      {liveRun && <section className="bp-validation" aria-label="Журнал рабочего запуска"><Text as="h2" variant="h4">{runStatuses[liveRun.status]} · Лид №{liveRecord!.leadId} · Участие {liveRecord!.leadId}</Text><Text>Показана опубликованная схема этого запуска.</Text>{liveRun.pending.map(item => <Text key={item.id}>{item.message}</Text>)}<div className="bp-log">{liveRun.log.map(entry => <div key={entry.step}><Button size={Size.Sm} type={Type.Flat} onClick={() => focusNode(entry.nodeId)}>{entry.step}. {entry.message}</Button><Text variant="c2">Вход: {JSON.stringify(entry.input?.fields ?? entry.lead.fields)} · Этап: {entry.lead.stageId}</Text></div>)}</div></section>}
+      {liveRun && (
+        <section className="bp-validation" aria-label="Журнал рабочего запуска">
+          <div className="bp-row bp-section-title">
+            <Text as="h2" variant="h4">{runStatuses[liveRun.status]} · Лид №{liveRecord!.leadId} · Участие {liveRecord!.leadId}</Text>
+            <Button size={Size.Sm} type={Type.Flat} onClick={exitLiveRun}>
+              Вернуться к редактированию
+            </Button>
+          </div>
+          <Text>Показана опубликованная схема этого запуска. Редактор временно заблокирован.</Text>
+          {liveRun.pending.map(item => <Text key={item.id}>{item.message}</Text>)}
+          <div className="bp-log">{liveRun.log.map(entry => <div key={entry.step}><Button size={Size.Sm} type={Type.Flat} onClick={() => focusNode(entry.nodeId)}>{entry.step}. {entry.message}</Button><Text variant="c2">Вход: {JSON.stringify(entry.input?.fields ?? entry.lead.fields)} · Этап: {entry.lead.stageId}</Text></div>)}</div>
+        </section>
+      )}
       {showIssues && issues.length > 0 && (
         <section className="bp-validation" aria-label="Ошибки схемы">
           <div className="bp-row bp-section-title">
@@ -469,7 +491,7 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
           </div>
         </section>
       )}
-      {showSimulation && (
+      {showSimulation && !liveRun && (
         <SimulationPanel
           key={process.id}
           fields={processFields}
@@ -499,13 +521,7 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
           playing={playing}
           onPlaying={setPlaying}
           onFocus={focusNode}
-          onClose={() => {
-            setShowSimulation(false);
-            setPlaying(false);
-            setRun((current) =>
-              current && ['running', 'waiting'].includes(current.status) ? stopSimulation(current) : current,
-            );
-          }}
+          onClose={closeSimulation}
         />
       )}
       {showJson && (
@@ -516,17 +532,20 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
       {deleting && (
         <Modal
           open
-          size={Size.Md}
-          title="Удалить выбранный элемент?"
+          size={Size.Sm}
+          title={selectedNode ? 'Удалить ноду?' : 'Удалить связь?'}
+          subtitle={selectedNode?.title || selectedEdge?.title || undefined}
           onOpenChange={(open) => {
             if (!open) setDeleting(false);
           }}
           bottomSlot={
-            <div className="bp-row">
-              <Button type={Type.Flat} onClick={() => setDeleting(false)}>
+            <div className="bp-modal-footer">
+              <Button size={Size.Sm} type={Type.Flat} onClick={() => setDeleting(false)}>
                 Отмена
               </Button>
               <Button
+                size={Size.Sm}
+                type={Type.Fill}
                 color={Color.Danger}
                 onClick={() => {
                   change({
@@ -560,11 +579,27 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
           <Button type={Type.Fill} onClick={() => modified ? setPendingProcessId('new') : openProcess('new')}>Новый процесс</Button>
         </div>
       </Modal>}
-      {pendingProcessId && <Modal open size={Size.Sm} title="Открыть другой процесс?" onOpenChange={open => { if (!open) setPendingProcessId(null); }} bottomSlot={<div className="bp-row"><Button type={Type.Flat} onClick={() => setPendingProcessId(null)}>Остаться</Button><Button color={Color.Danger} onClick={() => openProcess(pendingProcessId)}>Выйти без сохранения</Button></div>}><Text>Несохранённые изменения текущей схемы будут потеряны.</Text></Modal>}
+      {pendingProcessId && (
+        <Modal
+          open
+          size={Size.Sm}
+          title="Открыть другой процесс?"
+          subtitle={pendingProcessId === 'new' ? 'Новый процесс' : (currentFunnel.automations ?? []).find(item => item.id === pendingProcessId)?.name}
+          onOpenChange={open => { if (!open) setPendingProcessId(null); }}
+          bottomSlot={
+            <div className="bp-modal-footer">
+              <Button size={Size.Sm} type={Type.Flat} onClick={() => setPendingProcessId(null)}>Остаться</Button>
+              <Button size={Size.Sm} type={Type.Fill} color={Color.Danger} onClick={() => openProcess(pendingProcessId)}>Выйти без сохранения</Button>
+            </div>
+          }
+        >
+          <Text>Несохранённые изменения текущей схемы будут потеряны.</Text>
+        </Modal>
+      )}
       {showRuns && <Modal open title="Журнал запусков" onOpenChange={setShowRuns}>
         <div className="bp-stack">
-          <Button type={Type.Flat} onClick={() => { setLiveRunId(''); setShowRuns(false); }}>Редактирование схемы</Button>
-          {Object.values(state.runs ?? {}).filter(item => item.funnelId === funnel.id && item.automationId === process.id).reverse().map(item => <Button key={item.id} type={Type.Flat} onClick={() => { setLiveRunId(item.id); setShowRuns(false); }}>Лид №{item.leadId} · {runStatuses[item.simulation.status]} · {new Date(item.createdAt).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' })}</Button>)}
+          <Button type={Type.Flat} onClick={() => { exitLiveRun(); setShowRuns(false); }}>Редактирование схемы</Button>
+          {Object.values(state.runs ?? {}).filter(item => item.funnelId === funnel.id && item.automationId === process.id).reverse().map(item => <Button key={item.id} type={Type.Flat} onClick={() => openLiveRun(item.id)}>Лид №{item.leadId} · {runStatuses[item.simulation.status]} · {new Date(item.createdAt).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' })}</Button>)}
           {!Object.values(state.runs ?? {}).some(item => item.funnelId === funnel.id && item.automationId === process.id) && <Text>Запусков пока нет. После публикации здесь появится история выполнения.</Text>}
           <Text variant="c2">Исполнение сохраняется в этом браузере. Ожидания восстанавливаются после открытия приложения.</Text>
         </div>

@@ -64,6 +64,6 @@ export function AutomationNode({
 function AddPort({ direction, disabled, onClick }: { direction: 'input' | 'output'; disabled: boolean; onClick: () => void }) {
   const label = direction === 'input' ? 'Добавить вход' : 'Добавить выход';
   return <div className="automation-node-add-port nodrag nopan" onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}>
-    <IconButton icon={Plus} iconSize={16} size={Size.Sm} type={Type.Flat} color={Color.Secondary} disabled={disabled} aria-label={label} title={label} onClick={onClick} />
+    <IconButton icon={Plus} size={Size.Sm} type={Type.Flat} color={Color.Secondary} disabled={disabled} aria-label={label} title={label} onClick={onClick} />
   </div>;
 }
