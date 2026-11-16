@@ -1,0 +1,63 @@
+.alabuga-lab .lab-canvas-surface {
+  background: var(--background-basic-generic);
+}
+.alabuga-lab .lab-canvas-surface .react-flow {
+  position: absolute;
+  inset: 0;
+  --xy-background-color: var(--background-basic-generic);
+  --xy-background-pattern-color: var(--line-basic-generic);
+  --xy-edge-stroke: var(--text-basic-hint);
+  --xy-edge-stroke-width: var(--generic-spacing-05);
+  --xy-edge-stroke-selected: var(--text-brand-heavy);
+  --xy-connectionline-stroke: var(--text-brand-heavy);
+  --xy-connectionline-stroke-width: var(--generic-spacing-05);
+  --xy-handle-background-color: var(--background-brand-heavy-default);
+  --xy-handle-border-color: var(--background-basic-generic);
+  --xy-minimap-background-color: var(--background-basic-generic);
+  --xy-minimap-mask-background-color: var(--background-basic-overlay);
+  --xy-edge-label-background-color: var(--background-basic-generic);
+  --xy-edge-label-color: var(--text-basic-primary);
+  --xy-selection-background-color: var(--background-brand-light-default);
+  --xy-selection-border: var(--generic-spacing-05) solid var(--line-brand-heavy);
+  --xy-attribution-background-color: var(--background-basic-generic);
+}
+.alabuga-lab .lab-canvas-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--generic-spacing-2);
+  padding: var(--generic-spacing-2);
+  border: var(--generic-spacing-05) solid var(--line-basic-generic);
+  border-radius: var(--radius-xl);
+  background: var(--background-basic-generic);
+  /* Toolbar elevation: kit has no compact control shadow; reuse popover token color via --shadow-popover is too soft/large for a 32px bar. */
+  box-shadow: 0 var(--generic-spacing-05) var(--generic-spacing-2) var(--background-basic-overlay);
+}
+.alabuga-lab .lab-canvas-zoom {
+  display: flex;
+  align-items: center;
+  gap: var(--generic-spacing-3);
+}
+.alabuga-lab .lab-canvas-zoom-value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--generic-spacing-17);
+  padding-inline: var(--generic-spacing-3);
+  white-space: nowrap;
+  color: var(--text-basic-complementary);
+  border: var(--generic-spacing-05) solid var(--line-basic-generic);
+  border-radius: var(--radius-md);
+  font-variant-numeric: tabular-nums;
+}
+.alabuga-lab .lab-canvas-surface .react-flow__panel {
+  margin: var(--generic-spacing-7);
+}
+.alabuga-lab .lab-minimap {
+  border: var(--generic-spacing-05) solid var(--line-basic-generic);
+  border-radius: var(--radius-scale-3xl);
+  overflow: hidden;
+}
+.alabuga-lab .lab-canvas-surface .lab-minimap {
+  bottom: calc(var(--generic-spacing-20) + var(--generic-spacing-7));
+}

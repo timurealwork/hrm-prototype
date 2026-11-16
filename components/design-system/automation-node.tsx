@@ -21,12 +21,14 @@ export type AutomationNodeProps = {
   onAddInput?: () => void;
   onAddOutput?: () => void;
   locked?: boolean;
+  /** Optional status row. Omitted nodes keep the original card. */
+  meta?: ReactNode;
 };
 
 /** Figma 193:2286. Handles are slots so the surface is independent of the canvas library. */
 export function AutomationNode({
   title, description, icon: Icon, selected = false, issue = false, state,
-  actions, inputs = [], outputs = [], showPorts = false, onAddInput, onAddOutput, locked = false,
+  actions, inputs = [], outputs = [], showPorts = false, onAddInput, onAddOutput, locked = false, meta,
 }: AutomationNodeProps) {
   return <Card size={Size.Xs} className="automation-node" data-selected={selected} data-issue={issue} data-state={state || undefined}>
     <div className="automation-node-heading">
@@ -38,6 +40,7 @@ export function AutomationNode({
       {actions}
       {!showPorts && <>{inputs.map(port => port.handle)}{outputs.map(port => port.handle)}</>}
     </div>
+    {meta ? <div className="automation-node-meta">{meta}</div> : null}
     {showPorts && <div className="automation-node-ports">
       <div className="automation-node-port-column" data-direction="input">
         {inputs.length > 0 && <Text className="automation-node-port-label" variant={TextVariant.B3} color={TextColor.Basic} shade={TextShade.Secondary}>Вход</Text>}

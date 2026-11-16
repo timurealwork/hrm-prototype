@@ -110,6 +110,14 @@
   padding-inline: var(--generic-spacing-3);
 }
 .automation-node-port-column[data-direction='output'] .automation-node-add-port { justify-content: flex-end; }
+.automation-node-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--generic-spacing-3);
+  margin-block-start: var(--generic-spacing-3);
+  min-width: 0;
+}
 .automation-node-error, .automation-node-state { display: block; margin-block-start: var(--generic-spacing-3); }
 .automation-node-state { color: var(--text-basic-secondary); }
 .automation-node[data-state='Выполнено'] { background: var(--background-positive-light-default); }

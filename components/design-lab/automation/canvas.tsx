@@ -1,10 +1,7 @@
 'use client';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  Background,
-  BackgroundVariant,
   Handle,
-  MiniMap,
   Panel,
   Position,
   ReactFlow,
@@ -18,7 +15,7 @@ import {
   type NodeProps,
   type ReactFlowInstance,
 } from '@xyflow/react';
-import { Button, Color, IconButton, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, Size, Text } from '@games-alabuga/ui-kit-dev-redesign';
 import {
   CirclePlay,
   CircleStop,
@@ -32,10 +29,6 @@ import {
   Workflow,
   Box,
   ListFilter,
-  Plus,
-  Minus,
-  Focus,
-  Map,
 } from 'lucide-react';
 import {
   blockCatalog,
@@ -68,10 +61,9 @@ import {
   type ViewportRect,
 } from '@/lib/automation/workspace-ui';
 import type { StageDefinition } from '@/lib/hrm/model';
+import { CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, CanvasControls, CanvasGrid, CanvasMinimap } from '@/components/design-lab/canvas/canvas-controls';
 import '@xyflow/react/dist/style.css';
-
-const MIN_ZOOM = 0.1;
-const MAX_ZOOM = 2.5;
+import '../canvas/canvas-surface.css';
 
 function readViewportRect(element: Element | null): ViewportRect | null {
   if (!element || !(element instanceof HTMLElement)) return null;
@@ -398,7 +390,7 @@ export function AutomationCanvas({
   }
   return (
     <div
-      className="bp-canvas"
+      className="bp-canvas lab-canvas-surface"
       ref={root}
       onDragOver={(event) => {
         if (!locked) {
@@ -422,8 +414,8 @@ export function AutomationCanvas({
         nodeTypes={nodeTypes}
         onInit={setInstance}
         defaultViewport={process.viewport}
-        minZoom={MIN_ZOOM}
-        maxZoom={MAX_ZOOM}
+        minZoom={CANVAS_MIN_ZOOM}
+        maxZoom={CANVAS_MAX_ZOOM}
         deleteKeyCode={locked ? null : ['Delete', 'Backspace']}
         onBeforeDelete={async ({ nodes: pendingNodes, edges: pendingEdges }) => {
           if (locked) return false;
@@ -487,12 +479,7 @@ export function AutomationCanvas({
         }}
       >
         <FitOnRequest instance={instance} request={fitRequest} blocks={process.nodes} frame={fitFrame} />
-        <Background
-          variant={BackgroundVariant.Dots}
-          gap={24}
-          size={1}
-          color="var(--text-basic-hint)"
-        />
+        <CanvasGrid />
         {process.nodes.length === 0 && (
           <Panel position="top-left">
             <div className="bp-stack">
@@ -503,59 +490,16 @@ export function AutomationCanvas({
             </div>
           </Panel>
         )}
-        {showMap && <MiniMap
-          position="bottom-right"
-          pannable
-          zoomable
-          className="bp-minimap"
-          nodeColor="var(--background-brand-medium-default)"
-          maskColor="var(--background-basic-overlay)"
-        />}
+        {showMap && <CanvasMinimap />}
         <Panel position="bottom-right">
-          <div className="bp-canvas-tools">
-            <IconButton
-              size={Size.Sm}
-              type={Type.Flat}
-              color={Color.Secondary}
-              icon={Map}
-              aria-label={showMap ? 'Скрыть миникарту' : 'Показать миникарту'}
-              title={showMap ? 'Скрыть миникарту' : 'Показать миникарту'}
-              aria-pressed={showMap}
-              onClick={() => setShowMap((value) => !value)}
-            />
-            <div className="bp-zoom-controls">
-            <IconButton
-              size={Size.Sm}
-              color={Color.Secondary}
-              type={Type.Flat}
-              icon={Minus}
-              aria-label="Уменьшить масштаб"
-              title="Уменьшить масштаб"
-              disabled={zoom <= MIN_ZOOM + 1e-6}
-              onClick={() => instance?.zoomOut()}
-            />
-            <Text className="bp-zoom-value" variant="b3">{Math.round(zoom * 100)}%</Text>
-            <IconButton
-              size={Size.Sm}
-              color={Color.Secondary}
-              type={Type.Flat}
-              icon={Plus}
-              aria-label="Увеличить масштаб"
-              title="Увеличить масштаб"
-              disabled={zoom >= MAX_ZOOM - 1e-6}
-              onClick={() => instance?.zoomIn()}
-            />
-            </div>
-            <IconButton
-              size={Size.Sm}
-              color={Color.Secondary}
-              type={Type.Flat}
-              icon={Focus}
-              aria-label="Вписать схему в видимую область"
-              title="Вписать схему в видимую область"
-              onClick={() => applySafeFit(instance, fitFrame)}
-            />
-          </div>
+          <CanvasControls
+            zoom={zoom}
+            showMap={showMap}
+            onToggleMap={() => setShowMap((value) => !value)}
+            onZoomOut={() => instance?.zoomOut()}
+            onZoomIn={() => instance?.zoomIn()}
+            onFit={() => applySafeFit(instance, fitFrame)}
+          />
         </Panel>
       </ReactFlow>
     </div>

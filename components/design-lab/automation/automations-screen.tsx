@@ -3,7 +3,7 @@
 import { useId, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Alert, Button, Color, Input, Modal, Size, Table, Type, type ColumnDef } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, FieldHint, Input, Modal, Size, Table, Text, TextColor, TextVariant, Type, type ColumnDef } from '@games-alabuga/ui-kit-dev-redesign';
 import { Plus } from 'lucide-react';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { createAutomation, type Automation } from '@/lib/automation/model';
@@ -95,7 +95,11 @@ export function FunnelAutomationsDialog({ funnelId, onClose }: { funnelId: strin
               if (error) setError('');
             }}
           />
-          {error && <Alert title={error} type={Color.Danger} role="alert" />}
+          {error && (
+            <FieldHint size={Size.Sm} error>
+              <Text as="span" role="alert" variant={TextVariant.B3} color={TextColor.Danger}>{error}</Text>
+            </FieldHint>
+          )}
         </form>
       </Modal>
     )}

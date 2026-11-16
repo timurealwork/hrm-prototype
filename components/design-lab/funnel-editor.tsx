@@ -5,10 +5,10 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, Pencil } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useEffect, useRef, useState } from 'react';
-import { alertController, Alert, Button, Color, Modal, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { alertController, Button, Color, Modal, Size, Text, TextColor, TextVariant, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { funnelCatalog } from '@/lib/hrm/funnels';
-import { editorDraft, editorFingerprint, graphErrors, graphWarnings, saveEditor, syncStages, type EditorDraft } from '@/lib/hrm/funnel-editor';
+import { editorDraft, editorFingerprint, graphErrors, saveEditor, syncStages, type EditorDraft } from '@/lib/hrm/funnel-editor';
 import type { FunnelConfig, StageDefinition } from '@/lib/hrm/model';
 import { LAB_FUNNELS } from './navigation';
 import { Choice } from './kit-field';
@@ -20,7 +20,10 @@ import './funnel-editor.css';
 export function FunnelEditor({ id, embedded = false, onDirtyChange, toolbarHost, view = 'stages', onRequestStages, onSettings }: { id: string; embedded?: boolean; onDirtyChange?: (dirty: boolean) => void; toolbarHost?: HTMLElement | null; view?: 'stages' | 'graph' | 'tunnels'; onRequestStages?: () => void; onSettings?: () => void }) {
   const { state } = useHrm();
   const funnel = funnelCatalog(state).find(item => item.id === id);
-  if (!funnel) return <Alert title="Воронка не найдена" type={Color.Warning} />;
+  if (!funnel) return <div className="fe-stack">
+    <Text as="p" role="alert" variant={TextVariant.B2} color={TextColor.Warning}>Воронка не найдена</Text>
+    <Button asChild size={Size.Sm} type={Type.Flat} color={Color.Secondary}><Link href={LAB_FUNNELS}>К списку воронок</Link></Button>
+  </div>;
   return <Editor key={id} funnel={funnel} embedded={embedded} onDirtyChange={onDirtyChange} toolbarHost={toolbarHost} mode={view} onRequestStages={onRequestStages} onSettings={onSettings} />;
 }
 
@@ -82,8 +85,8 @@ function Editor({ funnel, embedded, onDirtyChange, toolbarHost, mode, onRequestS
       transact(state => saveEditor(state, funnel.id, draft, expected.current));
       expected.current = editorFingerprint({ ...funnel, stages: draft.stages.map(stage => ({ ...stage, title: stage.title.trim() })), graph: draft.graph });
       setBaseline(JSON.stringify(draft));
-      alertController.show({ message: 'Изменения сохранены.', type: 'success', duration: 7000 });
-    } catch (cause) { alertController.show({ message: (cause as Error).message, type: 'error', duration: 7000 }); }
+      alertController.show({ message: 'Изменения сохранены.', type: 'success', duration: 5000, closable: true });
+    } catch (cause) { alertController.show({ message: (cause as Error).message, type: 'error', duration: 5000, closable: true }); }
   }
   function editStage(stage: StageDefinition) { setEditing({ id: stage.id, title: stage.title }); if (mode === 'graph') onRequestStages?.(); }
   const leadCounts: Record<string, number> = {};
@@ -94,7 +97,6 @@ function Editor({ funnel, embedded, onDirtyChange, toolbarHost, mode, onRequestS
     while (draft.redirects[stageId] && !visited.has(stageId)) { visited.add(stageId); stageId = draft.redirects[stageId]; }
     leadCounts[stageId] = (leadCounts[stageId] ?? 0) + 1;
   }
-  const warnings = graphWarnings(draft);
   const deletingLeadCount = deleting ? leadCounts[deleting] ?? 0 : 0;
   const toolbar = <div className="fe-toolbar" aria-label="Действия редактора">
     <Text className={dirty ? 'fe-save-status' : 'sr-only'} variant="c2" aria-live="polite">{dirty ? 'Не сохранено' : 'Сохранено'}</Text>
@@ -112,7 +114,6 @@ function Editor({ funnel, embedded, onDirtyChange, toolbarHost, mode, onRequestS
       onAdd={add} onEdit={editStage} onMove={move}
       onColor={(id, color) => change(syncStages(draft, draft.stages.map(stage => stage.id === id ? { ...stage, color } : stage)))}
       onDelete={id => { setTarget(''); setDeleting(id); }} /> : mode === 'tunnels' ? <FunnelTunnels funnel={funnel} draft={draft} onChange={change} /> : <FunnelGraph draft={draft} onChange={change} onEditStage={editStage} onPendingChange={setPendingLink} />}
-    {mode === 'graph' && warnings.length > 0 && <Alert className="lab-inline-alert" type={Color.Warning} title="Граф требует внимания" description={warnings.join(' · ')} />}
     {deleting && <Modal open size={Size.Md} title="Удалить этап?" onOpenChange={open => { if (!open) setDeleting(null); }} bottomSlot={<div className="fe-row">
       <Button size={Size.Sm} type={Type.Flat} onClick={() => setDeleting(null)}>Отмена</Button>
       <Button size={Size.Sm} color={Color.Danger} disabled={deletingLeadCount > 0 && !target} onClick={() => {

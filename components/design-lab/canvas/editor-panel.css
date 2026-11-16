@@ -1,0 +1,112 @@
+/* Shared workspace shell. Class names stay bp-* so current automation markup keeps the same geometry. */
+.alabuga-lab .bp-editor-layout {
+  position: relative;
+  flex: 1;
+  min-height: calc(var(--generic-spacing-20) * 4);
+  isolation: isolate;
+  overflow: hidden;
+  --bp-panel-width: 320px;
+  /* Toolbar border box: Sm button plus the shared bar's padding and border. */
+  --bp-canvas-toolbar-block: calc(var(--size-btn-sm-h) + (2 * var(--generic-spacing-2)) + (2 * var(--generic-spacing-05)));
+  /* React Flow MiniMap SVG defaults to 150px; .lab-minimap adds the shared border. */
+  --bp-minimap-block: calc(150px + (2 * var(--generic-spacing-05)));
+  --bp-canvas-toolbar-clearance: calc(var(--generic-spacing-7) + var(--bp-canvas-toolbar-block) + var(--generic-spacing-5));
+  /* Minimap bottom offset plus its own panel margin, then the map, then the section gap. */
+  --bp-minimap-clearance: calc(var(--generic-spacing-20) + (2 * var(--generic-spacing-7)) + var(--bp-minimap-block) + var(--generic-spacing-5));
+  container-type: inline-size;
+}
+.alabuga-lab .bp-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+/* Shared panel geometry: 320px surface, 16px padding, 14px radius, 32px header, 12px sections, 8px controls. */
+.alabuga-lab .bp-editor-panel {
+  --bp-gap-label: var(--generic-spacing-1);
+  --bp-gap-fields: var(--generic-spacing-3);
+  --bp-gap-cards: var(--generic-spacing-3);
+  --bp-gap-sections: var(--generic-spacing-5);
+  position: absolute;
+  z-index: 6;
+  inset-block: var(--spacing-5);
+  width: var(--bp-panel-width);
+  max-width: calc(100% - 2 * var(--spacing-5));
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--generic-spacing-7);
+  overflow: hidden;
+  gap: var(--generic-spacing-5);
+  border-radius: var(--br-2xl-radius);
+  border: 0;
+  box-shadow: inset 0 0 0 1px var(--line-basic-generic);
+}
+.alabuga-lab .bp-editor-panel-left { left: var(--spacing-5); }
+.alabuga-lab .bp-editor-panel-right { right: var(--spacing-5); }
+.alabuga-lab .bp-editor-panel-header {
+  flex-shrink: 0;
+  min-height: var(--size-btn-xs-h);
+  align-items: center;
+  gap: var(--bp-gap-fields);
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.alabuga-lab .bp-editor-panel-actions {
+  display: flex;
+  gap: var(--generic-spacing-3);
+  align-items: center;
+}
+.alabuga-lab .bp-editor-panel-heading {
+  flex: 1;
+  align-items: stretch;
+  text-align: start;
+}
+.alabuga-lab .bp-panel-title {
+  display: block;
+  width: 100%;
+  text-align: start;
+}
+.alabuga-lab .bp-editor-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-x: clip;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.alabuga-lab .bp-editor-panel :is(input, textarea) { min-width: 0; }
+.alabuga-lab .bp-editor-layout:has(.bp-editor-panel-right) .bp-floating-tools,
+.alabuga-lab .bp-editor-layout:has(.bp-editor-panel-right) .react-flow__panel.bottom.right {
+  right: calc(var(--bp-panel-width) + 2 * var(--spacing-5));
+}
+/* Container queries also cover the 375px in-product preview. Editor controls keep the kit Size. */
+@container (max-width: 1100px) {
+  .alabuga-lab .bp-editor-layout:has(.bp-editor-panel-right) .bp-editor-panel-left { display: none; }
+}
+@container (max-width: 700px) {
+  .alabuga-lab .bp-editor-panel { top: calc(var(--generic-spacing-20)); padding: var(--generic-spacing-5); }
+  .alabuga-lab .bp-editor-layout:has(.bp-editor-panel-right) .bp-editor-panel-right {
+    bottom: var(--bp-canvas-toolbar-clearance);
+  }
+  .alabuga-lab .bp-editor-layout:has(.bp-editor-panel-right):has(.lab-minimap) .bp-editor-panel-right {
+    bottom: max(var(--bp-canvas-toolbar-clearance), var(--bp-minimap-clearance));
+  }
+  .alabuga-lab .bp-editor-layout:has(.bp-editor-panel-right) .bp-floating-tools,
+  .alabuga-lab .bp-editor-layout:has(.bp-editor-panel-right) .react-flow__panel.bottom.right {
+    right: var(--spacing-5);
+  }
+}
+/* Shared list rows: 36px items, 8px between them. Library search and chevrons stay in the automation stylesheet. */
+.alabuga-lab .bp-editor-list {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--generic-spacing-3);
+}
+.alabuga-lab .bp-editor-choice {
+  min-height: 36px;
+  padding: var(--generic-spacing-3) var(--generic-spacing-4);
+  gap: var(--generic-spacing-3);
+  border-radius: var(--br-md-radius);
+  line-height: calc(var(--typography-body-b2-line-height) * 1px);
+  font-weight: 400;
+}

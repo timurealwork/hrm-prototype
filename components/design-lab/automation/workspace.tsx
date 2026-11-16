@@ -1,14 +1,18 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  Alert,
+  alertController,
   Button,
   ButtonDrop,
   ListItem,
   IconButton,
+  Card,
+  CardVariant,
   Color,
+  FieldHint,
   Input,
   SearchAutocomplete,
   Separator,
@@ -16,6 +20,9 @@ import {
   Size,
   Text,
   TextArea,
+  TextColor,
+  TextVariant,
+  TextWeight,
   Type,
 } from '@games-alabuga/ui-kit-dev-redesign';
 import {
@@ -70,8 +77,8 @@ import { EditorChoice, EditorInput } from './editor-field';
 import { AutomationCanvas, blockIcons, type Selected } from './canvas';
 import { NodeProperties } from './properties';
 import { SimulationPanel } from './simulation-panel';
-import { EditorPanel } from './editor-panel';
-import { automationEditorHref } from '../navigation';
+import { EditorPanel } from '@/components/design-lab/canvas/editor-panel';
+import { automationEditorHref, LAB_FUNNELS } from '../navigation';
 import { filterLibraryCategories } from '@/lib/automation/library-search';
 import {
   applyDeleteIntent,
@@ -90,6 +97,21 @@ function testValue(value: unknown): Value {
   return value == null ? null : structuredClone(value);
 }
 
+function showNotice(message: string, type: 'error' | 'success' | 'warning' | 'info') {
+  alertController.show({ message, type, duration: 5000, closable: true });
+}
+
+function MissingRoute({ title, href, action }: { title: string; href: string; action: string }) {
+  return (
+    <div className="bp-stack">
+      <Text as="p" role="alert" variant={TextVariant.B2} color={TextColor.Warning}>{title}</Text>
+      <Button asChild size={Size.Sm} type={Type.Flat} color={Color.Secondary}>
+        <Link href={href}>{action}</Link>
+      </Button>
+    </div>
+  );
+}
+
 type WorkspaceOptions = { active?: boolean; onDirtyChange?: (dirty: boolean) => void; toolbarHost?: HTMLElement | null };
 function contentSnapshot(process: Automation) { return JSON.stringify({ ...process, viewport: undefined }); }
 
@@ -98,12 +120,12 @@ export function AutomationWorkspace({ funnelId, processId, active = true, onDirt
 
   const funnel = funnelCatalog(state).find((item) => item.id === funnelId);
   if (funnel && processId && !funnel.automations?.some(item => item.id === processId)) {
-    return <Alert title="Автоматизация не найдена" type={Color.Warning} />;
+    return <MissingRoute title="Автоматизация не найдена" href={automationEditorHref(funnelId)} action="К автоматизациям воронки" />;
   }
   return funnel ? (
     <Workspace key={`${funnelId}:${processId ?? ''}`} funnel={funnel} processId={processId} active={active} onDirtyChange={onDirtyChange} toolbarHost={toolbarHost} />
   ) : (
-    <Alert title="Воронка не найдена" type={Color.Warning} />
+    <MissingRoute title="Воронка не найдена" href={LAB_FUNNELS} action="К списку воронок" />
   );
 }
 function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { funnel: FunnelConfig; processId?: string } & WorkspaceOptions) {
@@ -135,8 +157,6 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
   const liveRun = liveRecord ? unpackRun(liveRecord) : null;
   const [playing, setPlaying] = useState(false);
   const [pending, setPending] = useState(false);
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
   const [pendingDelete, setPendingDelete] = useState<DeleteIntent | null>(null);
   const [showRuns, setShowRuns] = useState(false);
   const [focus, setFocus] = useState<{ id: string; nonce: number } | null>(null);
@@ -263,8 +283,6 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
     }));
     if (JSON.stringify([next.nodes, next.edges]) !== JSON.stringify([process.nodes, process.edges]))
       setRun(null);
-    setMessage('');
-    setError('');
   }
   function focusNode(id: string) {
     const focusId = resolveFocusNodeId(displayedProcess, id);
@@ -308,12 +326,12 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
       setBaseline(expected.current);
       pristine.current = expected.current;
       setHistory((current) => ({ ...current, present: normalized }));
-      setError('');
-      if (announce) setMessage(
+      if (announce) showNotice(
         issues.length ? 'Черновик сохранён. Перед симуляцией исправьте ошибки схемы.' : 'Процесс сохранён.',
+        'success',
       );
     } catch (cause) {
-      setError((cause as Error).message);
+      showNotice((cause as Error).message, 'error');
     }
   }
   function publish() {
@@ -322,8 +340,9 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
       let published: Automation | undefined;
       transact(next => { published = publishAutomation(next, funnel.id, process, expected.current); });
       expected.current = JSON.stringify(published!); setBaseline(expected.current); pristine.current = expected.current;
-      setHistory(current => ({ ...current, present: published! })); setError(''); setMessage('Опубликовано. Новые события запускают эту версию процесса.');
-    } catch (cause) { setError((cause as Error).message); }
+      setHistory(current => ({ ...current, present: published! }));
+      showNotice('Опубликовано. Новые события запускают эту версию процесса.', 'success');
+    } catch (cause) { showNotice((cause as Error).message, 'error'); }
   }
   function openProcess(id: string) {
     try {
@@ -334,7 +353,7 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
       }
       setPendingProcessId(null); setShowProcesses(false);
       router.push(automationEditorHref(funnel.id, id));
-    } catch (cause) { setError((cause as Error).message); }
+    } catch (cause) { showNotice((cause as Error).message, 'error'); }
   }
   function copy() {
     if (!editingNode) return;
@@ -350,9 +369,8 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
   const deleteCopy = pendingDelete ? describeDeleteIntent(process, pendingDelete) : null;
   function start(lead: TestLead, event: SimulationEvent) {
     setShowIssues(true);
-    setError('');
     if (issues.length) {
-      setError('Исправьте ошибки схемы перед запуском.');
+      showNotice('Исправьте ошибки схемы перед запуском.', 'error');
       if (issues[0].nodeId) focusNode(issues[0].nodeId);
       return;
     }
@@ -379,7 +397,7 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
       setPlaying(liveFields);
       setSelected(null);
     } catch (cause) {
-      setError((cause as Error).message);
+      showNotice((cause as Error).message, 'error');
     }
   }
   /** Hides the test panel and stops/pauses an active simulation without changing domain stop semantics. */
@@ -432,7 +450,7 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
               disabled: !!liveRun,
               onClick: () => {
                 setShowIssues(true);
-                if (!issues.length) setMessage('Ошибок настройки не найдено.');
+                if (!issues.length) showNotice('Ошибок настройки не найдено.', 'success');
               },
             },
             { value: 'json', label: 'Структура процесса', onClick: () => setShowJson(true) },
@@ -443,11 +461,9 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
   return (
     <div className="bp-workspace">
       {toolbarHost === undefined ? <header className="bp-header">{toolbar}</header> : active && toolbarHost && createPortal(toolbar, toolbarHost)}
-      {error && <Alert className="lab-inline-alert" role="alert" type={Color.Danger} title={error} />}
-      {message && <Alert className="lab-inline-alert" role="status" title={message} />}
       <div className="bp-editor-layout">
         <div className="bp-floating-tools" aria-label="Инструменты конструктора">
-          <div className="bp-history-tools bp-canvas-tools">
+          <div className="bp-history-tools lab-canvas-tools">
             <IconButton size={Size.Sm} type={Type.Flat} color={Color.Secondary} icon={Undo2} aria-label="Отменить изменение" title="Отменить изменение" disabled={!history.past.length || locked} onClick={() => { setHistory(current => ({ past: current.past.slice(0, -1), present: current.past.at(-1)!, future: [current.present, ...current.future] })); setRun(null); }} />
             <IconButton size={Size.Sm} type={Type.Flat} color={Color.Secondary} icon={Redo2} aria-label="Повторить изменение" title="Повторить изменение" disabled={!history.future.length || locked} onClick={() => { setHistory(current => ({ past: [...current.past, current.present], present: current.future[0], future: current.future.slice(1) })); setRun(null); }} />
           </div>
@@ -463,11 +479,11 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
               onClear={clearLibrarySearch}
               onValueChange={setLibrarySearch}
             />
-            <div className="bp-library-list">
+            <div className="bp-editor-list bp-library-list">
             {libraryCategory && (
               <>
               <ListItem
-                className="bp-library-choice"
+                className="bp-editor-choice bp-library-choice"
                 size={Size.Xs}
                 iconLeft={ArrowLeft}
                 title="Вернуться"
@@ -497,7 +513,7 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
                     }}
                   >
                     <ListItem
-                      className="bp-library-choice"
+                      className="bp-editor-choice bp-library-choice"
                       size={Size.Xs}
                       iconLeft={blockIcons[kind]}
                       title={blockCatalog[kind].title}
@@ -509,7 +525,7 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
                 {libraryView.primaryKinds.length > 0 && <Separator width="100%" margin="var(--generic-spacing-1) 0" />}
                 {libraryView.categories.map((category) => (
                   <ListItem
-                    className="bp-library-choice"
+                    className="bp-editor-choice bp-library-choice"
                     key={category.title}
                     size={Size.Xs}
                     title={category.title}
@@ -540,7 +556,7 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
                         }}
                       >
                         <ListItem
-                          className="bp-library-choice"
+                          className="bp-editor-choice bp-library-choice"
                           size={Size.Xs}
                           iconLeft={blockIcons[kind]}
                           title={blockCatalog[kind].title}
@@ -576,7 +592,7 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
           locked={locked}
           focus={focus}
           fitRequest={fitRequest}
-          onError={setError}
+          onError={(next) => { if (next) showNotice(next, 'error'); }}
           onConnecting={setPending}
           onAdd={add}
           onRequestDelete={requestDelete}
@@ -595,15 +611,24 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
                 { value: 'delete', label: 'Удалить ноду', onClick: requestDeleteSelection },
               ]} /> : undefined}>
             {editingNode && showIssues && issues.some((issue) => issue.nodeId === editingNode.id) && (
-              <Alert
-                className="lab-inline-alert"
-                type={Color.Danger}
-                title="Проверьте параметры блока"
-                description={issues
-                  .filter((issue) => issue.nodeId === editingNode.id)
-                  .map((issue) => issue.message)
-                  .join(' ')}
-              />
+              <Card size={Size.Sm} variant={CardVariant.Secondary}>
+                <Card.Header>
+                  <Card.HeaderText>
+                    <Card.Title as="p" variant={TextVariant.B2} weight={TextWeight.Medium} color={TextColor.Danger}>
+                      Проверьте параметры блока
+                    </Card.Title>
+                  </Card.HeaderText>
+                </Card.Header>
+                <Card.Content>
+                  {issues
+                    .filter((issue) => issue.nodeId === editingNode.id)
+                    .map((issue, index) => (
+                      <FieldHint key={`${issue.nodeId ?? 'node'}-${index}`} size={Size.Sm} error>
+                        <Text as="span" variant={TextVariant.B3} color={TextColor.Danger}>{issue.message}</Text>
+                      </FieldHint>
+                    ))}
+                </Card.Content>
+              </Card>
             )}
             {editingNode && (
               <>
