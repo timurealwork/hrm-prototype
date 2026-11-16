@@ -8,9 +8,9 @@
 .alabuga-lab .fe-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--generic-spacing-3); }
 .alabuga-lab .fe-stack { display: flex; flex-direction: column; gap: var(--generic-spacing-5); }
 /* The editor uses the same column surface as the leads kanban. */
-.alabuga-lab .fe-board { gap: 0; cursor: grab; align-items: stretch; user-select: none; touch-action: pan-x pan-y; }
+.alabuga-lab .fe-board { gap: 0; cursor: grab; user-select: none; touch-action: pan-x pan-y; }
 .alabuga-lab .fe-board[data-panning] { cursor: grabbing; }
-.alabuga-lab .fe-board-column { position: relative; flex-basis: 256px; min-inline-size: 0; height: 100%; min-height: 0; transition: opacity 150ms ease; }
+.alabuga-lab .fe-board-column { position: relative; min-inline-size: 0; }
 .alabuga-lab .fe-board-column[data-dragging] { opacity: .2; outline: 2px dashed var(--text-brand-heavy); outline-offset: -2px; }
 .alabuga-lab .fe-board[data-reordering] { cursor: grabbing; }
 .alabuga-lab .fe-board[data-reordering] .fe-inserter::before,
@@ -23,17 +23,19 @@
 .alabuga-lab .fe-column-drop-marker::after { bottom: -3px; }
 .alabuga-lab .fe-drag-preview { position: absolute; max-height: none; min-height: 0; border: 1px solid var(--text-brand-heavy); box-shadow: var(--shadow-popover); opacity: .94; transform: rotate(-1deg); transform-origin: top left; }
 .alabuga-lab .fe-board-column[data-insert-before]::before { content: ''; position: absolute; inset-block: 0; left: 0; width: 2px; border-radius: 2px; background: var(--text-brand-heavy); }
-.alabuga-lab .fe-board-column .lab-kanban-column-header { position: relative; gap: var(--generic-spacing-2); }
-.alabuga-lab .fe-board-column .lab-kanban-column-title { flex: 1; }
+.alabuga-lab .fe-board-column .lab-kanban-column-header { position: relative; }
 .alabuga-lab .fe-stage-name-input { min-width: 0; width: 100%; }
 .alabuga-lab .fe-stage-name-control { min-width: 0; font: inherit; }
-.alabuga-lab .fe-stage-name { width: 100%; height: auto; min-height: var(--component-xs-height); justify-content: flex-start; padding: 0; background: transparent; font: inherit; color: inherit; letter-spacing: inherit; white-space: normal; text-align: start; }
+.alabuga-lab .fe-stage-name { width: 100%; height: auto; min-height: 0; justify-content: flex-start; padding: 0; background: transparent; font: inherit; color: inherit; letter-spacing: inherit; white-space: normal; text-align: start; }
+.alabuga-lab .fe-stage-name::after { content: ''; position: absolute; inset: -6px 0; }
 .alabuga-lab .fe-stage-name > span { white-space: normal; overflow-wrap: anywhere; text-align: start; }
-.alabuga-lab .fe-stage-menu { margin-inline-start: auto; flex-shrink: 0; background: transparent; }
-.alabuga-lab .fe-drag-handle { flex-shrink: 0; width: 20px; min-width: 20px; padding: 0; color: var(--text-basic-hint); background: transparent; cursor: grab; touch-action: none; }
+.alabuga-lab .fe-stage-menu { flex-shrink: 0; width: 24px; height: 24px; padding: 0; border-radius: 5px; background: transparent; }
+.alabuga-lab .fe-stage-menu:is(:hover, :focus-visible, [data-state="open"], [aria-expanded="true"]) { background: var(--background-basic-generic-medium-hover); color: var(--text-basic-primary); }
+.alabuga-lab .fe-board-column .lab-kanban-column-count { margin-inline-start: auto; }
+.alabuga-lab .fe-drag-handle { flex-shrink: 0; padding: 0; color: var(--text-basic-hint); background: transparent; cursor: grab; touch-action: none; }
 .alabuga-lab .fe-drag-handle:is(:hover, :focus-visible) { color: var(--text-basic-primary); }
 .alabuga-lab .fe-drag-handle:active { cursor: grabbing; }
-.alabuga-lab .fe-inserter { position: relative; display: flex; align-items: center; justify-content: center; flex: 0 0 24px; min-inline-size: 0; align-self: stretch; margin-inline: 4px; }
+.alabuga-lab .fe-inserter { position: relative; display: flex; align-items: center; justify-content: center; flex: 0 0 var(--generic-spacing-7); min-inline-size: 0; height: var(--kanban-column-min-height); align-self: flex-start; }
 .alabuga-lab .fe-inserter::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; border-left: 1px dashed var(--text-basic-hint); opacity: 0; }
 .alabuga-lab .fe-insert-button { z-index: 1; border-radius: var(--br-circle-radius); width: 24px; min-width: 24px; height: 24px; background: var(--background-basic-generic); color: var(--text-basic-hint); opacity: 0; }
 .alabuga-lab .fe-inserter:is(:hover, :focus-within, [data-insertion])::before,

@@ -6,7 +6,7 @@ import { availableTransferStages } from '@/lib/hrm/transfer';
 import { outgoingTunnels } from '@/lib/hrm/tunnels';
 import { AutomationProperties } from './automation-properties';
 
-import { Button, Card, CardVariant, CheckBox, Color, IconButton, Modal, Segmented, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, Card, CardVariant, CheckBox, Color, Modal, Segmented, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { Plus, Trash2 } from 'lucide-react';
 import { addNodePort, canAddPort, canRemovePort, portLabel, type PortDirection } from '@/lib/automation/ports';
 import {
@@ -222,10 +222,10 @@ export function NodeProperties({
                   <Card.Title as="h3">{item.title.trim() || `Вариант ${index + 1}`}</Card.Title>
                 </Card.HeaderText>
                 <Card.Actions>
-                  <IconButton
-                    icon={Trash2}
-                    size={Size.Sm}
-                    type={Type.Flat}
+                  <Button
+                    iconOnly={Trash2}
+                    size={Size.Xs}
+                    type={Type.Ghost}
                     color={Color.Danger}
                     aria-label={`Удалить вариант ${index + 1}`}
                     title={`Удалить вариант ${index + 1}`}
@@ -260,8 +260,8 @@ export function NodeProperties({
             </Card>
           ))}
           <Button
-            size={Size.Sm}
-            type={Type.Flat}
+            size={Size.Xs}
+            type={Type.Ghost} color={Color.Secondary}
             iconLeft={Plus}
             onClick={() =>
               patch({
@@ -355,10 +355,10 @@ function PortEditor({ node, process, direction, onChange }: { node: AutomationNo
             <Card.Title as="h3">{heading}</Card.Title>
           </Card.HeaderText>
           <Card.Actions>
-            <IconButton
-              icon={Trash2}
-              size={Size.Sm}
-              type={Type.Flat}
+            <Button
+              iconOnly={Trash2}
+              size={Size.Xs}
+              type={Type.Ghost}
               color={Color.Danger}
               aria-label={removeLabel}
               title={removeLabel}
@@ -373,7 +373,7 @@ function PortEditor({ node, process, direction, onChange }: { node: AutomationNo
         </Card.Content>
       </Card>;
     })}
-    <Button size={Size.Sm} type={Type.Flat} color={Color.Secondary} iconLeft={Plus} aria-label={addLabel} title={addLabel} onClick={() => onChange(addNodePort(node, direction), process.edges)}>{addLabel}</Button>
+    <Button size={Size.Xs} type={Type.Ghost} color={Color.Secondary} iconLeft={Plus} aria-label={addLabel} title={addLabel} onClick={() => onChange(addNodePort(node, direction), process.edges)}>{addLabel}</Button>
     {removing && <Modal open size={Size.Sm} title="Удалить подключённый порт?" subtitle={list.find(port => port.id === removing)?.title || portLabel(direction, list.findIndex(port => port.id === removing))} onOpenChange={open => { if (!open) setRemoving(null); }} bottomSlot={<div className="bp-modal-footer"><Button size={Size.Sm} type={Type.Flat} onClick={() => setRemoving(null)}>Отмена</Button><Button size={Size.Sm} type={Type.Fill} color={Color.Danger} onClick={() => remove(removing)}>Удалить порт и связи</Button></div>}><Text>Будут удалены связи: {connected(removing).length}. Проверьте схему перед публикацией.</Text></Modal>}
   </div>;
 }

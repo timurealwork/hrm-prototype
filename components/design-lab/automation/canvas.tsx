@@ -18,7 +18,7 @@ import {
   type NodeProps,
   type ReactFlowInstance,
 } from '@xyflow/react';
-import { Button, Color, IconButton, Separator, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, Color, IconButton, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import {
   CirclePlay,
   CircleStop,
@@ -30,7 +30,7 @@ import {
   Zap,
   ArrowDownToLine,
   Workflow,
-  UserRound,
+  Box,
   ListFilter,
   Plus,
   Minus,
@@ -90,7 +90,7 @@ function readViewportRect(element: Element | null): ViewportRect | null {
 }
 
 export const blockIcons = {
-  lead: UserRound,
+  lead: Box,
   'lead-created': Zap, 'field-changed': Zap, 'stage-changed': Zap,
   'assign-owner': Workflow, notify: Workflow, task: Workflow, 'set-field': Workflow, 'wait-field': Clock,
   automation: Zap,
@@ -364,10 +364,7 @@ export function AutomationCanvas({
     targetHandle: edge.targetPort ?? 'input',
     type: 'default',
     selected: selected?.kind === 'edge' && selected.id === edge.id,
-    label:
-      edge.title ||
-      (process.nodes.find((node) => node.id === edge.source) ? ports(process.nodes.find((node) => node.id === edge.source)!) : []).find((port) => port.id === edge.branch)
-        ?.title,
+    label: edge.title.trim() || undefined,
 
     className: run?.traversedEdges.includes(edge.id)
       ? 'bp-edge-traversed'
@@ -526,7 +523,6 @@ export function AutomationCanvas({
               aria-pressed={showMap}
               onClick={() => setShowMap((value) => !value)}
             />
-            <Separator rotate margin="0" width="var(--generic-spacing-8)" className="bp-tool-separator" aria-hidden="true" />
             <div className="bp-zoom-controls">
             <IconButton
               size={Size.Sm}
@@ -550,7 +546,6 @@ export function AutomationCanvas({
               onClick={() => instance?.zoomIn()}
             />
             </div>
-            <Separator rotate margin="0" width="var(--generic-spacing-8)" className="bp-tool-separator" aria-hidden="true" />
             <IconButton
               size={Size.Sm}
               color={Color.Secondary}

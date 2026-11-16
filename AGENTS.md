@@ -15,4 +15,4 @@ its catalog, conventions, and the documentation for the components being used.
 Use the installed `@games-alabuga/ui-kit-dev-redesign` package; its public types
 take precedence over examples. Documentation snapshot: 0.0.324.
 
-Before editing UI, also read `docs/ui-rules.md` for the project's button style rules.
+Before editing UI, also read `docs/ui-rules.md` for the user's UX rules, including navigation chevrons and button styles. Record new UX decisions there.

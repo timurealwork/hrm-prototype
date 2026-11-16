@@ -3,6 +3,22 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Shared HRM rule: all kit modal footer actions align to the right, including portals. */
+.alabuga-lab [data-ui-modal] [role='dialog'] > .border-t,
+.alabuga-lab [data-ui-modal] [role='dialog'] > .border-t > :only-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--generic-spacing-3);
+}
+.alabuga-lab [data-ui-modal] [role='dialog'] > .border-t > :only-child {
+  width: 100%;
+}
+.alabuga-lab [data-ui-modal] [role='dialog'] > .border-t > :only-child > * {
+  margin-inline: 0;
+}
+
 /* Состояния Radix для компонентов shadcn нового стиля (radix-nova, components/hrm/ui) — из shadcn/tailwind.css (shadcn@4.21.5), T-39.
    Без них data-open:, data-checked:, data-horizontal: и др. не срабатывали: сепараторы были 0 px, галочки не закрашивались. */
 @custom-variant data-open {

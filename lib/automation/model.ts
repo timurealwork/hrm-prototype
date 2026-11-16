@@ -189,7 +189,7 @@ export const actionOptions: { value: ActionKind; label: string }[] = [
   { value: 'notify', label: 'Отправить уведомление в HRM' },
 ];
 export const blockCatalog: Record<BlockKind, { title: string; description: string; tone: string }> = {
-  lead: { title: 'Блок процесса', description: 'Триггер, условия и действия', tone: 'brand' },
+  lead: { title: 'Универсальный нод', description: 'Триггер, условия и действия', tone: 'brand' },
   'lead-created': { title: 'Создан лид', description: 'Запуск при создании участия', tone: 'info' },
   'field-changed': { title: 'Изменено поле', description: 'Запуск при изменении значения', tone: 'info' },
   'stage-changed': { title: 'Смена этапа', description: 'Запуск при реальном переходе', tone: 'info' },
@@ -233,7 +233,7 @@ export function newLeadGroup(): LeadGroup {
   return { id: crypto.randomUUID(), title: 'Группа 1', actions: [], outputId: crypto.randomUUID() };
 }
 export const nodeLibrary: { title: string; kinds: BlockKind[] }[] = [
-  { title: 'Блок процесса', kinds: ['lead'] },
+  { title: 'Универсальный нод', kinds: ['lead'] },
   { title: 'Триггеры', kinds: ['lead-created', 'field-changed', 'stage-changed'] },
   { title: 'Действия', kinds: ['assign-owner', 'notify', 'task', 'set-field', 'stage-transition'] },
   { title: 'Управление процессом', kinds: ['condition', 'switch', 'wait', 'parallel-split', 'parallel-join', 'end'] },

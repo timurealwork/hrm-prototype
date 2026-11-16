@@ -13,6 +13,12 @@ description: >-
 
 # Alabuga UI kit
 
+## HRM project UX rules
+
+Before editing this project's UI, read [the user's UX rules](../../../../ui-rules.md).
+Keep new user decisions in that shared file and follow them alongside this skill and component documentation.
+When the user supplies a design link, follow its complete verification rule: inspect the entire target hierarchy down to every leaf and validate the rendered result, not only the root or overall appearance.
+
 ## Setup
 
 First resolve the installed package from the app's `package.json`: `@games-alabuga/ui-kit`, `@games-alabuga/ui-kit-dev`, or `@games-alabuga/ui-kit-dev-redesign`. All examples and catalog snippets use the canonical name; substitute the installed channel consistently for component and CSS imports. Do not install another channel just to match an example. If multiple channels are present and usage does not establish the intended one, clarify before changing imports.

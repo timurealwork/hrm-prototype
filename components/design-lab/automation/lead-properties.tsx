@@ -1,6 +1,6 @@
 'use client';
-import { Button, ButtonDrop, Card, CardVariant, CheckBox, Color, IconButton, Modal, Separator, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
-import { ChevronDown, ChevronRight, Plus, X } from 'lucide-react';
+import { AccordionBlock, BlockVariant, Button, ButtonDrop, CheckBox, Color, Input, Modal, Separator, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { actionOptions, entryNodes, newGroup, newLeadGroup, outputBranch, ports, type ActionConfig, type Automation, type AutomationEdge, type AutomationNode, type LeadGroup, type NodeActivation, type Operator, type ProcessField } from '@/lib/automation/model';
 import { activationOptions } from '@/lib/automation/standard-node';
@@ -16,30 +16,36 @@ export function LeadProperties({ node, process, stages, fields, onChange, onEntr
   onChange: (node: AutomationNode, edges: AutomationEdge[]) => void; onEntry?: () => void;
 }) {
   const groups = node.config.groups ?? [];
-  const [activeId, setActiveId] = useState<string | null>(groups[0]?.id ?? null);
-  const [renaming, setRenaming] = useState(false);
-  const [confirm, setConfirm] = useState<'group' | 'fallback' | null>(null);
-  const group = activeId === null ? undefined : groups.find(item => item.id === activeId) ?? groups[0];
+  const [openSeedId, setOpenSeedId] = useState<string | null>(groups[0]?.id ?? null);
+  const [renameId, setRenameId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState('');
+  const [confirm, setConfirm] = useState<{ kind: 'group' | 'fallback'; groupId?: string } | null>(null);
   const isEntry = entryNodes(process)[0]?.id === node.id;
   const activation = node.config.activation;
   const stageOptions = stages.map(stage => ({ value: stage.id, label: stage.title }));
+  const renameTarget = renameId ? groups.find(item => item.id === renameId) : undefined;
+  const confirmGroup = confirm?.kind === 'group' && confirm.groupId
+    ? groups.find(item => item.id === confirm.groupId)
+    : undefined;
   const patchConfig = (patch: Partial<AutomationNode['config']>, edges = process.edges) => onChange({ ...node, config: { ...node.config, ...patch } }, edges);
   const updateGroups = (next: LeadGroup[], edges = process.edges) => patchConfig({ groups: next }, edges);
-  function patchGroup(patch: Partial<LeadGroup>) {
-    if (!group) return;
-    patchConfig({ groups: groups.map(item => item.id === group.id ? { ...item, ...patch } : item),
+  function patchGroup(groupId: string, patch: Partial<LeadGroup>) {
+    patchConfig({
+      groups: groups.map(item => item.id === groupId ? { ...item, ...patch } : item),
       ...(patch.condition?.children.length && node.config.standard && node.config.onNoMatch !== 'wait' ? { fallbackEnabled: true } : {}),
     });
   }
-  function removeGroup() {
-    if (!group) return;
-    const removed = new Set([group.outputId, ...(node.outputs ?? []).filter(port => port.branch === group.outputId).map(port => port.id)]);
-    updateGroups(groups.filter(item => item.id !== group.id), process.edges.filter(edge => edge.source !== node.id || !removed.has(edge.branch)));
-    setActiveId(groups.find(item => item.id !== group.id)?.id ?? null); setConfirm(null);
+  function removeGroup(groupId: string) {
+    const target = groups.find(item => item.id === groupId);
+    if (!target) return;
+    const removed = new Set([target.outputId, ...(node.outputs ?? []).filter(port => port.branch === target.outputId).map(port => port.id)]);
+    updateGroups(groups.filter(item => item.id !== groupId), process.edges.filter(edge => edge.source !== node.id || !removed.has(edge.branch)));
+    if (openSeedId === groupId) setOpenSeedId(groups.find(item => item.id !== groupId)?.id ?? null);
+    setConfirm(null);
   }
   function setPolicy(policy: 'else' | 'wait') {
     const connected = process.edges.some(edge => edge.source === node.id && outputBranch(node, edge.branch) === 'default');
-    if (policy === 'wait' && connected) { setConfirm('fallback'); return; }
+    if (policy === 'wait' && connected) { setConfirm({ kind: 'fallback' }); return; }
     patchConfig({ onNoMatch: policy, fallbackEnabled: policy === 'else' });
   }
   function patchActivation(patch: Partial<NodeActivation>) {
@@ -49,12 +55,26 @@ export function LeadProperties({ node, process, stages, fields, onChange, onEntr
     if (from < 0 || to < 0 || from >= groups.length || to >= groups.length || from === to) return;
     const next = [...groups]; next.splice(to, 0, next.splice(from, 1)[0]); updateGroups(next);
   }
-  function moveAction(from: number, to: number) {
-    if (!group || from < 0 || to < 0 || from >= group.actions.length || to >= group.actions.length || from === to) return;
-    const actions = [...group.actions]; actions.splice(to, 0, actions.splice(from, 1)[0]); patchGroup({ actions });
+  function moveAction(groupId: string, from: number, to: number) {
+    const target = groups.find(item => item.id === groupId);
+    if (!target || from < 0 || to < 0 || from >= target.actions.length || to >= target.actions.length || from === to) return;
+    const actions = [...target.actions]; actions.splice(to, 0, actions.splice(from, 1)[0]); patchGroup(groupId, { actions });
+  }
+  function openRename(groupId: string) {
+    const target = groups.find(item => item.id === groupId);
+    if (!target) return;
+    setRenameId(groupId);
+    setRenameValue(target.title);
+  }
+  function commitRename() {
+    if (!renameId) return;
+    const title = renameValue.trim();
+    if (title) patchGroup(renameId, { title });
+    setRenameId(null);
+    setRenameValue('');
   }
   return <div className="bp-stack bp-node-rules">
-    <RuleSection label="ТРИГГЕР" description={isEntry ? 'Когда начинается процесс' : 'Когда нода выполняет правила'}>
+    <RuleSection label="Триггер" description={isEntry ? 'Когда начинается процесс' : 'Когда нода выполняет правила'}>
       <EditorChoice label="Событие" value={activation?.event ?? ''}
         options={[...(!isEntry ? [{ value: '', label: 'При входе по связи' }] : []), ...activationOptions.filter(option => isEntry || option.value !== 'lead-created')]}
         onChange={event => patchConfig({ activation: event ? { event: event as NodeActivation['event'], ...(event === 'field-changed' ? { fieldMode: 'filled' as const } : {}) } : undefined })} />
@@ -67,74 +87,127 @@ export function LeadProperties({ node, process, stages, fields, onChange, onEntr
         <EditorChoice label="Исходный этап" value={activation.fromStageId ?? ''} options={[{ value: '', label: 'Любой этап' }, ...stageOptions]} onChange={fromStageId => patchActivation({ fromStageId: fromStageId || undefined })} />
         <EditorChoice label="Целевой этап" value={activation.stageId ?? ''} options={[{ value: '', label: 'Любой этап' }, ...stageOptions]} onChange={stageId => patchActivation({ stageId: stageId || undefined })} />
       </>}
-      {isEntry ? <Text variant="b3" className="bp-rule-hint">Точка запуска · без входящих связей</Text> : activation && onEntry && <Button size={Size.Sm} type={Type.Flat} disabled={process.edges.some(edge => edge.target === node.id)} onClick={onEntry}>Сделать точкой запуска</Button>}
+      {isEntry ? <Text variant="b3" className="bp-rule-hint">Точка запуска · без входящих связей</Text> : activation && onEntry && <Button size={Size.Xs} type={Type.Ghost} color={Color.Secondary} disabled={process.edges.some(edge => edge.target === node.id)} onClick={onEntry}>Сделать точкой запуска</Button>}
     </RuleSection>
     {groups.length > 1 && <EditorChoice label="Выполнение групп" value={node.config.groupMode ?? 'first'} options={[{ value: 'first', label: 'Первая подходящая' }, { value: 'all', label: 'Все подходящие' }]} onChange={groupMode => patchConfig({ groupMode: groupMode as 'first' | 'all' })} />}
-    {groups.map((item, index) => (
-      <Card
-        key={item.id}
-        size={Size.Xs}
-        variant={CardVariant.Secondary}
-        className="bp-rule-group"
-        role="group"
-        aria-label={`Группа правил ${index + 1}`}
-      >
-        <Card.Header className="bp-rule-group-header">
-          <Button type={Type.Flat} size={Size.Sm} color={Color.Secondary} iconLeft={group?.id === item.id ? ChevronDown : ChevronRight} aria-expanded={group?.id === item.id} onClick={() => { setActiveId(group?.id === item.id ? null : item.id); setRenaming(false); }}>{item.title === 'Далее' ? `Группа ${index + 1}` : item.title}</Button>
-          <Card.Actions>
-            <ButtonDrop iconOnly size={Size.Sm} type={Type.Flat} color={Color.Secondary} aria-label={`Настройки группы ${index + 1}`} items={[
-              { value: 'rename', label: 'Переименовать', onClick: () => { setActiveId(item.id); setRenaming(true); } },
-              { value: 'up', label: 'Выше', disabled: index === 0, onClick: () => moveGroup(index, index - 1) },
-              { value: 'down', label: 'Ниже', disabled: index === groups.length - 1, onClick: () => moveGroup(index, index + 1) },
-              { value: 'remove', label: 'Удалить группу', disabled: groups.length === 1, onClick: () => { setActiveId(item.id); setConfirm('group'); } },
-            ]} />
-          </Card.Actions>
-        </Card.Header>
-        {group?.id === item.id && (
-          <Card.Content className="bp-stack bp-rule-group-content">
-            {renaming && <EditorInput label="Название группы" value={group.title} onChange={event => patchGroup({ title: event.target.value })} suffix={<IconButton icon={X} type={Type.Flat} size={Size.Sm} color={Color.Secondary} aria-label="Закончить переименование" onClick={() => setRenaming(false)} />} />}
-            {group.condition?.children.length ? <ConditionEditor embedded group={group.condition} processFields={fields} stages={stages} onChange={condition => patchGroup({ condition })} /> : <div className="bp-rule-empty-condition"><Text variant="b3" className="bp-rule-hint">Без условий — выполнить при срабатывании ноды</Text><Button type={Type.Flat} size={Size.Sm} iconLeft={Plus} onClick={() => patchGroup({ condition: { ...newGroup(), children: [{ id: crypto.randomUUID(), type: 'rule', field: '', operator: '' as Operator, value: '' }] } })}>Условие</Button></div>}
+    {groups.map((item, index) => {
+      const title = item.title === 'Далее' ? `Группа ${index + 1}` : item.title;
+      return (
+        <AccordionBlock
+          key={item.id}
+          className="bp-rule-group bp-rule-accordion"
+          title={title}
+          titleProps={{ className: 'bp-accordion-title' }}
+          size={Size.Xs}
+          variant={BlockVariant.Secondary}
+          defaultOpen={item.id === openSeedId}
+          headSlot={
+            <div className="bp-accordion-actions">
+              <ButtonDrop
+                iconOnly
+                size={Size.Xs}
+                type={Type.Ghost}
+                color={Color.Secondary}
+                aria-label={`Настройки группы ${index + 1}`}
+                items={[
+                  { value: 'rename', label: 'Переименовать', onClick: () => openRename(item.id) },
+                  { value: 'up', label: 'Выше', disabled: index === 0, onClick: () => moveGroup(index, index - 1) },
+                  { value: 'down', label: 'Ниже', disabled: index === groups.length - 1, onClick: () => moveGroup(index, index + 1) },
+                  { value: 'remove', label: 'Удалить группу', disabled: groups.length === 1, onClick: () => setConfirm({ kind: 'group', groupId: item.id }) },
+                ]}
+              />
+            </div>
+          }
+        >
+          <div className="bp-stack bp-rule-group-content">
+            {item.condition?.children.length ? (
+              <ConditionEditor embedded group={item.condition} processFields={fields} stages={stages} onChange={condition => patchGroup(item.id, { condition })} />
+            ) : (
+              <div className="bp-rule-empty-condition">
+                <Text variant="b3" className="bp-rule-hint">Без условий — выполнить при срабатывании ноды</Text>
+                <Button type={Type.Ghost} color={Color.Secondary} size={Size.Xs} iconLeft={Plus} onClick={() => patchGroup(item.id, { condition: { ...newGroup(), children: [{ id: crypto.randomUUID(), type: 'rule', field: '', operator: '' as Operator, value: '' }] } })}>Условие</Button>
+              </div>
+            )}
             <div className="bp-stack bp-action-list">
-              {group.actions.map((action, actionIndex) => (
+              {item.actions.map((action, actionIndex) => (
                 <RuleSection
                   key={action.id}
-                  framed={false}
-                  label="ДЕЙСТВИЕ"
+                  label="Действие"
                   description="Выполняется после условий"
                   tone="action"
-                  dragKey={`actions:${group.id}`}
+                  dragKey={`actions:${item.id}`}
                   index={actionIndex}
-                  onDropIndex={from => moveAction(from, actionIndex)}
+                  onDropIndex={from => moveAction(item.id, from, actionIndex)}
                   first={actionIndex === 0}
-                  last={actionIndex === group.actions.length - 1}
-                  onUp={group.actions.length > 1 ? () => moveAction(actionIndex, actionIndex - 1) : undefined}
-                  onDown={group.actions.length > 1 ? () => moveAction(actionIndex, actionIndex + 1) : undefined}
-                  onRemove={() => patchGroup({ actions: group.actions.filter(value => value.id !== action.id) })}
+                  last={actionIndex === item.actions.length - 1}
+                  onUp={item.actions.length > 1 ? () => moveAction(item.id, actionIndex, actionIndex - 1) : undefined}
+                  onDown={item.actions.length > 1 ? () => moveAction(item.id, actionIndex, actionIndex + 1) : undefined}
+                  onRemove={() => patchGroup(item.id, { actions: item.actions.filter(value => value.id !== action.id) })}
                 >
-                  <LeadActionEditor action={action} stages={stages} fields={fields} onChange={next => patchGroup({ actions: group.actions.map(value => value.id === action.id ? next : value) })} />
+                  <LeadActionEditor action={action} stages={stages} fields={fields} onChange={next => patchGroup(item.id, { actions: item.actions.map(value => value.id === action.id ? next : value) })} />
                 </RuleSection>
               ))}
-              <Button type={Type.Flat} size={Size.Sm} iconLeft={Plus} onClick={() => patchGroup({ actions: [...group.actions, { id: crypto.randomUUID() }] })}>Действие</Button>
+              <Button type={Type.Ghost} color={Color.Secondary} size={Size.Xs} iconLeft={Plus} onClick={() => patchGroup(item.id, { actions: [...item.actions, { id: crypto.randomUUID() }] })}>Действие</Button>
             </div>
-            <RuleSection framed={false} label="ВЫХОД" description="Куда направить результат" tone="output">
+            <RuleSection label="Выход" description="Куда направить результат" tone="output">
               <Text variant="b3" className="bp-rule-hint">Перейти на выход</Text>
-              <EditorChoice label="Выход группы" value={group.outputPortId ?? group.outputId} options={ports(node).filter(port => outputBranch(node, port.id) !== 'default').map(port => ({ value: port.id, label: port.id === group.outputId && group.title === 'Далее' ? 'Далее' : port.title }))} onChange={outputPortId => patchGroup({ outputPortId })} />
+              <EditorChoice label="Выход группы" value={item.outputPortId ?? item.outputId} options={ports(node).filter(port => outputBranch(node, port.id) !== 'default').map(port => ({ value: port.id, label: port.id === item.outputId && item.title === 'Далее' ? 'Далее' : port.title }))} onChange={outputPortId => patchGroup(item.id, { outputPortId })} />
             </RuleSection>
-          </Card.Content>
-        )}
-      </Card>
-    ))}
-    <Button type={Type.Flat} size={Size.Sm} iconLeft={Plus} onClick={() => { const next = { ...newLeadGroup(), title: `Группа ${groups.length + 1}` }; updateGroups([...groups, next]); setActiveId(next.id); setRenaming(false); }}>Группа правил</Button>
+          </div>
+        </AccordionBlock>
+      );
+    })}
+    <Button type={Type.Ghost} color={Color.Secondary} size={Size.Xs} iconLeft={Plus} onClick={() => {
+      const next = { ...newLeadGroup(), title: `Группа ${groups.length + 1}` };
+      updateGroups([...groups, next]);
+      setOpenSeedId(next.id);
+    }}>Группа правил</Button>
     <Separator margin="var(--bp-gap-sections) 0 0" width="100%" />
     <div className="bp-no-match">
       <Text variant="b2" weight="medium">Если ни одна группа не подошла</Text>
       <EditorChoice label="Поведение ноды" value={node.config.onNoMatch ?? 'else'} options={[{ value: 'else', label: 'Продолжить по «Иначе»' }, { value: 'wait', label: 'Ждать выполнения условий' }]} onChange={value => setPolicy(value as 'else' | 'wait')} />
       <Text variant="b3" className="bp-rule-hint">{node.config.onNoMatch === 'wait' ? 'Условия перепроверяются при изменении данных. Отдельная задача не создаётся.' : 'После проверки всех групп поток перейдёт на «Иначе».'}</Text>
     </div>
-    {confirm && <Modal open size={Size.Sm} title={confirm === 'group' ? 'Удалить группу?' : 'Переключить на ожидание?'} subtitle={confirm === 'group' ? (group?.title || undefined) : 'Если ни одна группа не подошла'} onOpenChange={open => { if (!open) setConfirm(null); }} bottomSlot={<div className="bp-modal-footer"><Button type={Type.Flat} size={Size.Sm} onClick={() => setConfirm(null)}>Отмена</Button><Button type={Type.Fill} size={Size.Sm} color={Color.Danger} onClick={() => {
-      if (confirm === 'group') removeGroup();
-      else { patchConfig({ onNoMatch: 'wait', fallbackEnabled: false }, process.edges.filter(edge => edge.source !== node.id || outputBranch(node, edge.branch) !== 'default')); setConfirm(null); }
-    }}>Подтвердить</Button></div>}><Text>{confirm === 'group' ? 'Группа и связи её выхода будут удалены.' : 'Выход «Иначе» и его связи будут удалены. Нода будет ждать выполнения условий.'}</Text></Modal>}
+    {renameId && (
+      <Modal
+        open
+        size={Size.Sm}
+        title="Переименовать группу"
+        subtitle={renameTarget?.title || undefined}
+        onOpenChange={open => { if (!open) { setRenameId(null); setRenameValue(''); } }}
+        bottomSlot={
+          <div className="bp-modal-footer">
+            <Button type={Type.Flat} size={Size.Sm} onClick={() => { setRenameId(null); setRenameValue(''); }}>Отмена</Button>
+            <Button type={Type.Fill} size={Size.Sm} disabled={!renameValue.trim()} onClick={commitRename}>Сохранить</Button>
+          </div>
+        }
+      >
+        <Input size={Size.Sm} label="Название группы" value={renameValue} onChange={event => setRenameValue(event.target.value)} />
+      </Modal>
+    )}
+    {confirm && (
+      <Modal
+        open
+        size={Size.Sm}
+        title={confirm.kind === 'group' ? 'Удалить группу?' : 'Переключить на ожидание?'}
+        subtitle={confirm.kind === 'group' ? (confirmGroup?.title || undefined) : 'Если ни одна группа не подошла'}
+        onOpenChange={open => { if (!open) setConfirm(null); }}
+        bottomSlot={
+          <div className="bp-modal-footer">
+            <Button type={Type.Flat} size={Size.Sm} onClick={() => setConfirm(null)}>Отмена</Button>
+            <Button type={Type.Fill} size={Size.Sm} color={Color.Danger} onClick={() => {
+              if (confirm.kind === 'group' && confirm.groupId) removeGroup(confirm.groupId);
+              else {
+                patchConfig({ onNoMatch: 'wait', fallbackEnabled: false }, process.edges.filter(edge => edge.source !== node.id || outputBranch(node, edge.branch) !== 'default'));
+                setConfirm(null);
+              }
+            }}>Подтвердить</Button>
+          </div>
+        }
+      >
+        <Text>{confirm.kind === 'group' ? 'Группа и связи её выхода будут удалены.' : 'Выход «Иначе» и его связи будут удалены. Нода будет ждать выполнения условий.'}</Text>
+      </Modal>
+    )}
   </div>;
 }
 

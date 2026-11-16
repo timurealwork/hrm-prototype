@@ -4,7 +4,7 @@ export type LibraryCategory = { title: string; kinds: readonly BlockKind[] };
 
 export type LibraryView = {
   mode: 'browse' | 'list';
-  /** Home-only direct add/drag kinds (e.g. «Блок процесса» / lead). Empty in list mode. */
+  /** Home-only direct add/drag kinds (e.g. «Универсальный нод» / lead). Empty in list mode. */
   primaryKinds: BlockKind[];
   /** Browse: section navigators. List: categories that still have matching kinds. */
   categories: LibraryCategory[];
@@ -23,7 +23,7 @@ export function matchesLibraryTitle(title: string, query: string): boolean {
 
 /**
  * Derive visible library categories.
- * - Browse (empty/whitespace query, no section): primary «Блок процесса» kinds for direct add/drag
+ * - Browse (empty/whitespace query, no section): primary «Универсальный нод» kinds for direct add/drag
  *   + navigators for other sections (not the primary category itself).
  * - List: category and/or query → only categories that still have matching kinds.
  */
@@ -33,11 +33,11 @@ export function filterLibraryCategories(
   selectedCategory: string | null,
 ): LibraryView {
   if (!selectedCategory && !normalizeLibraryQuery(query)) {
-    const primary = categories.find((category) => category.title === 'Блок процесса');
+    const primary = categories.find((category) => category.kinds.includes('lead'));
     return {
       mode: 'browse',
       primaryKinds: primary ? [...primary.kinds] : [],
-      categories: categories.filter((category) => category.title !== 'Блок процесса'),
+      categories: categories.filter((category) => category !== primary),
     };
   }
   const scoped = categories.filter(

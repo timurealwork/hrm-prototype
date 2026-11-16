@@ -20,12 +20,15 @@
 | --- | --- |
 | Primary | `Button` `Type.Fill` `Size.Sm` (`Danger` для деструктивного confirm) |
 | Secondary | `Type.Flat` (в HRM **не** `Outline`) |
-| Icon-only | `IconButton` `Size.Sm` `Type.Flat` |
-| Закрытие панели | kit `CloseBtn` |
-| Диалоги | kit `Modal` + `bottomSlot` + продуктовый `.bp-modal-footer` |
-| Карточки секций | kit `Card` `Size.Xs` `CardVariant.Secondary` + `Header` / `Actions` / `Content` |
-| Разделители | kit `Separator` (`margin` / `width` / `rotate`) — без handmade border-div |
-| Токены | `--generic-spacing-*`, `--line-*`, `--background-*`, `--text-*`; без принудительных size/padding/hover kit-контролов |
+| Icon-only (canvas / node) | `IconButton` `Size.Sm` `Type.Flat` |
+| Top action toolbar icons | `Button` `iconOnly` `Size.Sm` (тот же `--size-btn-sm-h`, что у text Button) |
+| Sidebar actions | `Button` / `IconButton` / `ButtonDrop` / `CloseBtn` **`Size.Xs`** |
+| Закрытие панели | kit `CloseBtn` Xs |
+| Диалоги | kit `Modal` + `bottomSlot` + футер **Sm** |
+| Карточки секций | kit `Card` Xs Secondary; группы правил — `AccordionBlock` Secondary Xs |
+| Подсказки правил | kit `Tooltip` + `IconButton` Info Xs |
+| Разделители | kit `Separator` (`margin` / `width` / `rotate`) |
+| Токены | `--generic-spacing-*`, `--line-*`, `--background-*`, `--text-*`; без raw px на geometry контролов |
 
 ## 2. Группы реализации
 
@@ -241,3 +244,61 @@ Viewport 1024/1280/1440/1920/700/390 и визуальный Card/Separator/focu
 - `docs/automation-ux-audit.md`
 - `lib/automation/library-search.ts`
 - `lib/automation/workspace-ui.ts`
+
+## 15. Follow-up UI refinements (после Codex accept @ `382277b`)
+
+Implemented-by: Cursor · Reviewed-by: pending Codex · **не закоммичено**
+
+### 15a → 15b (accordion/label/zoom override)
+
+| # | Требование | Исход |
+| --- | --- | --- |
+| A | Panel close = Button iconOnly X Xs Flat Secondary | `CloseBtn` убран из EditorPanel; модалки без изменений |
+| B | Label compact muted | `Size.Xs` `Type.Flat` `Color.Secondary`; sentence case; **15c** `min-block-size: var(--size-btn-xs-h)` → **32px** (native Label Xs ~24px ≠ Button Xs) |
+| C | Info inside Label | `iconRight={Info}` + Tooltip; `role="button"` + tabIndex/keyboard |
+| D | Accordion title L / actions R | `titleProps` + `.bp-accordion-actions`; RuleSection AccordionBlock; stable `key={item.id}` |
+| E | Zoom separators | оба сняты; zoom gap `--generic-spacing-3` |
+| F | Spacing **15c** | **4 / 6 / native8 / 16 / 24** (fields 10→6 чтобы < Accordion Xs pad 8) |
+| G | Sidebar icon-only 32px | Rule/port/case header: `Button iconOnly Size.Xs` (не IconButton Xs ~16 content); canvas IconButton Sm без изменений |
+
+### Иерархия отступов 15c (resolved `kit.css`)
+
+| Уровень | CSS var | Token | px |
+| --- | --- | --- | --- |
+| caption→field | `--bp-gap-label` | `--generic-spacing-1` | **4** |
+| related fields | `--bp-gap-fields` | `--generic-spacing-2` | **6** |
+| AccordionBlock Xs pad | kit `p-3` | `--generic-spacing-3` | **8** |
+| cards / groups / lists | `--bp-gap-cards` | `--generic-spacing-7` | **16** |
+| major sections | `--bp-gap-sections` | `--generic-spacing-11` | **24** |
+| Label / Button Xs height | `--size-btn-xs-h` | `--generic-spacing-13` | **32** |
+
+Причина `bp-rule-label` min-block-size: в kit нет Label-варианта ровно 32px без Md; Xs≈24, Sm≈28, Button Xs=32 — выравнивание одним существующим button-token, без px/font/color overrides.
+
+### DS API limits (честно)
+
+- `AccordionBlock` всегда оборачивает `title` в Text `as="h2"` — Label+Tooltip оказывается children заголовка (валидный span, но не идеальная семантика).
+- `Label.onClick` типизирован как `() => void`; click останавливается на публичном `Tooltip.Trigger.onClick`. PointerDown и Enter/Space обрабатываются отдельно. Нажатие Info не сворачивает аккордеон.
+- Нет controlled `open` у установленного AccordionBlock — только `defaultOpen` + stable `key`.
+
+### Hover trash
+
+`automation-node.css` **не менялся** (stable slot).
+
+### Checks (15c geometry)
+
+| Команда | Exit |
+| --- | --- |
+| `git diff --check` | **0** |
+| `npx tsc --noEmit` | **0** |
+
+Функциональный рефактор ранее: test 157/build 0. Browser — **нет** visual PASS.
+
+### Файлы 15c
+
+`rule-section.tsx`, `properties.tsx`, `lead-properties.tsx` (import cleanup), `styles.css`, `docs/automation-ux-audit.md`
+
+### Заключительное ревью пользовательских уточнений
+
+Реализация Cursor, проверка Codex. Проверены все последние уточнения: стабильный слот trash; Sidebar Button Xs и Header toolbar Sm; обычный Button с X вместо CloseBtn; AccordionBlock для групп/триггеров/действий на surface без бордера; заголовки слева, действия справа; приглушённый Label Xs в обычном регистре с Info внутри и высотой32px; gap-иерархия4/6/8/16/24; zoom без разделителей с gap8px.
+
+Последняя отдельная доработка: остановка click на Tooltip.Trigger, чтобы подсказка не переключала аккордеон. Codex независимо выполнил tsc (exit0), npm test (157/157, exit0), diff-check (exit0) после всех правок. Сборка функционального рефактора подтверждена выводом Cursor (exit0); последние изменения размеров/props проверены типизацией и тестами. Визуальное подтверждение — по-прежнему ограничение, browser не использовался.

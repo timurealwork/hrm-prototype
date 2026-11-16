@@ -1,5 +1,5 @@
 'use client';
-import { Button, Segmented, Separator, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, Color, Segmented, Separator, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { Plus } from 'lucide-react';
 import {
   actionOptions,
@@ -69,7 +69,7 @@ export function AutomationProperties({
         {triggers.map((trigger) => {
           const eventLabel = eventOptions.find((option) => option.value === trigger.event)?.label ?? 'Выберите тип';
           return (
-            <RuleSection key={trigger.id} label="ТРИГГЕР" description={eventLabel} tone="condition" onRemove={() => setTriggers(triggers.filter((item) => item.id !== trigger.id))}>
+            <RuleSection key={trigger.id} label="Триггер" description={eventLabel} tone="condition" onRemove={() => setTriggers(triggers.filter((item) => item.id !== trigger.id))}>
               <EditorChoice
                 label="Тип триггера"
                 value={trigger.event ?? ''}
@@ -103,8 +103,8 @@ export function AutomationProperties({
           );
         })}
         <Button
-          size={Size.Sm}
-          type={Type.Flat}
+          size={Size.Xs}
+          type={Type.Ghost} color={Color.Secondary}
           iconLeft={Plus}
           onClick={() => setTriggers([...triggers, { id: crypto.randomUUID() }])}
         >
@@ -122,7 +122,7 @@ export function AutomationProperties({
           return (
             <RuleSection
               key={action.id}
-              label="ДЕЙСТВИЕ"
+              label="Действие"
               description={actionLabel}
               tone="action"
               onRemove={() => onChange({ ...config, actions: actions.filter((item) => item.id !== action.id) })}
@@ -136,8 +136,8 @@ export function AutomationProperties({
           );
         })}
         <Button
-          size={Size.Sm}
-          type={Type.Flat}
+          size={Size.Xs}
+          type={Type.Ghost} color={Color.Secondary}
           iconLeft={Plus}
           onClick={() => onChange({
             ...config,

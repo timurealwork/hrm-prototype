@@ -1,4 +1,3 @@
-export const HRM_HOME = '/';
 export const LAB_LEADS = '/crud';
 export const LAB_FUNNELS = '/funnels';
 export const LAB_AUTOMATIONS = '/automation';

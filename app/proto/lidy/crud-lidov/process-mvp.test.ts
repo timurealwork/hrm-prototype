@@ -142,7 +142,7 @@ test('черновик не меняет опубликованный снимо
   const { state, transaction, leadId } = setup();
   const def = createCustomField(state, REVIEW_FUNNEL, { label: 'Новый флаг', type: 'boolean', scope: 'lead', section: 'Поля' });
   const trigger = createNode('field-changed', { x: 0, y: 0 }); trigger.config.field = def.id;
-  const notify = createNode('notify', { x: 0, y: 200 }); notify.config = { action: 'notify', subject: 'Флаг изменён', message: `{{${def.id}}}`, recipient: 'Фазлыев Амир' };
+  const notify = createNode('notify', { x: 0, y: 200 }); notify.config = { action: 'notify', subject: 'Флаг изменён', message: `{{${def.id}}}`, recipient: 'Борис Ромашов' };
   const end = createNode('end', { x: 0, y: 400 });
   const process: Automation = { id: 'flag-rule', name: 'Правило флага', version: 1, nodes: [trigger, notify, end], edges: [{ id: 'a', source: trigger.id, target: notify.id, branch: 'next', title: '' }, { id: 'b', source: notify.id, target: end.id, branch: 'next', title: '' }], viewport: { x: 0, y: 0, zoom: 1 } };
   const published = publishAutomation(state, REVIEW_FUNNEL, process, null);

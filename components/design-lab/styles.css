@@ -224,8 +224,6 @@
 .alabuga-lab .lab-column-option[data-drop-edge='after']::after { bottom: -4px; }
 /* MVP process surfaces are compositions of the installed Alabuga kit. */
 .lab-stack { display: flex; flex-direction: column; gap: var(--generic-spacing-5); }
-.lab-home { padding: var(--generic-spacing-8); overflow: auto; }
-.lab-home-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--generic-spacing-7); }
 .lab-field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: var(--generic-spacing-5); }
 .lab-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--generic-spacing-3); }
 .lab-task { display: flex; flex-direction: column; gap: var(--generic-spacing-3); }

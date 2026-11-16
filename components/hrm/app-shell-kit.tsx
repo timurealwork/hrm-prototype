@@ -8,7 +8,7 @@
 import { type Dispatch, type ReactNode, type SetStateAction, useEffect, useState } from 'react';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
-import { HRM_HOME, LAB_AUTOMATIONS, LAB_FUNNELS, LAB_LEADS, isBuilderRoute } from '@/components/design-lab/navigation';
+import { LAB_AUTOMATIONS, LAB_FUNNELS, LAB_LEADS, isBuilderRoute } from '@/components/design-lab/navigation';
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -16,7 +16,6 @@ import {
   MoonIcon,
   UserRoundCogIcon,
   UsersIcon,
-  HouseIcon,
 } from 'lucide-react';
 import {
   AppLayout,
@@ -178,7 +177,6 @@ export function AppShellKit({
   const insideFunnel = insideId ? funnelCatalog(state).find(funnel => funnel.id === decodeURIComponent(insideId)) : undefined;
   const [insideBack, setInsideBack] = useState<(() => void) | null>(null);
   const navigation = [
-    { id: HRM_HOME, icon: HouseIcon, label: 'Главная' },
     { id: LAB_LEADS, icon: UsersIcon, label: 'Лиды' },
     { id: LAB_FUNNELS, icon: FunnelIcon, label: 'Воронки' },
   ];
@@ -226,8 +224,7 @@ export function AppShellKit({
             sidebar={!builder && (
               <Sidebar
                 items={navigation}
-                activeItemId={pathname === HRM_HOME ? HRM_HOME
-                  : pathname.startsWith(LAB_AUTOMATIONS) || pathname.endsWith('/automations') ? LAB_FUNNELS
+                activeItemId={pathname.startsWith(LAB_AUTOMATIONS) || pathname.endsWith('/automations') ? LAB_FUNNELS
                   : pathname.startsWith(LAB_FUNNELS) || pathname.startsWith('/proto/voronki/') ? LAB_FUNNELS
                   : LAB_LEADS}
                 defaultCollapsed={defaultCollapsed}

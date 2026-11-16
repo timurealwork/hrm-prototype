@@ -1,5 +1,5 @@
 'use client';
-import { Button, Size, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, Color, Size, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { Plus } from 'lucide-react';
 import { fields, newGroup, newRule, operators, operatorsForType, type ConditionGroup, type Operator, type ProcessField } from '@/lib/automation/model';
 import { FieldValueEditor } from '../field-value-editor';
@@ -23,7 +23,7 @@ export function ConditionEditor({ group, onChange, depth = 0, embedded = false, 
       const field = child.type === 'rule' ? processFields.find(item => item.value === child.field) : undefined;
       const set = (patch: Record<string, unknown>) => onChange({ ...group, children: group.children.map(item => item.id === child.id ? { ...child, ...patch } as typeof child : item) });
       const setMembership = child.type === 'rule' && ['in', 'notin'].includes(child.operator);
-      return <RuleSection key={child.id} framed={!embedded} label={child.type === 'group' ? 'ГРУППА' : 'ЕСЛИ'} description={child.type === 'group' ? 'Вложенные условия проверяются вместе' : 'Если выполнилось — действие запускается'} tone="condition"
+      return <RuleSection key={child.id} label={child.type === 'group' ? 'Группа' : 'Если'} description={child.type === 'group' ? 'Вложенные условия проверяются вместе' : 'Если выполнилось — действие запускается'} tone="condition"
         dragKey={several ? `conditions:${group.id}` : undefined} index={index} onDropIndex={from => move(from, index)}
         first={index === 0} last={index === group.children.length - 1} onUp={several ? () => move(index, index - 1) : undefined} onDown={several ? () => move(index, index + 1) : undefined}
         onRemove={() => onChange({ ...group, children: group.children.filter(item => item.id !== child.id) })}>
@@ -40,8 +40,8 @@ export function ConditionEditor({ group, onChange, depth = 0, embedded = false, 
       </RuleSection>;
     })}
     <div className="bp-row">
-      <Button size={Size.Sm} type={Type.Flat} iconLeft={Plus} onClick={() => onChange({ ...group, children: [...group.children, { ...newRule(), field: '', operator: '' as Operator }] })}>Условие</Button>
-      <Button size={Size.Sm} type={Type.Flat} iconLeft={Plus} disabled={depth >= 7} onClick={() => onChange({ ...group, children: [...group.children, { ...newGroup(), children: [] }] })}>Группа условий</Button>
+      <Button size={Size.Xs} type={Type.Ghost} color={Color.Secondary} iconLeft={Plus} onClick={() => onChange({ ...group, children: [...group.children, { ...newRule(), field: '', operator: '' as Operator }] })}>Условие</Button>
+      <Button size={Size.Xs} type={Type.Ghost} color={Color.Secondary} iconLeft={Plus} disabled={depth >= 7} onClick={() => onChange({ ...group, children: [...group.children, { ...newGroup(), children: [] }] })}>Группа условий</Button>
     </div>
   </div>;
 }

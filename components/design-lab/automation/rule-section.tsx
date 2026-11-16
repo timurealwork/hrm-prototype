@@ -1,14 +1,19 @@
 'use client';
 import type { ReactNode } from 'react';
-import { Card, CardVariant, Color, IconButton, Label, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
-import { ArrowDown, ArrowUp, GripVertical, X } from 'lucide-react';
+import { AccordionBlock, BlockVariant, Button, Color, Label, Size, Tooltip, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { ArrowDown, ArrowUp, GripVertical, Info, X } from 'lucide-react';
 
-/** One light rule block: badge, hint and close. Order controls appear only when siblings exist. */
+/** Sentence-case display for rule badges; does not alter caller IDs/domain values. */
+function formatRuleLabel(label: string): string {
+  const trimmed = label.trim();
+  if (!trimmed) return trimmed;
+  return trimmed.charAt(0).toLocaleUpperCase('ru-RU') + trimmed.slice(1).toLocaleLowerCase('ru-RU');
+}
+
+/** Accordion rule block: muted Label + Info tooltip, 32px Button iconOnly actions in headSlot. */
 export function RuleSection({
   label,
   description,
-  tone = 'condition',
-  framed = true,
   children,
   onRemove,
   dragKey,
@@ -18,10 +23,12 @@ export function RuleSection({
   onDown,
   first,
   last,
+  defaultOpen = true,
 }: {
   label: string;
   description: string;
   tone?: 'condition' | 'action' | 'output';
+  /** @deprecated Surfaces always use AccordionBlock; kept for callers. */
   framed?: boolean;
   children: ReactNode;
   onRemove?: () => void;
@@ -32,9 +39,11 @@ export function RuleSection({
   onDown?: () => void;
   first?: boolean;
   last?: boolean;
+  defaultOpen?: boolean;
 }) {
   const movable = !!(onUp || onDown);
-  const labelColor = tone === 'action' ? Color.Action : tone === 'output' ? Color.Secondary : Color.Info;
+  const displayLabel = formatRuleLabel(label);
+  const hintLabel = `Подсказка: ${displayLabel.toLowerCase()}`;
   const dragHandlers = {
     onDragOver: (event: React.DragEvent) => {
       if (dragKey && event.dataTransfer.types.includes('application/hrm-rule')) event.preventDefault();
@@ -53,15 +62,42 @@ export function RuleSection({
       }
     },
   };
-  const headerLeading = (
-    <>
-      {movable && dragKey && (
-        <IconButton
-          icon={GripVertical}
-          size={Size.Sm}
+  const title = (
+    <Tooltip>
+      <Tooltip.Trigger onClick={(event) => event.stopPropagation()}>
+        <Label
+          size={Size.Xs}
           type={Type.Flat}
           color={Color.Secondary}
-          aria-label={`Переместить ${label.toLowerCase()}`}
+          iconRight={Info}
+          className="bp-rule-label"
+          role="button"
+          tabIndex={0}
+          aria-label={hintLabel}
+          onPointerDown={(event) => event.stopPropagation()}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              event.stopPropagation();
+              (event.currentTarget as HTMLElement).click();
+            }
+          }}
+        >
+          {displayLabel}
+        </Label>
+      </Tooltip.Trigger>
+      <Tooltip.Content title={description} />
+    </Tooltip>
+  );
+  const actions = (movable || onRemove) ? (
+    <div className="bp-accordion-actions">
+      {movable && dragKey && (
+        <Button
+          iconOnly={GripVertical}
+          size={Size.Xs}
+          type={Type.Ghost}
+          color={Color.Secondary}
+          aria-label={`Переместить ${displayLabel.toLowerCase()}`}
           title="Перетащите или используйте кнопки порядка"
           draggable
           onDragStart={(event) => {
@@ -71,81 +107,57 @@ export function RuleSection({
           }}
         />
       )}
-      <Label size={Size.Xs} type={Type.Fill} color={labelColor}>
-        {label}
-      </Label>
-      <Text variant="c1" className="bp-rule-section-description">
-        {description}
-      </Text>
-    </>
-  );
-  const removeButton = onRemove ? (
-    <IconButton
-      icon={X}
-      size={Size.Sm}
-      type={Type.Flat}
-      color={Color.Secondary}
-      aria-label={`Удалить ${label.toLowerCase()}`}
-      title={`Удалить ${label.toLowerCase()}`}
-      onClick={onRemove}
-    />
-  ) : null;
-  const body = (
-    <>
-      <div className="bp-stack">{children}</div>
       {movable && (
-        <div className="bp-row bp-rule-order">
-          <IconButton
-            icon={ArrowUp}
-            size={Size.Sm}
-            type={Type.Flat}
+        <>
+          <Button
+            iconOnly={ArrowUp}
+            size={Size.Xs}
+            type={Type.Ghost}
             color={Color.Secondary}
-            aria-label={`${label}: выше`}
+            aria-label={`${displayLabel}: выше`}
             title="Выше"
             disabled={first}
             onClick={onUp}
           />
-          <IconButton
-            icon={ArrowDown}
-            size={Size.Sm}
-            type={Type.Flat}
+          <Button
+            iconOnly={ArrowDown}
+            size={Size.Xs}
+            type={Type.Ghost}
             color={Color.Secondary}
-            aria-label={`${label}: ниже`}
+            aria-label={`${displayLabel}: ниже`}
             title="Ниже"
             disabled={last}
             onClick={onDown}
           />
-        </div>
+        </>
       )}
-    </>
-  );
-
-  if (!framed) {
-    return (
-      <section className="bp-rule-section bp-rule-section-plain" aria-label={label} {...dragHandlers}>
-        <header className="bp-rule-section-header">
-          {headerLeading}
-          {removeButton}
-        </header>
-        {body}
-      </section>
-    );
-  }
+      {onRemove && (
+        <Button
+          iconOnly={X}
+          size={Size.Xs}
+          type={Type.Ghost}
+          color={Color.Secondary}
+          aria-label={`Удалить ${displayLabel.toLowerCase()}`}
+          title={`Удалить ${displayLabel.toLowerCase()}`}
+          onClick={onRemove}
+        />
+      )}
+    </div>
+  ) : undefined;
 
   return (
-    <Card
-      size={Size.Xs}
-      variant={CardVariant.Secondary}
-      className="bp-rule-section"
-      role="group"
-      aria-label={label}
-      {...dragHandlers}
-    >
-      <Card.Header className="bp-rule-section-header">
-        {headerLeading}
-        {removeButton ? <Card.Actions>{removeButton}</Card.Actions> : null}
-      </Card.Header>
-      <Card.Content className="bp-rule-section-body">{body}</Card.Content>
-    </Card>
+    <div className="bp-rule-section" {...dragHandlers}>
+      <AccordionBlock
+        className="bp-rule-accordion"
+        title={title}
+        titleProps={{ className: 'bp-accordion-title' }}
+        size={Size.Xs}
+        variant={BlockVariant.Secondary}
+        defaultOpen={defaultOpen}
+        headSlot={actions}
+      >
+        <div className="bp-stack bp-rule-fields">{children}</div>
+      </AccordionBlock>
+    </div>
   );
 }

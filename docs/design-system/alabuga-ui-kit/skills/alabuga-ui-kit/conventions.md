@@ -1,5 +1,12 @@
 # Conventions
 
+## Project UX rules
+
+Before changing the HRM interface, read [the project's UX rules](../../../../ui-rules.md).
+This file collects the user's decisions on navigation, chevrons, buttons, and future UX conventions.
+Apply these rules alongside the component documentation; record new user decisions there.
+For a user-provided design link, inspect every descendant through the leaf nodes and verify the rendered implementation against the source. Follow the complete design-link verification rule in that file.
+
 Examples use `@games-alabuga/ui-kit`. Resolve the app's installed channel first (`@games-alabuga/ui-kit`, `@games-alabuga/ui-kit-dev`, or `@games-alabuga/ui-kit-dev-redesign`) and use it consistently.
 Styles: import that package's `styles.css` once globally. No extra reset/normalize is needed.
 

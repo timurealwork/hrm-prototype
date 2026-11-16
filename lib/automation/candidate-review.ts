@@ -6,7 +6,7 @@ import { createNode, type Automation, type AutomationNode } from './model.ts';
 export const REVIEW_FUNNEL = 'demo-candidate-review';
 export const SUITABLE_FIELD = 'custom:candidate-review:suitable';
 export const RESULT_FIELD = 'custom:candidate-review:result';
-export const REVIEW_OWNER = 'Фазлыев Амир';
+export const REVIEW_OWNER = 'Борис Ромашов';
 
 /** Fixture uses the same field commands and graph contracts as the editor. */
 export function ensureCandidateReview(state: HrmState) {

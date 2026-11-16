@@ -97,10 +97,7 @@ export function FunnelStageBoard({ stages, leadCounts, editingId, onPreviewRenam
       onLostPointerCapture={() => { pan.current = null; setPanning(false); }}>
       {stages.map((stage, index) => <Fragment key={stage.id}>
         <KanbanColumn accent={stageAccent(stage.color, index)} className="fe-board-column" aria-label={`Этап ${index + 1}: ${stage.title}`}
-          indicator={<StageColorPicker stage={stage} index={index} onChange={color => onColor(stage.id, color)} />}
-          data-dragging={dragged === stage.id || undefined}
-          data-insert-before={(index === 0 && insertion === 0) || undefined}
-          leading={<IconButton icon={GripVertical} type={Type.Flat} color={Color.Inverse} size={Size.Xs}
+          leading={<IconButton icon={GripVertical} type={Type.Flat} color={Color.Inverse} size={Size.Sm}
             className="fe-drag-handle" aria-label={`Перетащить этап ${stage.title}`}
             title="Перетащите или используйте стрелки влево и вправо"
             onPointerDown={event => {
@@ -128,7 +125,7 @@ export function FunnelStageBoard({ stages, leadCounts, editingId, onPreviewRenam
               drag.insertion = index;
               setInsertion(index);
               const markerX = index === 0 ? columns[0].getBoundingClientRect().left + 2 : index === columns.length
-                ? columns.at(-1)!.getBoundingClientRect().right + 16
+                ? columns.at(-1)!.getBoundingClientRect().right + 8
                 : (columns[index - 1].getBoundingClientRect().right + columns[index].getBoundingClientRect().left) / 2;
               setDragVisual({ id: drag.id, x: drag.left + event.clientX - drag.x,
                 y: Math.max(8, Math.min(drag.top + event.clientY - drag.y, window.innerHeight - drag.height - 8)),
@@ -153,11 +150,14 @@ export function FunnelStageBoard({ stages, leadCounts, editingId, onPreviewRenam
               if (event.key === 'ArrowLeft' && index > 0) { event.preventDefault(); onMove(stage.id, index - 1); }
               if (event.key === 'ArrowRight' && index < stages.length - 1) { event.preventDefault(); onMove(stage.id, index + 1); }
             }} />}
+          indicator={<StageColorPicker stage={stage} index={index} onChange={color => onColor(stage.id, color)} />}
+          data-dragging={dragged === stage.id || undefined}
+          data-insert-before={(index === 0 && insertion === 0) || undefined}
           title={editingId === stage.id ? <InlineStageName key={stage.id} stage={stage} stages={stages}
             onPreview={title => onPreviewRename(stage.id, title)} onCommit={title => onRename(stage.id, title)} onCancel={onFinishEditing} /> :
             <Button className="fe-stage-name" type={Type.Flat} color={Color.Inverse} size={Size.Xs} scaling={false}
               title="Переименовать этап" onClick={() => onEdit(stage)}>{stage.title}</Button>}
-          trailing={<>{leadCounts[stage.id] > 0 && <Counter count={leadCounts[stage.id]} size={Size.Sm} variant={CounterVariant.Neutral} className="lab-preset-counter lab-kanban-column-count" />}
+          trailing={<><Counter count={leadCounts[stage.id] ?? 0} size={Size.Sm} variant={CounterVariant.Neutral} className="lab-preset-counter lab-kanban-column-count" />
           <ButtonDrop iconOnly size={Size.Xs} type={Type.Flat} color={Color.Inverse} className="fe-stage-menu" items={[
             { value: 'edit', label: 'Переименовать', icon: Pencil, onClick: () => onEdit(stage) },
             { value: 'copy', label: 'Дублировать', icon: Copy, onClick: () => onAdd(index + 1, stage) },

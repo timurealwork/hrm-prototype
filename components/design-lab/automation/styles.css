@@ -31,7 +31,7 @@
   min-height: calc(var(--generic-spacing-20) * 4);
   isolation: isolate;
   overflow: hidden;
-  --bp-panel-width: calc(var(--generic-spacing-20) * 6 + var(--generic-spacing-15));
+  --bp-panel-width: 320px;
   container-type: inline-size;
 }
 
@@ -131,14 +131,10 @@
   /* Toolbar elevation: kit has no compact control shadow; reuse popover token color via --shadow-popover is too soft/large for a 32px bar. */
   box-shadow: 0 var(--generic-spacing-05) var(--generic-spacing-2) var(--background-basic-overlay);
 }
-.alabuga-lab .bp-tool-separator {
-  align-self: center;
-  flex-shrink: 0;
-}
 .alabuga-lab .bp-zoom-controls {
   display: flex;
   align-items: center;
-  gap: 0;
+  gap: var(--generic-spacing-3);
 }
 .alabuga-lab .bp-zoom-value {
   display: inline-flex;
@@ -284,12 +280,12 @@
   .alabuga-lab .bp-header-save { gap: var(--generic-spacing-2); }
 }
 
-/* Symmetric editor panels: shared kit surface, geometry and hierarchy. */
+/* Shared panel geometry: 320px surface, 16px padding, 12px sections, 8px controls. */
 .alabuga-lab .bp-editor-panel {
-  --bp-gap-label: var(--generic-spacing-2);
-  --bp-gap-fields: var(--generic-spacing-4);
-  --bp-gap-cards: var(--generic-spacing-7);
-  --bp-gap-sections: var(--generic-spacing-11);
+  --bp-gap-label: var(--generic-spacing-1);
+  --bp-gap-fields: var(--generic-spacing-3);
+  --bp-gap-cards: var(--generic-spacing-3);
+  --bp-gap-sections: var(--generic-spacing-5);
   position: absolute;
   z-index: 6;
   inset-block: var(--spacing-5);
@@ -300,22 +296,35 @@
   min-height: 0;
   padding: var(--generic-spacing-7);
   overflow: hidden;
-  border-radius: var(--br-md-radius);
-  box-shadow: 0 var(--generic-spacing-05) var(--generic-spacing-3) var(--background-basic-overlay);
+  gap: var(--generic-spacing-5);
+  border-radius: var(--br-2xl-radius);
+  border: 0;
+  box-shadow: inset 0 0 0 1px var(--line-basic-generic);
 }
 .alabuga-lab .bp-editor-panel-left { left: var(--spacing-5); }
 .alabuga-lab .bp-editor-panel-right { right: var(--spacing-5); }
 .alabuga-lab .bp-editor-panel-header {
-  min-height: calc(var(--generic-spacing-20) - var(--generic-spacing-4));
   flex-shrink: 0;
-  gap: var(--bp-gap-fields);
-  padding-bottom: var(--bp-gap-fields);
-  border-bottom: var(--generic-spacing-05) solid var(--line-basic-generic);
-}
-.alabuga-lab .bp-editor-panel-header > :last-child {
-  display: flex;
-  gap: var(--generic-spacing-2);
+  min-height: var(--size-btn-xs-h);
   align-items: center;
+  gap: var(--bp-gap-fields);
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.alabuga-lab .bp-editor-panel-actions {
+  display: flex;
+  gap: var(--generic-spacing-3);
+  align-items: center;
+}
+.alabuga-lab .bp-editor-panel-heading {
+  flex: 1;
+  align-items: stretch;
+  text-align: start;
+}
+.alabuga-lab .bp-panel-title {
+  display: block;
+  width: 100%;
+  text-align: start;
 }
 .alabuga-lab .bp-editor-panel-body {
   flex: 1;
@@ -323,19 +332,77 @@
   overflow-x: clip;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding-right: var(--generic-spacing-3);
-  margin-right: calc(-1 * var(--generic-spacing-3));
 }
 .alabuga-lab .bp-editor-panel :is(input, textarea) { min-width: 0; }
-.alabuga-lab .bp-editor-panel .bp-stack { gap: var(--bp-gap-cards); }
-.alabuga-lab .bp-editor-panel .bp-node-rules { gap: var(--bp-gap-sections); }
+.alabuga-lab .bp-editor-panel-body > .bp-stack,
+.alabuga-lab .bp-library {
+  gap: var(--generic-spacing-5);
+}
+.alabuga-lab .bp-editor-panel .bp-node-rules {
+  gap: var(--bp-gap-sections);
+}
+.alabuga-lab .bp-editor-panel .bp-node-rules > .bp-stack,
+.alabuga-lab .bp-library-cluster,
+.alabuga-lab .bp-rule-group-content,
+.alabuga-lab .bp-action-list,
+.alabuga-lab .bp-conditions {
+  gap: var(--bp-gap-cards);
+}
 .alabuga-lab .bp-editor-panel .bp-stack > button,
 .alabuga-lab .bp-editor-panel .bp-row > button { align-self: flex-start; }
+/* Figma library: 12px between search/list, 8px between 36px list items. */
+.alabuga-lab .bp-editor-panel-left .bp-library {
+  gap: var(--generic-spacing-5);
+}
+/* SearchAutocomplete.className styles its outer FieldWrapper, not the input body. */
+.alabuga-lab .bp-library-search {
+  flex: 0 0 auto;
+  padding: 0;
+}
+.alabuga-lab .bp-library-search > label {
+  height: 40px;
+  padding-inline: var(--generic-spacing-8);
+  gap: var(--generic-spacing-3);
+  border: 0;
+  border-radius: var(--br-xl-radius);
+  background: var(--background-basic-generic-disabled);
+  line-height: calc(var(--typography-body-b2-line-height) * 1px);
+}
+.alabuga-lab .bp-library-search > label:focus-within {
+  outline: 1px solid var(--line-brand-heavy);
+  outline-offset: -1px;
+}
+.alabuga-lab .bp-library-search > label > svg {
+  color: var(--text-basic-hint);
+}
+.alabuga-lab .bp-library-search input::placeholder {
+  color: var(--text-basic-hint);
+}
+.alabuga-lab .bp-library-choice {
+  min-height: 36px;
+  padding: var(--generic-spacing-3) var(--generic-spacing-4);
+  gap: var(--generic-spacing-3);
+  border-radius: var(--br-md-radius);
+  line-height: calc(var(--typography-body-b2-line-height) * 1px);
+  font-weight: 400;
+}
+.alabuga-lab .bp-library-choice svg:first-child {
+  color: var(--text-basic-complementary);
+}
+.alabuga-lab .bp-library-choice svg.lucide-chevron-right {
+  color: var(--text-basic-hint);
+}
+.alabuga-lab .bp-library-list,
+.alabuga-lab .bp-library-list .bp-library-cluster {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--generic-spacing-3);
+}
 .alabuga-lab .bp-editor-layout:has(.bp-editor-panel-right) .bp-floating-tools,
 .alabuga-lab .bp-editor-layout:has(.bp-editor-panel-right) .react-flow__panel.bottom.right {
   right: calc(var(--bp-panel-width) + 2 * var(--spacing-5));
 }
-.alabuga-lab .bp-library { gap: var(--bp-gap-fields); }
 .alabuga-lab .bp-editor-field {
   display: flex;
   flex-direction: column;
@@ -346,55 +413,41 @@
 }
 .alabuga-lab .bp-editor-field > * { min-width: 0; max-width: 100%; }
 .alabuga-lab .bp-section-copy { display: flex; flex-direction: column; gap: var(--bp-gap-label); }
-.alabuga-lab .bp-rule-group {
+.alabuga-lab .bp-rule-group,
+.alabuga-lab .bp-rule-section {
   min-width: 0;
 }
-.alabuga-lab .bp-rule-group-header {
-  align-items: center;
+/* Title left / actions right inside AccordionBlock titleRow (flex); no private kit selectors. */
+.alabuga-lab .bp-accordion-title {
+  flex: 1 1 auto;
   min-width: 0;
-}
-.alabuga-lab .bp-rule-group-header > :first-child { min-width: 0; justify-content: flex-start; }
-.alabuga-lab .bp-rule-group-header > :first-child span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.alabuga-lab .bp-rule-group-content {
-  gap: var(--bp-gap-cards);
-}
-.alabuga-lab .bp-rule-section {
-  min-width: 0;
-}
-.alabuga-lab .bp-rule-section-plain {
-  display: flex;
-  flex-direction: column;
-  gap: var(--bp-gap-fields);
-  min-width: 0;
-}
-.alabuga-lab .bp-rule-section-body > .bp-stack,
-.alabuga-lab .bp-rule-section-plain > .bp-stack { gap: var(--bp-gap-fields); }
-.alabuga-lab .bp-rule-section-header {
+.alabuga-lab .bp-accordion-actions {
   display: flex;
   align-items: center;
-  gap: var(--generic-spacing-3);
-  min-width: 0;
-}
-.alabuga-lab .bp-rule-section-header > span { flex-shrink: 0; }
-.alabuga-lab .bp-rule-section-description { flex: 1 1 auto; min-width: 0; }
-.alabuga-lab .bp-rule-section-plain > .bp-rule-section-header > button:last-child {
-  margin-inline-start: auto;
   flex-shrink: 0;
+  margin-inline-start: auto;
+  gap: var(--generic-spacing-2);
 }
-.alabuga-lab .bp-port-card .bp-stack { gap: var(--bp-gap-fields); }
+/* Label Xs native ~24px; align to Button Xs 32px via existing --size-btn-xs-h only. */
+.alabuga-lab .bp-rule-label {
+  min-block-size: var(--size-btn-xs-h);
+  box-sizing: border-box;
+}
+/* Fields only — AccordionBlock already owns header/content padding and children gap. */
+.alabuga-lab .bp-rule-fields,
+.alabuga-lab .bp-port-card .bp-stack {
+  gap: var(--bp-gap-fields);
+}
 .alabuga-lab .bp-rule-empty-condition {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--bp-gap-label);
 }
-.alabuga-lab .bp-action-list,
-.alabuga-lab .bp-conditions { gap: var(--bp-gap-cards); }
-.alabuga-lab .bp-rule-order { justify-content: flex-end; gap: var(--generic-spacing-2); }
 .alabuga-lab .bp-no-match {
   display: flex;
   flex-direction: column;

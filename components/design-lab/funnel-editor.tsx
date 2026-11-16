@@ -95,6 +95,7 @@ function Editor({ funnel, embedded, onDirtyChange, toolbarHost, mode, onRequestS
     leadCounts[stageId] = (leadCounts[stageId] ?? 0) + 1;
   }
   const warnings = graphWarnings(draft);
+  const deletingLeadCount = deleting ? leadCounts[deleting] ?? 0 : 0;
   const toolbar = <div className="fe-toolbar" aria-label="Действия редактора">
     <Text className={dirty ? 'fe-save-status' : 'sr-only'} variant="c2" aria-live="polite">{dirty ? 'Не сохранено' : 'Сохранено'}</Text>
     {onSettings && <Button iconOnly={Pencil} className="fb-funnel-edit" size={Size.Sm} type={Type.Flat} color={Color.Secondary} aria-label="Настройки воронки" title="Настройки воронки" onClick={onSettings} />}
@@ -114,13 +115,15 @@ function Editor({ funnel, embedded, onDirtyChange, toolbarHost, mode, onRequestS
     {mode === 'graph' && warnings.length > 0 && <Alert className="lab-inline-alert" type={Color.Warning} title="Граф требует внимания" description={warnings.join(' · ')} />}
     {deleting && <Modal open size={Size.Md} title="Удалить этап?" onOpenChange={open => { if (!open) setDeleting(null); }} bottomSlot={<div className="fe-row">
       <Button size={Size.Sm} type={Type.Flat} onClick={() => setDeleting(null)}>Отмена</Button>
-      <Button size={Size.Sm} color={Color.Danger} disabled={!target} onClick={() => {
+      <Button size={Size.Sm} color={Color.Danger} disabled={deletingLeadCount > 0 && !target} onClick={() => {
         const next = syncStages(draft, draft.stages.filter(stage => stage.id !== deleting));
-        change({ ...next, redirects: { ...next.redirects, [deleting]: target } }); setDeleting(null);
+        // Preserve archived lead references and field bindings even for an empty active stage.
+        const destination = deletingLeadCount > 0 ? target : next.stages[0].id;
+        change({ ...next, redirects: { ...next.redirects, [deleting]: destination } }); setDeleting(null);
       }}>Удалить</Button>
     </div>}>
-      <div className="fe-stack"><Text>Этап «{draft.stages.find(stage => stage.id === deleting)?.title}» и его связи будут удалены. Выберите этап для переноса связанных лидов и настроек.</Text>
-      <Choice label="Перенести в этап" value={target} options={draft.stages.filter(stage => stage.id !== deleting).map(stage => ({ value: stage.id, label: stage.title }))} onChange={setTarget} /></div>
+      <div className="fe-stack"><Text>Этап «{draft.stages.find(stage => stage.id === deleting)?.title}» и его связи будут удалены.{deletingLeadCount > 0 ? ` Выберите этап для переноса лидов (${deletingLeadCount}) и настроек.` : ''}</Text>
+      {deletingLeadCount > 0 && <Choice label="Перенести в этап" value={target} options={draft.stages.filter(stage => stage.id !== deleting).map(stage => ({ value: stage.id, label: stage.title }))} onChange={setTarget} />}</div>
     </Modal>}
     {leaving && <Modal open size={Size.Md} title="Выйти без сохранения?" onOpenChange={open => { if (!open) setLeaving(false); }} bottomSlot={<div className="fe-row"><Button type={Type.Flat} onClick={() => setLeaving(false)}>Остаться</Button><Button asChild color={Color.Danger}><Link href={leaveHref}>Выйти без сохранения</Link></Button></div>}><Text>Несохранённые изменения редактора будут потеряны.</Text></Modal>}
   </div>;

@@ -1,20 +1,33 @@
 'use client';
 import type { ReactNode } from 'react';
-import { Card, CloseBtn, Size, TextWeight } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, Card, Color, Size, TextWeight, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { X } from 'lucide-react';
 
 /** Both sides of the canvas share the kit surface, spacing and scroll layout. */
-export function EditorPanel({ side, title, actions, onClose, children }: {
-  side: 'left' | 'right'; title: string; actions?: ReactNode; onClose?: () => void; children: ReactNode;
+export function EditorPanel({ side, title, leading, actions, onClose, showCloseButton = false, children }: {
+  side: 'left' | 'right'; title: string; leading?: ReactNode; actions?: ReactNode; onClose?: () => void;
+  /** Close control is available for future panel modes, but hidden by default. */
+  showCloseButton?: boolean; children: ReactNode;
 }) {
   return <Card size={Size.Sm} className={`bp-editor-panel bp-editor-panel-${side}`} role="region" aria-label={title}>
     <Card.Header className="bp-editor-panel-header">
-      <Card.HeaderText>
+      {leading}
+      <Card.HeaderText className="bp-editor-panel-heading">
         <Card.Title as="h2" className="bp-panel-title" variant="b1" weight={TextWeight.Medium}>{title}</Card.Title>
       </Card.HeaderText>
-      {(actions || onClose) && (
-        <Card.Actions>
+      {(actions || (showCloseButton && onClose)) && (
+        <Card.Actions className="bp-editor-panel-actions">
           {actions}
-          {onClose && <CloseBtn size={Size.Sm} aria-label={`Закрыть: ${title}`} onClick={onClose} />}
+          {showCloseButton && onClose && (
+            <Button
+              iconOnly={X}
+              size={Size.Xs}
+              type={Type.Ghost}
+              color={Color.Secondary}
+              aria-label={`Закрыть: ${title}`}
+              onClick={onClose}
+            />
+          )}
         </Card.Actions>
       )}
     </Card.Header>

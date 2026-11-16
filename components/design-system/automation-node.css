@@ -56,16 +56,12 @@
   display: flex;
   align-items: center;
   flex-shrink: 0;
-  width: 0;
-  margin-inline-start: calc(-1 * var(--generic-spacing-3));
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transition: opacity 180ms ease, visibility 180ms ease, width 180ms ease, margin-inline-start 180ms ease;
+  transition: opacity 180ms ease, visibility 180ms ease;
 }
 .automation-node:is(:hover, :focus-within, [data-selected='true']) .automation-node-actions {
-  width: auto;
-  margin-inline-start: 0;
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
@@ -141,7 +137,7 @@
 .automation-node .react-flow__handle[data-connected='true'],
 .automation-node .react-flow__handle:is(:hover, .connecting, .valid) { border-color: var(--line-brand-light); }
 @media (hover: none) {
-  .automation-node .automation-node-actions { width: auto; margin-inline-start: 0; opacity: 1; visibility: visible; pointer-events: auto; }
+  .automation-node .automation-node-actions { opacity: 1; visibility: visible; pointer-events: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .automation-node, .automation-node-actions,

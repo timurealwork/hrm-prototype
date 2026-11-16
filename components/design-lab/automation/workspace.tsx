@@ -10,6 +10,8 @@ import {
   IconButton,
   Color,
   Input,
+  SearchAutocomplete,
+  Separator,
   Modal,
   Size,
   Text,
@@ -18,8 +20,7 @@ import {
 } from '@games-alabuga/ui-kit-dev-redesign';
 import {
   ArrowLeft,
-  Search,
-  PanelLeft,
+  ChevronRight,
   FlaskConical,
   History,
   GitBranch,
@@ -27,6 +28,7 @@ import {
   CheckCircle2,
   Undo2,
   Redo2,
+  Trash2,
 } from 'lucide-react';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { funnelCatalog } from '@/lib/hrm/funnels';
@@ -39,8 +41,6 @@ import {
   createNode,
   entryNodes,
   fields,
-  ports,
-  inputPorts,
   type Automation,
   type AutomationEdge,
   type BlockKind,
@@ -53,7 +53,7 @@ import { editorDraft } from '@/lib/automation/editor-draft';
 import { createPreset } from '@/lib/automation/standard-node';
 import { reconcilePortBranches } from '@/lib/automation/ports';
 import { demoLeads } from '@/lib/automation/demo';
-import { connectionIssue, validateAutomation } from '@/lib/automation/validate';
+import { validateAutomation } from '@/lib/automation/validate';
 import { saveAutomation, publishAutomation } from '@/lib/automation/storage';
 import { processFields as registeredFields } from '@/lib/hrm/custom-fields';
 import { unpackRun, runStatuses } from '@/lib/automation/live';
@@ -142,7 +142,6 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
   const [focus, setFocus] = useState<{ id: string; nonce: number } | null>(null);
   const [fitRequest, setFitRequest] = useState(0);
   const [librarySearch, setLibrarySearch] = useState('');
-  const [libraryVisible, setLibraryVisible] = useState(true);
   const [libraryCategory, setLibraryCategory] = useState<string | null>(null);
   const dirty = !baseline || contentSnapshot(process) !== contentSnapshot(JSON.parse(baseline));
   const modified = dirty && (expected.current !== null || contentSnapshot(process) !== contentSnapshot(JSON.parse(pristine.current)));
@@ -300,16 +299,17 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
     setSelected({ kind: 'node', id: node.id });
     setFocus({ id: node.id, nonce: Date.now() });
   }
-  function save() {
+  function save() { saveProcess(process); }
+  function saveProcess(nextProcess: Automation, announce = true) {
     try {
-      const normalized = { ...process, name: process.name.trim() };
+      const normalized = { ...nextProcess, name: nextProcess.name.trim() };
       transact((next) => saveAutomation(next, funnel.id, normalized, expected.current));
       expected.current = JSON.stringify(normalized);
       setBaseline(expected.current);
       pristine.current = expected.current;
       setHistory((current) => ({ ...current, present: normalized }));
       setError('');
-      setMessage(
+      if (announce) setMessage(
         issues.length ? 'Черновик сохранён. Перед симуляцией исправьте ошибки схемы.' : 'Процесс сохранён.',
       );
     } catch (cause) {
@@ -404,18 +404,26 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
   }
   const toolbar = <div className="bp-header-save" aria-label="Действия автоматизации">
           <Text className="bp-save-status" variant="c2"><CheckCircle2 size={16} aria-hidden="true" />{dirty ? 'Есть изменения' : 'Сохранено'}</Text>
-          <IconButton
+          <Button
             size={Size.Sm}
             type={Type.Flat}
             color={Color.Secondary}
-            icon={FlaskConical}
+            iconOnly={FlaskConical}
             aria-label={showSimulation ? 'Закрыть тестовый запуск' : 'Открыть тестовый запуск'}
             title={showSimulation ? 'Закрыть тестовый запуск' : 'Открыть тестовый запуск'}
             aria-pressed={showSimulation && !liveRun}
             disabled={!!liveRun}
             onClick={() => (showSimulation ? closeSimulation() : openSimulation())}
           />
-          <IconButton size={Size.Sm} type={Type.Flat} color={Color.Secondary} icon={History} aria-label="Журнал запусков" title="Журнал запусков" onClick={() => setShowRuns(true)} />
+          <Button
+            size={Size.Sm}
+            type={Type.Flat}
+            color={Color.Secondary}
+            iconOnly={History}
+            aria-label="Журнал запусков"
+            title="Журнал запусков"
+            onClick={() => setShowRuns(true)}
+          />
           <ButtonDrop iconOnly size={Size.Sm} type={Type.Flat} color={Color.Secondary} aria-label="Инструменты процесса" items={[
             { value: 'processes', label: 'Процессы и название', disabled: locked, onClick: () => setShowProcesses(true) },
             {
@@ -440,43 +448,36 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
       <div className="bp-editor-layout">
         <div className="bp-floating-tools" aria-label="Инструменты конструктора">
           <div className="bp-history-tools bp-canvas-tools">
-            <IconButton
-              size={Size.Sm}
-              type={Type.Flat}
-              color={Color.Secondary}
-              icon={PanelLeft}
-              aria-label={libraryVisible ? 'Закрыть библиотеку блоков' : 'Открыть библиотеку блоков'}
-              title={libraryVisible ? 'Закрыть библиотеку блоков' : 'Открыть библиотеку блоков'}
-              aria-pressed={libraryVisible}
-              onClick={() => { setLibraryVisible((value) => !value); setSelected(null); }}
-            />
             <IconButton size={Size.Sm} type={Type.Flat} color={Color.Secondary} icon={Undo2} aria-label="Отменить изменение" title="Отменить изменение" disabled={!history.past.length || locked} onClick={() => { setHistory(current => ({ past: current.past.slice(0, -1), present: current.past.at(-1)!, future: [current.present, ...current.future] })); setRun(null); }} />
             <IconButton size={Size.Sm} type={Type.Flat} color={Color.Secondary} icon={Redo2} aria-label="Повторить изменение" title="Повторить изменение" disabled={!history.future.length || locked} onClick={() => { setHistory(current => ({ past: [...current.past, current.present], present: current.future[0], future: current.future.slice(1) })); setRun(null); }} />
           </div>
         </div>
-        {libraryVisible && <EditorPanel side="left" title="Библиотека блоков" onClose={() => setLibraryVisible(false)}>
+        <EditorPanel side="left" title="Библиотека блоков">
           <div className="bp-stack bp-library">
-            <EditorInput
-              iconLeft={Search}
-              label="Поиск"
-              placeholder="Название блока"
+            <SearchAutocomplete
+              className="bp-library-search"
+              aria-label="Поиск блоков"
+              placeholder="Поиск"
               value={librarySearch}
               clearable
               onClear={clearLibrarySearch}
-              onChange={(event) => setLibrarySearch(event.target.value)}
+              onValueChange={setLibrarySearch}
             />
+            <div className="bp-library-list">
             {libraryCategory && (
-              <Button
-                type={Type.Flat}
-                size={Size.Sm}
+              <>
+              <ListItem
+                className="bp-library-choice"
+                size={Size.Xs}
                 iconLeft={ArrowLeft}
+                title="Вернуться"
                 onClick={() => {
                   setLibraryCategory(null);
                   clearLibrarySearch();
                 }}
-              >
-                Все разделы
-              </Button>
+              />
+              <Separator width="100%" margin="var(--generic-spacing-1) 0" />
+              </>
             )}
             {libraryView.mode === 'browse' && (
               <>
@@ -496,31 +497,33 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
                     }}
                   >
                     <ListItem
-                      size={Size.Sm}
+                      className="bp-library-choice"
+                      size={Size.Xs}
                       iconLeft={blockIcons[kind]}
+                      title={blockCatalog[kind].title}
                       disabled={locked}
                       onClick={() => add(kind)}
-                    >
-                      {blockCatalog[kind].title}
-                    </ListItem>
+                    />
                   </div>
                 ))}
+                {libraryView.primaryKinds.length > 0 && <Separator width="100%" margin="var(--generic-spacing-1) 0" />}
                 {libraryView.categories.map((category) => (
                   <ListItem
+                    className="bp-library-choice"
                     key={category.title}
-                    size={Size.Sm}
+                    size={Size.Xs}
+                    title={category.title}
                     iconLeft={category.title === 'Триггеры' ? Zap : GitBranch}
+                    iconRight={ChevronRight}
                     onClick={() => setLibraryCategory(category.title)}
-                  >
-                    {category.title}
-                  </ListItem>
+                  />
                 ))}
               </>
             )}
             {libraryView.mode === 'list' &&
               libraryView.categories.map((category) => (
-                  <div className="bp-stack" key={category.title}>
-                    {category.title !== 'Блок процесса' && <Text variant="c2">{category.title}</Text>}
+                  <div className="bp-stack bp-library-cluster" key={category.title}>
+                    {!libraryCategory && !category.kinds.includes('lead') && <Text variant="c2">{category.title}</Text>}
                     {category.kinds.map((kind) => (
                       <div
                         key={kind}
@@ -537,13 +540,13 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
                         }}
                       >
                         <ListItem
-                          size={Size.Sm}
+                          className="bp-library-choice"
+                          size={Size.Xs}
                           iconLeft={blockIcons[kind]}
+                          title={blockCatalog[kind].title}
                           disabled={locked}
                           onClick={() => add(kind)}
-                        >
-                          {blockCatalog[kind].title}
-                        </ListItem>
+                        />
                       </div>
                     ))}
                   </div>
@@ -551,13 +554,14 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
             {libraryView.mode === 'list' && libraryView.categories.length === 0 && (
               <div className="bp-library-empty">
                 <Text variant="c2">Блоки не найдены. Измените или сбросьте поисковый запрос.</Text>
-                <Button size={Size.Sm} type={Type.Flat} onClick={clearLibrarySearch}>
+                <Button size={Size.Xs} type={Type.Flat} onClick={clearLibrarySearch}>
                   Сбросить поиск
                 </Button>
               </div>
             )}
+            </div>
           </div>
-        </EditorPanel>}
+        </EditorPanel>
         <AutomationCanvas
           process={displayedProcess}
           onChange={change}
@@ -577,14 +581,16 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
           onAdd={add}
           onRequestDelete={requestDelete}
           panels={{
-            left: libraryVisible,
+            left: true,
             right: !!(editingNode || editingEdge),
           }}
           stages={stages}
           fields={processFields}
         />
         {(editingNode || editingEdge) && (
-          <EditorPanel side="right" title={editingEdge ? 'Настройка связи' : 'Настройка ноды'} onClose={() => setSelected(null)} actions={editingNode ? <ButtonDrop iconOnly size={Size.Sm} type={Type.Flat} color={Color.Secondary} aria-label="Действия с нодой" items={[
+          <EditorPanel side="right" title={editingEdge ? 'Настройка связи' : 'Настройка ноды'} onClose={() => setSelected(null)}
+            leading={editingEdge ? <Button iconOnly={Trash2} type={Type.Ghost} color={Color.Danger} size={Size.Xs} aria-label="Удалить связь" onClick={requestDeleteSelection} /> : undefined}
+            actions={editingNode ? <ButtonDrop iconOnly size={Size.Xs} type={Type.Ghost} color={Color.Secondary} aria-label="Действия с нодой" items={[
                 { value: 'copy', label: 'Копировать ноду', onClick: copy },
                 { value: 'delete', label: 'Удалить ноду', onClick: requestDeleteSelection },
               ]} /> : undefined}>
@@ -625,21 +631,18 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
             )}
             {editingEdge && (
               <EdgeProperties
-                key={JSON.stringify(editingEdge)}
+                key={editingEdge.id}
                 edge={editingEdge}
-                process={process}
-                onSave={(edge) => {
-                  const issue = connectionIssue(process, edge.source, edge.target, edge.branch, edge.id, edge.targetPort);
-                  if (issue) {
-                    setError(issue);
-                    return;
-                  }
-                  change({
+                disabled={locked}
+                onChange={(title) => {
+                  if (locked) return;
+                  const next = {
                     ...process,
-                    edges: process.edges.map((item) => (item.id === edge.id ? edge : item)),
-                  });
+                    edges: process.edges.map((item) => (item.id === editingEdge.id ? { ...item, title } : item)),
+                  };
+                  change(next);
+                  saveProcess(next, false);
                 }}
-                onDelete={requestDeleteSelection}
               />
             )}
           </EditorPanel>
@@ -815,67 +818,10 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
     </div>
   );
 }
-function EdgeProperties({
-  edge,
-  process,
-  onSave,
-  onDelete,
-}: {
+function EdgeProperties({ edge, disabled, onChange }: {
   edge: AutomationEdge;
-  process: Automation;
-  onSave: (edge: AutomationEdge) => void;
-  onDelete: () => void;
+  disabled: boolean;
+  onChange: (title: string) => void;
 }) {
-  const [draft, setDraft] = useState(edge);
-  const source = process.nodes.find((node) => node.id === draft.source)!;
-  return (
-    <form
-      className="bp-stack"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSave(draft);
-      }}
-    >
-      <EditorInput
-        label="Подпись"
-        value={draft.title}
-        onChange={(event) => setDraft({ ...draft, title: event.target.value })}
-      />
-      <EditorChoice
-        label="Из блока"
-        value={draft.source}
-        options={process.nodes
-          .filter((node) => node.kind !== 'end')
-          .map((node) => ({ value: node.id, label: node.title }))}
-        onChange={(id) =>
-          setDraft({
-            ...draft,
-            source: id,
-            branch: ports(process.nodes.find((node) => node.id === id)!)[0]?.id ?? '',
-          })
-        }
-      />
-      <EditorChoice
-        label="Тип перехода"
-        value={draft.branch}
-        options={ports(source).map((port) => ({ value: port.id, label: port.title }))}
-        onChange={(branch) => setDraft({ ...draft, branch })}
-      />
-      <EditorChoice
-        label="В блок"
-        value={draft.target}
-        options={process.nodes
-          .filter((node) => inputPorts(node).length > 0)
-          .map((node) => ({ value: node.id, label: node.title }))}
-        onChange={(target) => setDraft({ ...draft, target, targetPort: inputPorts(process.nodes.find(node => node.id === target)!)[0]?.id })}
-      />
-      <EditorChoice label="Вход" value={draft.targetPort ?? 'input'} options={inputPorts(process.nodes.find(node => node.id === draft.target)!).map(port => ({ value: port.id, label: port.title }))} onChange={targetPort => setDraft({ ...draft, targetPort })} />
-      <Button htmlType="submit" size={Size.Sm}>
-        Применить
-      </Button>
-      <Button type={Type.Flat} color={Color.Danger} size={Size.Sm} onClick={onDelete}>
-        Удалить переход
-      </Button>
-    </form>
-  );
+  return <EditorInput label="Подпись" aria-label="Подпись" value={edge.title} disabled={disabled} onChange={event => onChange(event.target.value)} />;
 }

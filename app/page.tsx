@@ -1,6 +1,6 @@
-import ProtoLayout from './proto/layout';
-import { HomeScreen } from '@/components/design-lab/home-screen';
+import { redirect } from 'next/navigation';
+import { LAB_LEADS } from '@/components/design-lab/navigation';
 
 export default function Home() {
-  return <ProtoLayout><HomeScreen /></ProtoLayout>;
+  redirect(LAB_LEADS);
 }

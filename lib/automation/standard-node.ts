@@ -17,7 +17,7 @@ export function createPreset(kind: BlockKind, position: AutomationNode['position
     ...(kind === 'notify' ? { recipient: '{{owner}}' } : kind === 'task' ? { owner: '{{owner}}', creator: '{{owner}}', waitForTask: true } : {}),
   }];
   return {
-    ...source, kind: 'lead', title: kind === 'lead' ? 'Блок процесса' : blockCatalog[kind].title,
+    ...source, kind: 'lead', title: blockCatalog[kind].title,
     inputs: !entryNodes(process).length ? [] : undefined,
     config: {
       standard: true, groupMode: 'first', groups: [group], onNoMatch: 'else', fallbackEnabled: false,

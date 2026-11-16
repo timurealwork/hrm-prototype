@@ -37,8 +37,8 @@ test('library home keeps primary lead block for add/drag plus section navigators
   const browse = filterLibraryCategories(nodeLibrary, '   ', null);
   assert.equal(browse.mode, 'browse');
   assert.deepEqual(browse.primaryKinds, ['lead']);
-  assert.equal(blockCatalog[browse.primaryKinds[0]].title, 'Блок процесса');
-  assert.ok(browse.categories.every((category) => category.title !== 'Блок процесса'));
+  assert.equal(blockCatalog[browse.primaryKinds[0]].title, 'Универсальный нод');
+  assert.ok(browse.categories.every((category) => !category.kinds.includes('lead')));
   assert.ok(browse.categories.some((category) => category.title === 'Триггеры'));
   assert.ok(browse.categories.length > 0);
 
@@ -49,7 +49,7 @@ test('library home keeps primary lead block for add/drag plus section navigators
   assert.ok(listed.categories.every((category) => category.kinds.length > 0));
   assert.ok(listed.categories.some((category) => category.kinds.some((kind) => kind.includes('wait'))));
 
-  const byLeadTitle = filterLibraryCategories(nodeLibrary, 'блок процесса', null);
+  const byLeadTitle = filterLibraryCategories(nodeLibrary, 'универсальный нод', null);
   assert.equal(byLeadTitle.mode, 'list');
   assert.ok(byLeadTitle.categories.some((category) => category.kinds.includes('lead')));
 
