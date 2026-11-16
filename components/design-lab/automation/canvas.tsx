@@ -302,7 +302,7 @@ export function AutomationCanvas({
                 ? action.stageId
                   ? `Перевести на этап «${stages.find((stage) => stage.id === action.stageId)?.title ?? 'Удалённый этап'}»`
                   : 'Выберите целевой этап'
-                : actionOptions.find((option) => option.value === action.action)?.label ?? 'Выберите целевой этап',
+                : actionOptions.find((option) => option.value === action.action)?.label ?? 'Выберите тип действия',
           ),
           issue: issues.some((issue) => issue.nodeId === block.id),
           state:

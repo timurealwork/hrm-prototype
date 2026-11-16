@@ -20,6 +20,8 @@ export function fieldChoices(list: readonly ProcessField[]) {
 type ChoiceOption = string | { value: string; label: string };
 
 /** Kit select: the floating label lives inside the control. */
+const unavailableChoiceHint = 'Выберите доступный вариант.';
+
 export function EditorChoice({
   label,
   value,
@@ -28,6 +30,8 @@ export function EditorChoice({
   disabled = false,
   size = Size.Sm,
   placeholder = 'Не выбрано',
+  error = false,
+  hintError,
 }: {
   label: string;
   value: string;
@@ -36,14 +40,17 @@ export function EditorChoice({
   disabled?: boolean;
   size?: Size;
   placeholder?: string;
+  error?: boolean;
+  hintError?: string;
 }) {
-  const normalized = options.map((option) => {
+  const callerOptions = options.map((option) => {
     const item = typeof option === 'string' ? { value: option, label: option || 'Не назначен' } : option;
     return { value: item.value, label: readableFieldLabel(item) };
   });
-  if (value && !normalized.some((option) => option.value === value)) {
-    normalized.unshift({ value, label: readableFieldLabel({ value, label: value }) });
-  }
+  const unavailable = Boolean(value) && !callerOptions.some((option) => option.value === value);
+  const selectOptions = unavailable
+    ? [{ value, label: `${readableFieldLabel({ value, label: value })} · недоступно` }, ...callerOptions]
+    : callerOptions;
   return (
     <FilterSelect
       label={label}
@@ -51,7 +58,9 @@ export function EditorChoice({
       value={value}
       disabled={disabled}
       placeholder={placeholder}
-      options={normalized}
+      error={error || unavailable}
+      hintError={unavailable ? hintError ?? unavailableChoiceHint : hintError}
+      options={selectOptions}
       onChange={onChange}
     />
   );

@@ -1,7 +1,25 @@
 'use client';
-import type { ReactNode } from 'react';
-import { AccordionBlock, BlockVariant, Button, Color, Label, Size, Tooltip, Type } from '@games-alabuga/ui-kit-dev-redesign';
-import { ArrowDown, ArrowUp, GripVertical, Info, X } from 'lucide-react';
+import { useState, type DragEvent, type ReactNode } from 'react';
+import {
+  AccordionBlock,
+  BlockVariant,
+  Button,
+  ButtonDrop,
+  Color,
+  Label,
+  Size,
+  Text,
+  TextColor,
+  TextOverflow,
+  TextShade,
+  TextVariant,
+  TextWeight,
+  Tooltip,
+  Type,
+  type BlockVariantType,
+  type ButtonDropItem,
+} from '@games-alabuga/ui-kit-dev-redesign';
+import { GripVertical, Info } from 'lucide-react';
 
 /** Sentence-case display for rule badges; does not alter caller IDs/domain values. */
 function formatRuleLabel(label: string): string {
@@ -10,7 +28,45 @@ function formatRuleLabel(label: string): string {
   return trimmed.charAt(0).toLocaleUpperCase('ru-RU') + trimmed.slice(1).toLocaleLowerCase('ru-RU');
 }
 
-/** Accordion rule block: muted Label + Info tooltip, 32px Button iconOnly actions in headSlot. */
+/**
+ * New and incomplete items stay open.
+ * A list of four or more may start later configured items collapsed.
+ */
+export function ruleSectionStartsOpen(configured: boolean, index: number, total: number): boolean {
+  if (!configured) return true;
+  return total < 4 || index < 2;
+}
+
+/** Info control only. Hover and focus open the hint; the click does not toggle the accordion. */
+export function RuleHint({ name, text }: { name: string; text: string }) {
+  const [open, setOpen] = useState(false);
+  if (!text) return null;
+  return (
+    <Tooltip open={open} onOpenChange={setOpen}>
+      <Tooltip.Trigger
+        onPointerEnter={() => setOpen(true)}
+        onPointerLeave={() => setOpen(false)}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onClick={(event) => event.stopPropagation()}
+        onKeyDown={(event) => event.stopPropagation()}
+      >
+        <Label
+          size={Size.Xs}
+          type={Type.Flat}
+          color={Color.Secondary}
+          iconOnly={Info}
+          className="bp-rule-label bp-rule-info"
+          tabIndex={0}
+          aria-label={`Справка: ${name}`}
+        />
+      </Tooltip.Trigger>
+      <Tooltip.Content title={text} side="top" align="start" />
+    </Tooltip>
+  );
+}
+
+/** Accordion rule block: title left, object actions right. The kit header owns collapse. */
 export function RuleSection({
   label,
   description,
@@ -24,6 +80,10 @@ export function RuleSection({
   first,
   last,
   defaultOpen = true,
+  summary,
+  itemNumber,
+  configured,
+  variant = BlockVariant.Secondary,
 }: {
   label: string;
   description: string;
@@ -40,15 +100,22 @@ export function RuleSection({
   first?: boolean;
   last?: boolean;
   defaultOpen?: boolean;
+  /** Selected type or field, visible while the item is collapsed. */
+  summary?: string;
+  /** 1-based ordinal for repeated triggers, actions, and conditions. */
+  itemNumber?: number;
+  /** Incomplete items stay expanded even when a long list would collapse them. */
+  configured?: boolean;
+  variant?: BlockVariantType;
 }) {
-  const movable = !!(onUp || onDown);
   const displayLabel = formatRuleLabel(label);
-  const hintLabel = `Подсказка: ${displayLabel.toLowerCase()}`;
+  const identity = itemNumber != null ? `${displayLabel} ${itemNumber}` : displayLabel;
+  const open = configured === false ? true : defaultOpen;
   const dragHandlers = {
-    onDragOver: (event: React.DragEvent) => {
+    onDragOver: (event: DragEvent) => {
       if (dragKey && event.dataTransfer.types.includes('application/hrm-rule')) event.preventDefault();
     },
-    onDrop: (event: React.DragEvent) => {
+    onDrop: (event: DragEvent<HTMLDivElement>) => {
       if (!dragKey || !onDropIndex) return;
       try {
         const value = JSON.parse(event.dataTransfer.getData('application/hrm-rule'));
@@ -62,43 +129,48 @@ export function RuleSection({
       }
     },
   };
+  const commands: ButtonDropItem[] = [];
+  if (onUp || onDown) {
+    commands.push(
+      {
+        value: 'move-up',
+        label: `Переместить выше: ${identity}`,
+        disabled: Boolean(first) || !onUp,
+        onClick: () => onUp?.(),
+      },
+      {
+        value: 'move-down',
+        label: `Переместить ниже: ${identity}`,
+        disabled: Boolean(last) || !onDown,
+        onClick: () => onDown?.(),
+      },
+    );
+  }
+  if (onRemove) {
+    commands.push({
+      value: 'delete',
+      label: `Удалить: ${identity}`,
+      onClick: onRemove,
+    });
+  }
   const title = (
-    <Tooltip>
-      <Tooltip.Trigger onClick={(event) => event.stopPropagation()}>
-        <Label
-          size={Size.Xs}
-          type={Type.Flat}
-          color={Color.Secondary}
-          iconRight={Info}
-          className="bp-rule-label"
-          role="button"
-          tabIndex={0}
-          aria-label={hintLabel}
-          onPointerDown={(event) => event.stopPropagation()}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault();
-              event.stopPropagation();
-              (event.currentTarget as HTMLElement).click();
-            }
-          }}
-        >
-          {displayLabel}
-        </Label>
-      </Tooltip.Trigger>
-      <Tooltip.Content title={description} />
-    </Tooltip>
+    <span className="bp-rule-heading">
+      <Label size={Size.Xs} type={Type.Flat} color={Color.Secondary} className="bp-rule-label">
+        {identity}
+      </Label>
+      {description ? <RuleHint name={identity} text={description} /> : null}
+    </span>
   );
-  const actions = (movable || onRemove) ? (
-    <div className="bp-accordion-actions">
-      {movable && dragKey && (
+  const actions = (dragKey || commands.length > 0) ? (
+    <div className="bp-accordion-actions" role="group" aria-label={`Команды: ${identity}`}>
+      {dragKey ? (
         <Button
           iconOnly={GripVertical}
           size={Size.Xs}
           type={Type.Ghost}
           color={Color.Secondary}
-          aria-label={`Переместить ${displayLabel.toLowerCase()}`}
-          title="Перетащите или используйте кнопки порядка"
+          aria-label={`Переместить: ${identity}`}
+          title="Перетащите или откройте меню порядка"
           draggable
           onDragStart={(event) => {
             event.dataTransfer.setData('application/hrm-rule', JSON.stringify({ key: dragKey, index }));
@@ -106,42 +178,16 @@ export function RuleSection({
             event.stopPropagation();
           }}
         />
-      )}
-      {movable && (
-        <>
-          <Button
-            iconOnly={ArrowUp}
-            size={Size.Xs}
-            type={Type.Ghost}
-            color={Color.Secondary}
-            aria-label={`${displayLabel}: выше`}
-            title="Выше"
-            disabled={first}
-            onClick={onUp}
-          />
-          <Button
-            iconOnly={ArrowDown}
-            size={Size.Xs}
-            type={Type.Ghost}
-            color={Color.Secondary}
-            aria-label={`${displayLabel}: ниже`}
-            title="Ниже"
-            disabled={last}
-            onClick={onDown}
-          />
-        </>
-      )}
-      {onRemove && (
-        <Button
-          iconOnly={X}
+      ) : null}
+      {commands.length > 0 ? (
+        <ButtonDrop
+          iconOnly
           size={Size.Xs}
           type={Type.Ghost}
           color={Color.Secondary}
-          aria-label={`Удалить ${displayLabel.toLowerCase()}`}
-          title={`Удалить ${displayLabel.toLowerCase()}`}
-          onClick={onRemove}
+          items={commands}
         />
-      )}
+      ) : null}
     </div>
   ) : undefined;
 
@@ -150,10 +196,27 @@ export function RuleSection({
       <AccordionBlock
         className="bp-rule-accordion"
         title={title}
-        titleProps={{ className: 'bp-accordion-title' }}
+        titleProps={{
+          as: 'span',
+          className: 'bp-accordion-title',
+          color: TextColor.Basic,
+          shade: TextShade.Secondary,
+        }}
+        description={summary ? (
+          <Text
+            as="p"
+            variant={TextVariant.B3}
+            weight={TextWeight.Regular}
+            color={TextColor.Basic}
+            shade={TextShade.Secondary}
+            overflow={TextOverflow.Word}
+          >
+            {summary}
+          </Text>
+        ) : undefined}
         size={Size.Xs}
-        variant={BlockVariant.Secondary}
-        defaultOpen={defaultOpen}
+        variant={variant}
+        defaultOpen={open}
         headSlot={actions}
       >
         <div className="bp-stack bp-rule-fields">{children}</div>

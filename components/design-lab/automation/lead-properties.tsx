@@ -1,15 +1,101 @@
 'use client';
-import { AccordionBlock, BlockVariant, Button, ButtonDrop, CheckBox, Color, Input, Modal, Separator, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { AccordionBlock, Block, BlockVariant, Button, ButtonDrop, CheckBox, Color, Input, Modal, Size, Text, TextColor, TextShade, TextVariant, TextWeight, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { actionOptions, entryNodes, newGroup, newLeadGroup, outputBranch, ports, type ActionConfig, type Automation, type AutomationEdge, type AutomationNode, type LeadGroup, type NodeActivation, type Operator, type ProcessField } from '@/lib/automation/model';
 import { activationOptions } from '@/lib/automation/standard-node';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import type { StageDefinition } from '@/lib/hrm/model';
 import { DateTimeField, employeeOptions, FieldValueEditor } from '../field-value-editor';
-import { EditorChoice, EditorInput, EditorNumber, EditorSelect, EditorTextArea, fieldChoices } from './editor-field';
+import { EditorChoice, EditorInput, EditorNumber, EditorSelect, EditorTextArea, fieldChoices, readableFieldLabel } from './editor-field';
 import { ConditionEditor } from './condition-editor';
-import { RuleSection } from './rule-section';
+import { RuleHint, RuleSection, ruleSectionStartsOpen } from './rule-section';
+
+const actionHelp = 'Выполняется после условий группы, сверху вниз.';
+const noMatchHelp = 'Продолжить по «Иначе»: после проверки всех групп поток переходит на этот выход. Ждать выполнения условий: условия перепроверяются при изменении данных, отдельная задача не создаётся. Если у выхода «Иначе» есть связи, переключение на ожидание запрашивает подтверждение и удаляет их.';
+
+export function messageFieldChoices(fields: readonly ProcessField[]) {
+  return fieldChoices([...fields, { value: 'lead.id', label: 'ID лида', type: 'text' }, { value: 'process.name', label: 'Название процесса', type: 'text' }, { value: 'run.id', label: 'ID запуска', type: 'text' }]);
+}
+
+/** Open the secondary task block when a value beyond the default owner placeholder is already stored. */
+export function taskSecondaryOpen(value: {
+  creator?: string;
+  startsAt?: string;
+  endsAt?: string;
+  important?: boolean;
+  allowDeadlineChange?: boolean;
+  waitForTask?: boolean;
+  plannedMinutes?: number;
+  tags?: string[];
+}) {
+  return Boolean(
+    (value.creator && value.creator !== '{{owner}}')
+    || value.startsAt
+    || value.endsAt
+    || value.important
+    || value.allowDeadlineChange
+    || value.waitForTask === false
+    || (value.plannedMinutes ?? 0) > 0
+    || (value.tags ?? []).some((tag) => tag.trim()),
+  );
+}
+
+export function InsertFieldButton({ options, onInsert }: { options: readonly { value: string; label: string }[]; onInsert: (key: string) => void }) {
+  return (
+    <div className="bp-row bp-section-title">
+      <ButtonDrop
+        type={Type.Ghost}
+        color={Color.Secondary}
+        size={Size.Xs}
+        placeholder="Вставить поле"
+        matchTriggerWidth={false}
+        items={options.map((option) => ({
+          value: option.value,
+          label: option.label,
+          onClick: () => onInsert(option.value),
+        }))}
+      />
+    </div>
+  );
+}
+
+export function TaskSecondarySettings({ open, children }: { open: boolean; children: ReactNode }) {
+  return (
+    <AccordionBlock
+      className="bp-rule-accordion"
+      size={Size.Xs}
+      variant={BlockVariant.Secondary}
+      title="Дополнительные параметры"
+      titleProps={{ variant: TextVariant.B2, weight: TextWeight.Medium }}
+      defaultOpen={open}
+    >
+      <div className="bp-stack bp-rule-fields">{children}</div>
+    </AccordionBlock>
+  );
+}
+
+function SectionHeading({ title, hint, action, nested = false }: { title: string; hint?: string; action?: ReactNode; nested?: boolean }) {
+  return (
+    <div className={action ? 'bp-row bp-section-title' : 'bp-row'}>
+      <span className="bp-section-heading-label">
+        <Text as={nested ? 'h4' : 'h3'} variant={nested ? TextVariant.B3 : TextVariant.B2} weight={TextWeight.Medium}>{title}</Text>
+        {hint ? <RuleHint name={title} text={hint} /> : null}
+      </span>
+      {action}
+    </div>
+  );
+}
+
+function actionSummary(action: ActionConfig, stages: StageDefinition[], fields: ProcessField[]) {
+  const typeLabel = actionOptions.find((option) => option.value === action.action)?.label;
+  if (!typeLabel) return undefined;
+  const selected = fields.find((item) => item.value === action.field);
+  if (selected) return `${typeLabel} · ${readableFieldLabel(selected)}`;
+  const stage = stages.find((item) => item.id === action.stageId);
+  if (stage) return `${typeLabel} · ${stage.title}`;
+  return typeLabel;
+}
 
 export function LeadProperties({ node, process, stages, fields, onChange, onEntry }: {
   node: AutomationNode; process: Automation; stages: StageDefinition[]; fields: ProcessField[];
@@ -27,6 +113,7 @@ export function LeadProperties({ node, process, stages, fields, onChange, onEntr
   const confirmGroup = confirm?.kind === 'group' && confirm.groupId
     ? groups.find(item => item.id === confirm.groupId)
     : undefined;
+  const policy = node.config.onNoMatch ?? 'else';
   const patchConfig = (patch: Partial<AutomationNode['config']>, edges = process.edges) => onChange({ ...node, config: { ...node.config, ...patch } }, edges);
   const updateGroups = (next: LeadGroup[], edges = process.edges) => patchConfig({ groups: next }, edges);
   function patchGroup(groupId: string, patch: Partial<LeadGroup>) {
@@ -43,10 +130,10 @@ export function LeadProperties({ node, process, stages, fields, onChange, onEntr
     if (openSeedId === groupId) setOpenSeedId(groups.find(item => item.id !== groupId)?.id ?? null);
     setConfirm(null);
   }
-  function setPolicy(policy: 'else' | 'wait') {
+  function setPolicy(next: 'else' | 'wait') {
     const connected = process.edges.some(edge => edge.source === node.id && outputBranch(node, edge.branch) === 'default');
-    if (policy === 'wait' && connected) { setConfirm({ kind: 'fallback' }); return; }
-    patchConfig({ onNoMatch: policy, fallbackEnabled: policy === 'else' });
+    if (next === 'wait' && connected) { setConfirm({ kind: 'fallback' }); return; }
+    patchConfig({ onNoMatch: next, fallbackEnabled: next === 'else' });
   }
   function patchActivation(patch: Partial<NodeActivation>) {
     if (activation) patchConfig({ activation: { ...activation, ...patch } });
@@ -73,31 +160,44 @@ export function LeadProperties({ node, process, stages, fields, onChange, onEntr
     setRenameId(null);
     setRenameValue('');
   }
+  const triggerHelp = [
+    isEntry
+      ? 'Точка запуска. Входящие связи не используются.'
+      : 'Нода выполняет правила при входе по связи или когда наступает выбранное событие.',
+    activation?.event === 'field-changed'
+      ? activation.fieldMode === 'filled'
+        ? 'Заполненное поле пропускает поток сразу. «Нет» и 0 — заполненные значения.'
+        : isEntry
+          ? 'Запуск при фактическом изменении значения. Повторное сохранение не запускает процесс.'
+          : 'Ждём изменения значения после входа на ноду, включая очистку поля.'
+      : '',
+  ].filter(Boolean).join(' ');
   return <div className="bp-stack bp-node-rules">
-    <RuleSection label="Триггер" description={isEntry ? 'Когда начинается процесс' : 'Когда нода выполняет правила'}>
+    <section className="bp-stack bp-sidebar-section" aria-label="Триггер">
+      <SectionHeading title="Триггер" hint={triggerHelp} />
       <EditorChoice label="Событие" value={activation?.event ?? ''}
         options={[...(!isEntry ? [{ value: '', label: 'При входе по связи' }] : []), ...activationOptions.filter(option => isEntry || option.value !== 'lead-created')]}
         onChange={event => patchConfig({ activation: event ? { event: event as NodeActivation['event'], ...(event === 'field-changed' ? { fieldMode: 'filled' as const } : {}) } : undefined })} />
       {activation?.event === 'field-changed' && <>
         <EditorChoice label="Поле триггера" value={activation.field ?? ''} options={fieldChoices(fields.filter(field => field.value !== 'stage'))} onChange={field => patchActivation({ field })} />
         <EditorChoice label="Режим проверки" value={activation.fieldMode ?? 'changed'} options={[{ value: 'filled', label: 'Поле заполнено' }, { value: 'changed', label: 'Ждать следующего изменения' }]} onChange={fieldMode => patchActivation({ fieldMode: fieldMode as 'filled' | 'changed' })} />
-        <Text variant="b3" className="bp-rule-hint">{activation.fieldMode === 'filled' ? 'Заполненное поле пропускает поток сразу. «Нет» и 0 — заполненные значения.' : isEntry ? 'Запуск при фактическом изменении значения. Повторное сохранение не запускает процесс.' : 'Ждём изменения значения после входа на ноду, включая очистку поля.'}</Text>
       </>}
       {activation?.event === 'stage-changed' && <>
         <EditorChoice label="Исходный этап" value={activation.fromStageId ?? ''} options={[{ value: '', label: 'Любой этап' }, ...stageOptions]} onChange={fromStageId => patchActivation({ fromStageId: fromStageId || undefined })} />
         <EditorChoice label="Целевой этап" value={activation.stageId ?? ''} options={[{ value: '', label: 'Любой этап' }, ...stageOptions]} onChange={stageId => patchActivation({ stageId: stageId || undefined })} />
       </>}
-      {isEntry ? <Text variant="b3" className="bp-rule-hint">Точка запуска · без входящих связей</Text> : activation && onEntry && <Button size={Size.Xs} type={Type.Ghost} color={Color.Secondary} disabled={process.edges.some(edge => edge.target === node.id)} onClick={onEntry}>Сделать точкой запуска</Button>}
-    </RuleSection>
+      {!isEntry && activation && onEntry && <Button size={Size.Xs} type={Type.Ghost} color={Color.Secondary} disabled={process.edges.some(edge => edge.target === node.id)} onClick={onEntry}>Сделать точкой запуска</Button>}
+    </section>
     {groups.length > 1 && <EditorChoice label="Выполнение групп" value={node.config.groupMode ?? 'first'} options={[{ value: 'first', label: 'Первая подходящая' }, { value: 'all', label: 'Все подходящие' }]} onChange={groupMode => patchConfig({ groupMode: groupMode as 'first' | 'all' })} />}
     {groups.map((item, index) => {
       const title = item.title === 'Далее' ? `Группа ${index + 1}` : item.title;
+      const hasConditions = !!item.condition?.children.length;
       return (
         <AccordionBlock
           key={item.id}
           className="bp-rule-group bp-rule-accordion"
           title={title}
-          titleProps={{ className: 'bp-accordion-title' }}
+          titleProps={{ variant: TextVariant.B2, weight: TextWeight.Medium, className: 'bp-accordion-title' }}
           size={Size.Xs}
           variant={BlockVariant.Secondary}
           defaultOpen={item.id === openSeedId}
@@ -119,40 +219,56 @@ export function LeadProperties({ node, process, stages, fields, onChange, onEntr
             </div>
           }
         >
-          <div className="bp-stack bp-rule-group-content">
-            {item.condition?.children.length ? (
-              <ConditionEditor embedded group={item.condition} processFields={fields} stages={stages} onChange={condition => patchGroup(item.id, { condition })} />
-            ) : (
-              <div className="bp-rule-empty-condition">
-                <Text variant="b3" className="bp-rule-hint">Без условий — выполнить при срабатывании ноды</Text>
-                <Button type={Type.Ghost} color={Color.Secondary} size={Size.Xs} iconLeft={Plus} onClick={() => patchGroup(item.id, { condition: { ...newGroup(), children: [{ id: crypto.randomUUID(), type: 'rule', field: '', operator: '' as Operator, value: '' }] } })}>Условие</Button>
-              </div>
-            )}
-            <div className="bp-stack bp-action-list">
-              {item.actions.map((action, actionIndex) => (
-                <RuleSection
-                  key={action.id}
-                  label="Действие"
-                  description="Выполняется после условий"
-                  tone="action"
-                  dragKey={`actions:${item.id}`}
-                  index={actionIndex}
-                  onDropIndex={from => moveAction(item.id, from, actionIndex)}
-                  first={actionIndex === 0}
-                  last={actionIndex === item.actions.length - 1}
-                  onUp={item.actions.length > 1 ? () => moveAction(item.id, actionIndex, actionIndex - 1) : undefined}
-                  onDown={item.actions.length > 1 ? () => moveAction(item.id, actionIndex, actionIndex + 1) : undefined}
-                  onRemove={() => patchGroup(item.id, { actions: item.actions.filter(value => value.id !== action.id) })}
-                >
-                  <LeadActionEditor action={action} stages={stages} fields={fields} onChange={next => patchGroup(item.id, { actions: item.actions.map(value => value.id === action.id ? next : value) })} />
-                </RuleSection>
-              ))}
-              <Button type={Type.Ghost} color={Color.Secondary} size={Size.Xs} iconLeft={Plus} onClick={() => patchGroup(item.id, { actions: [...item.actions, { id: crypto.randomUUID() }] })}>Действие</Button>
-            </div>
-            <RuleSection label="Выход" description="Куда направить результат" tone="output">
-              <Text variant="b3" className="bp-rule-hint">Перейти на выход</Text>
-              <EditorChoice label="Выход группы" value={item.outputPortId ?? item.outputId} options={ports(node).filter(port => outputBranch(node, port.id) !== 'default').map(port => ({ value: port.id, label: port.id === item.outputId && item.title === 'Далее' ? 'Далее' : port.title }))} onChange={outputPortId => patchGroup(item.id, { outputPortId })} />
-            </RuleSection>
+          <div className="bp-stack bp-node-rules">
+            <Block size={Size.Xs} variant={BlockVariant.Basic} className="bp-stack bp-sidebar-section">
+              <SectionHeading
+                nested
+                title="Условия"
+                hint="Без условий группа выполняется при срабатывании ноды."
+                action={hasConditions ? undefined : (
+                  <Button type={Type.Ghost} color={Color.Secondary} size={Size.Xs} iconLeft={Plus} onClick={() => patchGroup(item.id, { condition: { ...newGroup(), children: [{ id: crypto.randomUUID(), type: 'rule', field: '', operator: '' as Operator, value: '' }] } })}>Добавить условие</Button>
+                )}
+              />
+              {hasConditions && item.condition && (
+                <ConditionEditor embedded group={item.condition} processFields={fields} stages={stages} onChange={condition => patchGroup(item.id, { condition })} />
+              )}
+            </Block>
+            <section className="bp-stack bp-sidebar-section" aria-label="Действия">
+              <SectionHeading
+                nested
+                title="Действия"
+                hint="Выполняются после условий, сверху вниз."
+                action={(
+                  <Button type={Type.Ghost} color={Color.Secondary} size={Size.Xs} iconLeft={Plus} onClick={() => patchGroup(item.id, { actions: [...item.actions, { id: crypto.randomUUID() }] })}>Добавить действие</Button>
+                )}
+              />
+              {item.actions.map((action, actionIndex) => {
+                const configured = Boolean(action.action);
+                return (
+                  <RuleSection
+                    key={action.id}
+                    label="Действие"
+                    itemNumber={actionIndex + 1}
+                    summary={actionSummary(action, stages, fields)}
+                    description={actionHelp}
+                    configured={configured}
+                    defaultOpen={ruleSectionStartsOpen(configured, actionIndex, item.actions.length)}
+                    tone="action"
+                    dragKey={`actions:${item.id}`}
+                    index={actionIndex}
+                    onDropIndex={from => moveAction(item.id, from, actionIndex)}
+                    first={actionIndex === 0}
+                    last={actionIndex === item.actions.length - 1}
+                    onUp={item.actions.length > 1 ? () => moveAction(item.id, actionIndex, actionIndex - 1) : undefined}
+                    onDown={item.actions.length > 1 ? () => moveAction(item.id, actionIndex, actionIndex + 1) : undefined}
+                    onRemove={() => patchGroup(item.id, { actions: item.actions.filter(value => value.id !== action.id) })}
+                  >
+                    <LeadActionEditor action={action} stages={stages} fields={fields} onChange={next => patchGroup(item.id, { actions: item.actions.map(value => value.id === action.id ? next : value) })} />
+                  </RuleSection>
+                );
+              })}
+            </section>
+            <EditorChoice label="Выход группы" value={item.outputPortId ?? item.outputId} options={ports(node).filter(port => outputBranch(node, port.id) !== 'default').map(port => ({ value: port.id, label: port.id === item.outputId && item.title === 'Далее' ? 'Далее' : port.title }))} onChange={outputPortId => patchGroup(item.id, { outputPortId })} />
           </div>
         </AccordionBlock>
       );
@@ -161,13 +277,20 @@ export function LeadProperties({ node, process, stages, fields, onChange, onEntr
       const next = { ...newLeadGroup(), title: `Группа ${groups.length + 1}` };
       updateGroups([...groups, next]);
       setOpenSeedId(next.id);
-    }}>Группа правил</Button>
-    <Separator margin="var(--bp-gap-sections) 0 0" width="100%" />
-    <div className="bp-no-match">
-      <Text variant="b2" weight="medium">Если ни одна группа не подошла</Text>
-      <EditorChoice label="Поведение ноды" value={node.config.onNoMatch ?? 'else'} options={[{ value: 'else', label: 'Продолжить по «Иначе»' }, { value: 'wait', label: 'Ждать выполнения условий' }]} onChange={value => setPolicy(value as 'else' | 'wait')} />
-      <Text variant="b3" className="bp-rule-hint">{node.config.onNoMatch === 'wait' ? 'Условия перепроверяются при изменении данных. Отдельная задача не создаётся.' : 'После проверки всех групп поток перейдёт на «Иначе».'}</Text>
-    </div>
+    }}>Добавить группу</Button>
+    <AccordionBlock
+      className="bp-rule-accordion"
+      size={Size.Xs}
+      variant={BlockVariant.Secondary}
+      title="Если ни одна группа не подошла"
+      titleProps={{ variant: TextVariant.B2, weight: TextWeight.Medium }}
+      description={policy === 'wait' ? 'Ждать выполнения условий' : 'Продолжить по «Иначе»'}
+      subtitleProps={{ variant: TextVariant.B3, color: TextColor.Basic, shade: TextShade.Secondary }}
+      headSlot={<RuleHint name="Если ни одна группа не подошла" text={noMatchHelp} />}
+      defaultOpen={false}
+    >
+      <EditorChoice label="Поведение ноды" value={policy} options={[{ value: 'else', label: 'Продолжить по «Иначе»' }, { value: 'wait', label: 'Ждать выполнения условий' }]} onChange={value => setPolicy(value as 'else' | 'wait')} />
+    </AccordionBlock>
     {renameId && (
       <Modal
         open
@@ -216,6 +339,7 @@ export function LeadActionEditor({ action, stages, fields, onChange }: { action:
   const patch = (next: Partial<ActionConfig>) => onChange({ ...action, ...next });
   const employees = [{ value: '{{owner}}', label: 'Ответственный за лида' }, ...employeeOptions(state)];
   const field = fields.find(item => item.value === action.field);
+  const insertOptions = messageFieldChoices(fields);
   return <>
     <EditorChoice label="Тип действия" placeholder="Выберите тип действия" value={action.action ?? ''} options={actionOptions} onChange={kind => onChange({ id: action.id, action: kind as ActionConfig['action'], ...(kind === 'task' ? { waitForTask: true, owner: '{{owner}}', creator: '{{owner}}' } : kind === 'notify' ? { recipient: '{{owner}}' } : {}) })} />
     {action.action === 'assign-owner' && <EditorSelect label="Ответственный" value={action.owner || null} options={employeeOptions(state)} onValueChange={owner => patch({ owner: owner ?? '' })} />}
@@ -224,22 +348,28 @@ export function LeadActionEditor({ action, stages, fields, onChange }: { action:
       {field && <FieldValueEditor size={Size.Sm} key={field.value} label="Новое значение" state={state} definition={{ ...(field.definition ?? { id: field.value, key: field.value, label: field.label, type: field.type === 'stage' ? 'text' : field.type, scope: 'lead', source: 'system', section: '' }), required: false }} value={action.typedValue ?? action.value} onChange={typedValue => patch({ typedValue })} />}
     </>}
     {action.action === 'stage-transition' && <EditorChoice label="Целевой этап" value={action.stageId ?? ''} options={stages.map(stage => ({ value: stage.id, label: stage.title }))} onChange={stageId => patch({ stageId })} />}
-    {['notify', 'task'].includes(action.action ?? '') && <>
-      <EditorInput label={action.action === 'task' ? 'Название задачи' : 'Заголовок уведомления'} value={action.subject ?? ''} onChange={event => patch({ subject: event.target.value })} />
-      {action.action === 'notify' ? <EditorSelect label="Получатель в HRM" value={action.recipient || null} options={employees} onValueChange={recipient => patch({ recipient: recipient ?? '' })} /> : <>
+    {action.action === 'notify' && <>
+      <EditorInput label="Заголовок уведомления" value={action.subject ?? ''} onChange={event => patch({ subject: event.target.value })} />
+      <EditorSelect label="Получатель в HRM" value={action.recipient || null} options={employees} onValueChange={recipient => patch({ recipient: recipient ?? '' })} />
+      <EditorTextArea label="Текст уведомления" value={action.message ?? ''} onChange={event => patch({ message: event.target.value })} />
+      <InsertFieldButton options={insertOptions} onInsert={key => patch({ message: (action.message ?? '') + `{{${key}}}` })} />
+    </>}
+    {action.action === 'task' && <>
+      <EditorInput label="Название задачи" value={action.subject ?? ''} onChange={event => patch({ subject: event.target.value })} />
+      <EditorSelect label="Исполнитель" value={action.owner || null} options={employees} onValueChange={owner => patch({ owner: owner ?? '' })} />
+      <EditorTextArea label="Описание задачи" value={action.message ?? ''} onChange={event => patch({ message: event.target.value })} />
+      <InsertFieldButton options={insertOptions} onInsert={key => patch({ message: (action.message ?? '') + `{{${key}}}` })} />
+      <DateTimeField size={Size.Sm} label="Крайний срок" value={action.deadline} onChange={deadline => patch({ deadline })} />
+      <TaskSecondarySettings open={taskSecondaryOpen(action)}>
         <EditorSelect label="Постановщик" value={action.creator || null} options={employees} onValueChange={creator => patch({ creator: creator ?? '' })} />
-        <EditorSelect label="Исполнитель" value={action.owner || null} options={employees} onValueChange={owner => patch({ owner: owner ?? '' })} />
         <DateTimeField size={Size.Sm} label="Начало" value={action.startsAt} onChange={startsAt => patch({ startsAt })} />
         <DateTimeField size={Size.Sm} label="Окончание" value={action.endsAt} onChange={endsAt => patch({ endsAt })} />
-        <DateTimeField size={Size.Sm} label="Крайний срок" value={action.deadline} onChange={deadline => patch({ deadline })} />
         <CheckBox label="Важная задача" checked={!!action.important} onChange={event => patch({ important: event.target.checked })} />
         <CheckBox label="Разрешить изменение крайнего срока" checked={!!action.allowDeadlineChange} onChange={event => patch({ allowDeadlineChange: event.target.checked })} />
         <CheckBox label="Ожидать завершения задачи" checked={!!action.waitForTask} onChange={event => patch({ waitForTask: event.target.checked })} />
         <div className="lab-field-grid"><EditorNumber label="Плановые часы" min={0} value={Math.floor((action.plannedMinutes ?? 0) / 60)} onChange={hours => patch({ plannedMinutes: (hours ?? 0) * 60 + (action.plannedMinutes ?? 0) % 60 })} /><EditorNumber label="Минуты" min={0} max={59} value={(action.plannedMinutes ?? 0) % 60} onChange={minutes => patch({ plannedMinutes: Math.floor((action.plannedMinutes ?? 0) / 60) * 60 + (minutes ?? 0) })} /></div>
         <EditorInput label="Теги через запятую" value={(action.tags ?? []).join(', ')} onChange={event => patch({ tags: event.target.value.split(',').map(tag => tag.trim()).filter(Boolean) })} />
-      </>}
-      <EditorTextArea label={action.action === 'task' ? 'Описание задачи' : 'Текст уведомления'} value={action.message ?? ''} onChange={event => patch({ message: event.target.value })} />
-      <EditorSelect label="Вставить поле в текст" value={null} options={fieldChoices([...fields, { value: 'lead.id', label: 'ID лида', type: 'text' }, { value: 'process.name', label: 'Название процесса', type: 'text' }, { value: 'run.id', label: 'ID запуска', type: 'text' }])} onValueChange={field => { if (field) patch({ message: (action.message ?? '') + `{{${field}}}` }); }} />
+      </TaskSecondarySettings>
     </>}
   </>;
 }

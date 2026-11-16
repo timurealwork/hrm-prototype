@@ -5,12 +5,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   alertController,
+  AccordionBlock,
   Button,
   ButtonDrop,
   ListItem,
   IconButton,
-  Card,
-  CardVariant,
+  BlockVariant,
   Color,
   FieldHint,
   Input,
@@ -611,15 +611,14 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
                 { value: 'delete', label: 'Удалить ноду', onClick: requestDeleteSelection },
               ]} /> : undefined}>
             {editingNode && showIssues && issues.some((issue) => issue.nodeId === editingNode.id) && (
-              <Card size={Size.Sm} variant={CardVariant.Secondary}>
-                <Card.Header>
-                  <Card.HeaderText>
-                    <Card.Title as="p" variant={TextVariant.B2} weight={TextWeight.Medium} color={TextColor.Danger}>
-                      Проверьте параметры блока
-                    </Card.Title>
-                  </Card.HeaderText>
-                </Card.Header>
-                <Card.Content>
+              <AccordionBlock
+                title="Проверьте параметры блока"
+                titleProps={{ variant: TextVariant.B3, weight: TextWeight.Medium, color: TextColor.Danger }}
+                size={Size.Xs}
+                variant={BlockVariant.Secondary}
+                defaultOpen
+              >
+                <div className="bp-stack bp-rule-fields">
                   {issues
                     .filter((issue) => issue.nodeId === editingNode.id)
                     .map((issue, index) => (
@@ -627,8 +626,8 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
                         <Text as="span" variant={TextVariant.B3} color={TextColor.Danger}>{issue.message}</Text>
                       </FieldHint>
                     ))}
-                </Card.Content>
-              </Card>
+                </div>
+              </AccordionBlock>
             )}
             {editingNode && (
               <>

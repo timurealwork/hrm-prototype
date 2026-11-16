@@ -213,15 +213,30 @@
 .alabuga-lab .bp-library {
   gap: var(--generic-spacing-5);
 }
-.alabuga-lab .bp-editor-panel .bp-node-rules {
-  gap: var(--bp-gap-sections);
+/* Sidebar rhythm: sections 12, fields 8, label-to-control 4. Names stay local so the generic stack does not own them. */
+.alabuga-lab .bp-editor-panel .bp-node-rules,
+.alabuga-lab .bp-editor-panel-body > .bp-node-rules.bp-stack {
+  --bp-sidebar-sections: var(--generic-spacing-5);
+  --bp-sidebar-fields: var(--generic-spacing-3);
+  --bp-sidebar-label: var(--generic-spacing-1);
+  gap: var(--bp-sidebar-sections);
 }
 .alabuga-lab .bp-editor-panel .bp-node-rules > .bp-stack,
 .alabuga-lab .bp-library-cluster,
 .alabuga-lab .bp-rule-group-content,
 .alabuga-lab .bp-action-list,
 .alabuga-lab .bp-conditions {
-  gap: var(--bp-gap-cards);
+  gap: var(--bp-sidebar-fields, var(--bp-gap-cards));
+}
+/* Beat .bp-stack (12px, same class weight) and the panel-body direct-child stack. */
+.alabuga-lab .bp-editor-panel .bp-sidebar-section.bp-stack,
+.alabuga-lab .bp-editor-panel .bp-conditions.bp-stack,
+.alabuga-lab .bp-editor-panel .bp-rule-fields.bp-stack {
+  gap: var(--bp-sidebar-fields, var(--bp-gap-fields));
+}
+.alabuga-lab .bp-editor-panel .bp-rule-fields .bp-editor-field,
+.alabuga-lab .bp-editor-panel .bp-conditions .bp-editor-field {
+  gap: var(--bp-sidebar-label, var(--bp-gap-label));
 }
 .alabuga-lab .bp-editor-panel .bp-stack > button,
 .alabuga-lab .bp-editor-panel .bp-row > button { align-self: flex-start; }
@@ -281,11 +296,29 @@
 }
 /* Title left / actions right inside AccordionBlock titleRow (flex); no private kit selectors. */
 .alabuga-lab .bp-accordion-title {
+  display: flex;
   flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+}
+.alabuga-lab .bp-rule-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--bp-sidebar-label, var(--generic-spacing-1));
+  min-width: 0;
+  max-width: 100%;
+}
+.alabuga-lab .bp-rule-heading > .bp-rule-label:first-child {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.alabuga-lab .bp-section-heading-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bp-sidebar-label, var(--generic-spacing-1));
+  min-width: 0;
 }
 .alabuga-lab .bp-accordion-actions {
   display: flex;
@@ -299,8 +332,17 @@
   min-block-size: var(--size-btn-xs-h);
   box-sizing: border-box;
 }
+.alabuga-lab .bp-rule-info {
+  flex-shrink: 0;
+}
+/* One existing 8px step per nested condition level. Border box keeps the inset inside the panel. */
+.alabuga-lab .bp-editor-panel .bp-conditions-nested {
+  box-sizing: border-box;
+  padding-inline-start: var(--generic-spacing-3);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
 /* Fields only — AccordionBlock already owns header/content padding and children gap. */
-.alabuga-lab .bp-rule-fields,
 .alabuga-lab .bp-port-card .bp-stack {
   gap: var(--bp-gap-fields);
 }
