@@ -346,6 +346,83 @@
 .alabuga-lab .bp-port-card .bp-stack {
   gap: var(--bp-gap-fields);
 }
+.alabuga-lab .bp-rule-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--generic-spacing-5);
+  width: 100%;
+  min-width: 0;
+}
+.alabuga-lab .bp-rule-card,
+.alabuga-lab .bp-rule-row,
+.alabuga-lab .bp-rule-rows,
+.alabuga-lab .bp-rule-card-body,
+.alabuga-lab .bp-rule-row-fields {
+  width: 100%;
+  min-width: 0;
+}
+.alabuga-lab .bp-rule-card-layout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--generic-spacing-7);
+  width: 100%;
+}
+.alabuga-lab .bp-rule-card-heading,
+.alabuga-lab .bp-rule-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--generic-spacing-2);
+  width: 100%;
+}
+.alabuga-lab .bp-rule-card-heading > :first-child {
+  min-width: 0;
+}
+.alabuga-lab .bp-rule-card-body,
+.alabuga-lab .bp-rule-rows {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--generic-spacing-5);
+}
+.alabuga-lab .bp-rule-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--background-basic-generic);
+  border: 1px solid var(--line-basic-generic);
+  box-shadow: none;
+}
+.alabuga-lab .bp-rule-drag,
+.alabuga-lab .bp-rule-drag:hover,
+.alabuga-lab .bp-rule-drag:focus,
+.alabuga-lab .bp-rule-drag:focus-visible,
+.alabuga-lab .bp-rule-drag:disabled,
+.alabuga-lab .bp-rule-row-badges > button:first-child,
+.alabuga-lab .bp-rule-row-badges > button:first-child:hover,
+.alabuga-lab .bp-rule-row-badges > button:first-child:focus,
+.alabuga-lab .bp-rule-row-badges > button:first-child:focus-visible,
+.alabuga-lab .bp-rule-row-badges > button:first-child:disabled {
+  background-color: transparent !important;
+  box-shadow: none;
+}
+.alabuga-lab .bp-rule-row-badges {
+  display: flex;
+  align-items: center;
+  gap: var(--generic-spacing-1);
+  min-width: 0;
+}
+.alabuga-lab .bp-rule-row-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--generic-spacing-5);
+}
+.alabuga-lab .bp-rule-card-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--generic-spacing-3);
+}
 .alabuga-lab .bp-rule-empty-condition {
   display: flex;
   flex-direction: column;

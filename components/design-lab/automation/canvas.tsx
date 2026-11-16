@@ -114,7 +114,6 @@ function BlockView({ id, data, selected }: NodeProps<FlowNode>) {
   const Icon = blockIcons[data.block.kind];
   return <AutomationNodeView
     title={data.block.title || blockCatalog[data.block.kind].title}
-    description={data.triggers[0] || data.actions[0] || data.summary || data.block.description}
     icon={Icon}
     selected={selected}
     issue={data.issue}

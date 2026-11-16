@@ -27,7 +27,7 @@ export type AutomationNodeProps = {
 
 /** Figma 193:2286. Handles are slots so the surface is independent of the canvas library. */
 export function AutomationNode({
-  title, description, icon: Icon, selected = false, issue = false, state,
+  title, icon: Icon, selected = false, issue = false, state,
   actions, inputs = [], outputs = [], showPorts = false, onAddInput, onAddOutput, locked = false, meta,
 }: AutomationNodeProps) {
   return <Card size={Size.Xs} className="automation-node" data-selected={selected} data-issue={issue} data-state={state || undefined}>
@@ -35,7 +35,6 @@ export function AutomationNode({
       <span className="automation-node-icon"><Icon size={24} aria-hidden="true" /></span>
       <div className="automation-node-text">
         <Text variant={TextVariant.B2} weight={TextWeight.Medium} color={TextColor.Basic} shade={TextShade.Primary} title={title}>{title}</Text>
-        {description && <Text variant={TextVariant.B2} color={TextColor.Basic} shade={TextShade.Secondary} title={description}>{description}</Text>}
       </div>
       {actions}
       {!showPorts && <>{inputs.map(port => port.handle)}{outputs.map(port => port.handle)}</>}

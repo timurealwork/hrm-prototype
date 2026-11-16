@@ -461,7 +461,7 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
   return (
     <div className="bp-workspace">
       {toolbarHost === undefined ? <header className="bp-header">{toolbar}</header> : active && toolbarHost && createPortal(toolbar, toolbarHost)}
-      <div className="bp-editor-layout">
+      <div className="bp-editor-layout bp-automation-layout">
         <div className="bp-floating-tools" aria-label="Инструменты конструктора">
           <div className="bp-history-tools lab-canvas-tools">
             <IconButton size={Size.Sm} type={Type.Flat} color={Color.Secondary} icon={Undo2} aria-label="Отменить изменение" title="Отменить изменение" disabled={!history.past.length || locked} onClick={() => { setHistory(current => ({ past: current.past.slice(0, -1), present: current.past.at(-1)!, future: [current.present, ...current.future] })); setRun(null); }} />
