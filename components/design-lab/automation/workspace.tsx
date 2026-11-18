@@ -649,6 +649,7 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
                   }}
                   onCopy={copy}
                   onDelete={requestDeleteSelection}
+                  onSave={save}
                   onPortsChange={(node, edges) => { const updated = reconcilePortBranches(node, edges); change({ ...process, nodes: process.nodes.map(item => item.id === node.id ? updated.node : item), edges: updated.edges }); }}
                 />
               </>

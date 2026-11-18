@@ -225,6 +225,7 @@
 /* MVP process surfaces are compositions of the installed Alabuga kit. */
 .lab-stack { display: flex; flex-direction: column; gap: var(--generic-spacing-5); }
 .lab-field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: var(--generic-spacing-5); }
+.lab-datetime-row { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem; gap: var(--generic-spacing-5); align-items: start; }
 .lab-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--generic-spacing-3); }
 .lab-task { display: flex; flex-direction: column; gap: var(--generic-spacing-3); }
 .lab-candidate { min-width: 0; }

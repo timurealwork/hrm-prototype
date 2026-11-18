@@ -1,6 +1,6 @@
 'use client';
-import { useRef, useState, type ReactNode } from 'react';
-import { Button, Color, DatePicker, FieldHint, FieldWrapper, Input, InputFiles, InputNumber, InputPhone, MultiSelect, Select, Size, Text, TextArea, TimePicker, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Button, Color, DatePicker, FieldHint, FieldWrapper, Input, InputFiles, InputNumber, InputPhone, MultiSelect, Select, Size, Text, TextArea, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import type { FieldDefinition, HrmState, MoneyValue, StoredFile } from '@/lib/hrm/model';
 import { fieldOptions, formatFieldValue, present } from '@/lib/hrm/custom-fields';
 import { DEFAULT_ACCEPT, readFile, saveFile } from '@/lib/hrm/files';
@@ -16,12 +16,28 @@ function moscowParts(value: string) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(value)).map(item => [item.type, item.value]));
   return [`${parts.year}-${parts.month}-${parts.day}`, `${parts.hour}:${parts.minute}`];
 }
+function maskTime(raw: string) {
+  const digits = raw.replace(/\D/g, '').slice(0, 4);
+  return digits.length > 2 ? `${digits.slice(0, 2)}:${digits.slice(2)}` : digits;
+}
+function validTime(value: string) {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
+function TimeField({ label, value, onChange, disabled, size }: { label: string; value: string; onChange: (value: string) => void; disabled?: boolean; size?: Size }) {
+  const [text, setText] = useState(value);
+  useEffect(() => { setText(value); }, [value]);
+  return <Input size={size} label={label} disabled={disabled} placeholder="ЧЧ:ММ" inputMode="numeric" value={text} onChange={event => {
+    const shown = maskTime(event.target.value);
+    setText(shown);
+    if (validTime(shown)) onChange(shown);
+    else if (!shown) onChange('');
+  }} onBlur={() => { if (!validTime(text)) setText(value); }} />;
+}
 export function DateTimeField({ label, value, onChange, disabled, size }: { label: string; value?: string; onChange: (value: string) => void; disabled?: boolean; size?: Size }) {
   const [day, time] = moscowParts(value ?? '');
   const [partial, setPartial] = useState({ day, time });
   function change(date: string, clock: string) { setPartial({ day: date, time: clock }); if (date && clock) onChange(new Date(`${date}T${clock}:00+03:00`).toISOString()); else onChange(''); }
-  const dateLabel = label + ' · дата (Москва)';
-  return <div className="lab-field-grid"><DatePicker size={size} label={dateLabel} value={day || partial.day} format="yyyy-MM-dd" disabled={disabled} onChangeDate={date => change(date ? calendarDay(date) : '', time || partial.time)} onClear={() => change('', '')} /><TimePicker size={size} label="Время (Москва)" value={time || partial.time} format="HH:mm" disabled={disabled} showSeconds={false} onChangeValue={next => change(day || partial.day, next ?? '')} /></div>;
+  return <div className="lab-datetime-row"><DatePicker size={size} label={label} value={day || partial.day} format="yyyy-MM-dd" disabled={disabled} onChangeDate={date => change(date ? calendarDay(date) : '', time || partial.time)} onClear={() => change('', '')} /><TimeField size={size} label="Время" value={time || partial.time} disabled={disabled} onChange={next => change(day || partial.day, next)} /></div>;
 }
 function inlineMarkdown(text: string): ReactNode[] {
   return text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/g).map((piece, index) => {
@@ -55,7 +71,7 @@ export function FieldValueEditor({ definition: def, value, onChange, disabled = 
   if (def.type === 'number') return frame(<InputNumber {...props} value={typeof value === 'number' ? value : undefined} min={def.settings?.min} max={def.settings?.max} step={def.settings?.integer ? 1 : 10 ** -(def.settings?.precision ?? 2)} onChange={next => onChange(next ?? null)} clearable />);
   if (def.type === 'money') { const money = value as MoneyValue | null; return frame(<div className="lab-field-grid"><InputNumber {...props} value={money?.amount} step={10 ** -(def.settings?.precision ?? 2)} onChange={amount => onChange(amount === undefined ? null : { amount, currency: money?.currency ?? def.settings?.currency ?? 'RUB' })} /><Select size={size} label={externalLabel ? undefined : 'Валюта'} aria-label="Валюта" disabled={disabled} value={money?.currency ?? def.settings?.currency ?? 'RUB'} options={['RUB', 'USD', 'EUR', 'CNY'].map(currency => ({ value: currency, label: currency }))} onValueChange={currency => onChange(money ? { ...money, currency } : null)} /></div>); }
   if (def.type === 'date') return frame(<DatePicker {...props} format="yyyy-MM-dd" value={string} onChangeDate={date => onChange(date ? calendarDay(date) : null)} onClear={() => onChange(null)} />);
-  if (def.type === 'time') return frame(<TimePicker {...props} value={string} format="HH:mm" showSeconds={false} onChangeValue={next => onChange(next || null)} onClear={() => onChange(null)} />);
+  if (def.type === 'time') return frame(<TimeField size={size} label={externalLabel ? 'Время' : caption} value={string} disabled={disabled} onChange={next => onChange(next || null)} />);
   if (def.type === 'datetime') return <DateTimeField size={size} label={caption} value={string} disabled={disabled} onChange={next => onChange(next || null)} />;
   if (def.type === 'employee') return frame(<Select {...props} value={string || null} options={employeeOptions(state)} clearable onValueChange={onChange} />);
   if (def.type === 'entity') return frame(<Select {...props} value={value == null ? null : String(value)} options={Object.values(state?.candidates ?? {}).filter(candidate => !candidate.mergedInto).map(candidate => ({ value: String(candidate.id), label: String(candidate.values['system:name']?.value ?? 'Кандидат') + ` · ${candidate.id}` }))} clearable onValueChange={next => onChange(next == null ? null : Number(next))} />);

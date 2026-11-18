@@ -36,7 +36,6 @@ import {
   actionOptions,
   ports,
   inputPorts,
-  defaultOutputPorts,
   outputBranch,
   type Automation,
   type AutomationNode,
@@ -47,7 +46,7 @@ import {
 import { connectionIssue } from '@/lib/automation/validate';
 import { joinProgress, type Simulation } from '@/lib/automation/runtime';
 import { fieldWaitDescription } from '@/lib/automation/field-wait';
-import { addNodePort, canAddPort, portLabel, type PortDirection } from '@/lib/automation/ports';
+import { addNodePort, type PortDirection } from '@/lib/automation/ports';
 import { AutomationNodeActions } from '@/components/design-system/automation-node-actions';
 import { AutomationNode as AutomationNodeView } from '@/components/design-system/automation-node';
 import { readableFieldLabel } from './editor-field';
@@ -103,9 +102,19 @@ type FlowNode = Node<
   { block: AutomationNode; triggers: string[]; actions: string[]; summary: string; issue: boolean; state: string; locked: boolean; onDelete: () => void; onAddPort: (direction: PortDirection) => void },
   'block'
 >;
+const branchingKinds = new Set<BlockKind>(['condition', 'approval', 'switch', 'parallel-split']);
+
+/** One output on ordinary nodes. Branching keeps its routes, but not the «Иначе» port. */
+function shownOutputs(node: AutomationNode) {
+  const all = ports(node);
+  const withoutElse = all.filter(port => port.id !== 'default' && outputBranch(node, port.id) !== 'default' && port.title !== 'Иначе');
+  if (branchingKinds.has(node.kind)) return withoutElse.length ? withoutElse : all.slice(0, 1);
+  return (withoutElse.length ? withoutElse : all).slice(0, 1);
+}
+
 function BlockView({ id, data, selected }: NodeProps<FlowNode>) {
   const connections = useNodeConnections();
-  const outputs = ports(data.block);
+  const outputs = shownOutputs(data.block);
   const inputs = inputPorts(data.block);
   const hasPorts = inputs.length > 0 || outputs.length > 0;
   const signature = [...inputs, ...outputs].map(port => port.id).join(',') + hasPorts;
@@ -120,14 +129,16 @@ function BlockView({ id, data, selected }: NodeProps<FlowNode>) {
     state={data.state}
     showPorts={hasPorts}
     locked={data.locked}
-    onAddInput={canAddPort(data.block, 'input') ? () => data.onAddPort('input') : undefined}
-    onAddOutput={canAddPort(data.block, 'output') ? () => data.onAddPort('output') : undefined}
+    onAddInput={undefined}
+    onAddOutput={undefined}
     actions={<AutomationNodeActions disabled={data.locked} onDelete={data.onDelete} />}
-    inputs={inputs.map((port, index) => ({ ...port, handle: <Handle key={port.id} type="target" position={Position.Left} id={port.id} data-connected={connections.some(connection => connection.target === id && connection.targetHandle === port.id)} aria-label={`Вход ${portLabel('input', index)} · ${port.title}`} /> }))}
+    inputs={inputs.map((port, index) => {
+      const letter = `I${index + 1}`;
+      return { ...port, title: letter, handle: <Handle key={port.id} type="target" position={Position.Left} id={port.id} data-connected={connections.some(connection => connection.target === id && connection.targetHandle === port.id)} aria-label={`Вход ${letter}`} /> };
+    })}
     outputs={outputs.map((port, index) => {
-      const route = port.branch ? defaultOutputPorts(data.block).find(branch => branch.id === outputBranch(data.block, port.id))?.title : undefined;
-      const title = route ? `${port.title} · ${route}` : port.title;
-      return { ...port, title, handle: <Handle key={port.id} type="source" position={Position.Right} id={port.id} data-connected={connections.some(connection => connection.source === id && connection.sourceHandle === port.id)} aria-label={`Выход ${portLabel('output', index)} · ${title}`} /> };
+      const letter = `O${index + 1}`;
+      return { ...port, title: letter, handle: <Handle key={port.id} type="source" position={Position.Right} id={port.id} data-connected={connections.some(connection => connection.source === id && connection.sourceHandle === port.id)} aria-label={`Выход ${letter}`} /> };
     })}
   />;
 }

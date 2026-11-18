@@ -50,8 +50,8 @@ function StageNodeView({ id, data, selected }: NodeProps<StageNode>) {
       {data.final && <Chips asChild size={Size.Xs}><span>Финал</span></Chips>}
       {!!data.automationCount && <Text variant={TextVariant.C2}>Автоматизаций: {data.automationCount}</Text>}
     </> : undefined}
-    inputs={[{ id: 'target', title: 'Вход', handle: <Handle key="target" type="target" id="target" position={Position.Left} isConnectableStart={false} data-connected={connections.some(connection => connection.target === id)} aria-label={`Вход в этап ${data.stage.title}`} /> }]}
-    outputs={[{ id: 'source', title: 'Выход', handle: <Handle key="source" type="source" id="source" position={Position.Right} data-connected={connections.some(connection => connection.source === id)} aria-label={`Выход из этапа ${data.stage.title}`} /> }]}
+    inputs={[{ id: 'target', title: 'I1', handle: <Handle key="target" type="target" id="target" position={Position.Left} isConnectableStart={false} data-connected={connections.some(connection => connection.target === id)} aria-label={`Вход в этап ${data.stage.title}`} /> }]}
+    outputs={[{ id: 'source', title: 'O1', handle: <Handle key="source" type="source" id="source" position={Position.Right} data-connected={connections.some(connection => connection.source === id)} aria-label={`Выход из этапа ${data.stage.title}`} /> }]}
   />;
 }
 

@@ -1,17 +1,14 @@
 'use client';
-import { AccordionBlock, BlockVariant, Button, ButtonDrop, Card, CheckBox, Color, IconButton, Input, Label, Modal, Size, Text, TextColor, TextShade, TextVariant, TextWeight, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { AccordionBlock, BlockVariant, Button, ButtonDrop, Card, CardVariant, CheckBox, Color, IconButton, Input, Label, Modal, Size, Text, TextColor, TextShade, TextVariant, TextWeight, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { GripVertical, Plus, X } from 'lucide-react';
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
-import { actionOptions, entryNodes, outputBranch, ports, type ActionConfig, type Automation, type AutomationEdge, type AutomationNode, type ConditionGroup, type LeadGroup, type NodeActivation, type Operator, type Predicate, type ProcessField } from '@/lib/automation/model';
+import { actionOptions, entryNodes, outputBranch, type ActionConfig, type Automation, type AutomationEdge, type AutomationNode, type ConditionGroup, type LeadGroup, type NodeActivation, type Operator, type Predicate, type ProcessField } from '@/lib/automation/model';
 import { activationOptions } from '@/lib/automation/standard-node';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import type { StageDefinition } from '@/lib/hrm/model';
 import { DateTimeField, employeeOptions, FieldValueEditor } from '../field-value-editor';
 import { EditorChoice, EditorInput, EditorNumber, EditorSelect, EditorTextArea, fieldChoices } from './editor-field';
 import { ConditionEditor } from './condition-editor';
-import { RuleHint } from './rule-section';
-
-const noMatchHelp = 'Продолжить по «Иначе»: после проверки всех групп поток переходит на этот выход. Ждать выполнения условий: условия перепроверяются при изменении данных, отдельная задача не создаётся. Если у выхода «Иначе» есть связи, переключение на ожидание запрашивает подтверждение и удаляет их.';
 
 function emptyRule(): Predicate {
   return { id: crypto.randomUUID(), type: 'rule', field: '', operator: '' as Operator, value: '' };
@@ -116,11 +113,6 @@ export function LeadProperties({ node, process, stages, fields, onChange, onEntr
     if (openSeedId === groupId) setOpenSeedId(groups.find(item => item.id !== groupId)?.id ?? null);
     setConfirm(null);
   }
-  function setPolicy(next: 'else' | 'wait') {
-    const connected = process.edges.some(edge => edge.source === node.id && outputBranch(node, edge.branch) === 'default');
-    if (next === 'wait' && connected) { setConfirm({ kind: 'fallback' }); return; }
-    patchConfig({ onNoMatch: next, fallbackEnabled: next === 'else' });
-  }
   function patchActivation(patch: Partial<NodeActivation>) {
     if (activation) patchConfig({ activation: { ...activation, ...patch } });
   }
@@ -146,19 +138,62 @@ export function LeadProperties({ node, process, stages, fields, onChange, onEntr
     setRenameId(null);
     setRenameValue('');
   }
+  const [triggerOpen, setTriggerOpen] = useState(() => Boolean(node.config.activation || (node.config.groups ?? []).some(group => group.condition?.children.length)));
+  const [actionOpen, setActionOpen] = useState<Record<string, boolean>>({});
   const triggerOptions = [...(!isEntry ? [{ value: '', label: 'При входе по связи' }] : []), ...activationOptions.filter(option => isEntry || option.value !== 'lead-created')];
   function setTrigger(event: string) {
     patchConfig({ activation: event ? { event: event as NodeActivation['event'], ...(event === 'field-changed' ? { fieldMode: 'filled' as const } : {}) } : undefined });
   }
+  function actionsVisible(group: LeadGroup) {
+    return actionOpen[group.id] ?? group.actions.length > 0;
+  }
+  function removeActions(group: LeadGroup) {
+    setActionOpen(current => ({ ...current, [group.id]: false }));
+    patchGroup(group.id, { actions: [] });
+  }
+  function removeTrigger(group: LeadGroup) {
+    setTriggerOpen(false);
+    patchConfig({
+      activation: undefined,
+      groups: groups.map(item => item.id === group.id && item.condition ? { ...item, condition: { ...item.condition, children: [] } } : item),
+    });
+  }
+  function addCondition(group: LeadGroup) {
+    const condition = withChild(group.condition, emptyRule());
+    const firstOnNode = !groups.some(item => item.condition?.children.length);
+    if (!firstOnNode || activation || policy === 'wait') {
+      patchGroup(group.id, { condition });
+      return;
+    }
+    const nextGroups = groups.map(item => item.id === group.id ? { ...item, condition } : item);
+    const elseConnected = process.edges.some(edge => edge.source === node.id && outputBranch(node, edge.branch) === 'default');
+    if (elseConnected) {
+      patchConfig({ groups: nextGroups });
+      setConfirm({ kind: 'fallback' });
+      return;
+    }
+    patchConfig({ groups: nextGroups, onNoMatch: 'wait', fallbackEnabled: false });
+  }
+  const primary = groups[0];
+  function addConditionBlock() {
+    if (!primary) return;
+    setTriggerOpen(true);
+    addCondition(primary);
+  }
+  function addActionBlock() {
+    if (!primary) return;
+    const visible = actionsVisible(primary);
+    setActionOpen(current => ({ ...current, [primary.id]: true }));
+    if (visible) patchGroup(primary.id, { actions: [...primary.actions, { id: crypto.randomUUID() }] });
+  }
   return <div className="bp-stack bp-node-rules">
+    <div className="bp-add-row" role="group" aria-label="Добавить блок">
+      <Button type={Type.Flat} color={Color.Brand} size={Size.Xs} iconLeft={Plus} onClick={addConditionBlock}>Условие</Button>
+      <Button type={Type.Flat} color={Color.Brand} size={Size.Xs} iconLeft={Plus} onClick={addActionBlock}>Действие</Button>
+    </div>
     {groups.length > 1 && <EditorChoice label="Выполнение групп" value={node.config.groupMode ?? 'first'} options={[{ value: 'first', label: 'Первая подходящая' }, { value: 'all', label: 'Все подходящие' }]} onChange={groupMode => patchConfig({ groupMode: groupMode as 'first' | 'all' })} />}
     {groups.map((item, index) => {
       const title = item.title === 'Далее' ? `Группа ${index + 1}` : item.title;
-      const outputOptions = ports(node).filter(port => outputBranch(node, port.id) !== 'default').map(port => ({ value: port.id, label: port.id === item.outputId && item.title === 'Далее' ? 'Далее' : port.title }));
-      const outputValue = item.outputPortId ?? item.outputId;
-      function resetOutput() {
-        patchGroup(item.id, { outputPortId: item.outputId });
-      }
       return (
         <div key={item.id} className="bp-rule-cards">
           {groups.length > 1 && (
@@ -179,14 +214,15 @@ export function LeadProperties({ node, process, stages, fields, onChange, onEntr
               />
             </div>
           )}
+            {triggerOpen ? (
             <Card size={Size.Sm} className="bp-rule-card">
               <div className="bp-rule-card-layout">
                 <div className="bp-rule-card-heading">
-                  <Text as="h3" variant={TextVariant.H4} weight={TextWeight.Semibold}>Триггер</Text>
-                  <Button iconOnly={X} type={Type.Ghost} color={Color.Secondary} size={Size.Xs} aria-label={`Очистить триггер: ${title}`} onClick={(event) => { event.stopPropagation(); patchConfig({ activation: undefined, groups: groups.map(group => group.id === item.id && group.condition ? { ...group, condition: { ...group.condition, children: [] } } : group) }); }} />
+                  <Text as="h3" variant={TextVariant.B1} weight={TextWeight.Semibold}>Условие (триггер)</Text>
+                  <Button iconOnly={X} type={Type.Ghost} color={Color.Secondary} size={Size.Xs} aria-label="Убрать триггер" onClick={(event) => { event.stopPropagation(); removeTrigger(item); }} />
                 </div>
                 <div className="bp-rule-card-body">
-                  <Card size={Size.Xs} className="bp-rule-row">
+                  <Card size={Size.Xs} variant={CardVariant.Basic} className="bp-rule-row">
                     <div className="bp-rule-row-head">
                       <div className="bp-rule-row-badges">
                         <IconButton className="bp-rule-drag" icon={GripVertical} type={Type.Ghost} color={Color.Secondary} size={Size.Sm} aria-label="Триггер" disabled />
@@ -204,27 +240,28 @@ export function LeadProperties({ node, process, stages, fields, onChange, onEntr
                         <EditorChoice size={Size.Sm} label="Исходный этап" placeholder="Выбрать из списка" value={activation.fromStageId ?? ''} options={[{ value: '', label: 'Любой этап' }, ...stageOptions]} onChange={fromStageId => patchActivation({ fromStageId: fromStageId || undefined })} />
                         <EditorChoice size={Size.Sm} label="Целевой этап" placeholder="Выбрать из списка" value={activation.stageId ?? ''} options={[{ value: '', label: 'Любой этап' }, ...stageOptions]} onChange={stageId => patchActivation({ stageId: stageId || undefined })} />
                       </>}
-                      {!isEntry && activation && onEntry && <Button size={Size.Xs} type={Type.Ghost} color={Color.Secondary} disabled={process.edges.some(edge => edge.target === node.id)} onClick={onEntry}>Сделать точкой запуска</Button>}
                     </div>
                   </Card>
                   {item.condition && item.condition.children.length > 0 && (
                     <ConditionEditor appearance="cards" joinFromStart embedded group={item.condition} processFields={fields} stages={stages} onChange={condition => patchGroup(item.id, { condition })} />
                   )}
                   <div className="bp-rule-card-actions">
-                    <Button type={Type.Flat} color={Color.Brand} size={Size.Xs} iconLeft={Plus} onClick={(event) => { event.stopPropagation(); patchGroup(item.id, { condition: withChild(item.condition, emptyRule()) }); }}>Условие</Button>
+                    <Button type={Type.Flat} color={Color.Brand} size={Size.Xs} iconLeft={Plus} onClick={(event) => { event.stopPropagation(); addCondition(item); }}>Условие</Button>
                   </div>
                 </div>
               </div>
             </Card>
+            ) : null}
+            {actionsVisible(item) ? (
             <Card size={Size.Sm} className="bp-rule-card">
               <div className="bp-rule-card-layout">
                 <div className="bp-rule-card-heading">
-                  <Text as="h3" variant={TextVariant.H4} weight={TextWeight.Semibold}>Действие</Text>
-                  <Button iconOnly={X} type={Type.Ghost} color={Color.Secondary} size={Size.Xs} aria-label={`Очистить действия: ${title}`} onClick={(event) => { event.stopPropagation(); patchGroup(item.id, { actions: [] }); }} />
+                  <Text as="h3" variant={TextVariant.B1} weight={TextWeight.Semibold}>Действие</Text>
+                  <Button iconOnly={X} type={Type.Ghost} color={Color.Secondary} size={Size.Xs} aria-label="Убрать действие" onClick={(event) => { event.stopPropagation(); removeActions(item); }} />
                 </div>
                 <div className="bp-rule-card-body">
                   {item.actions.length === 0 && (
-                    <Card size={Size.Xs} className="bp-rule-row">
+                    <Card size={Size.Xs} variant={CardVariant.Basic} className="bp-rule-row">
                       <div className="bp-rule-row-head">
                         <div className="bp-rule-row-badges">
                           <IconButton className="bp-rule-drag" icon={GripVertical} type={Type.Ghost} color={Color.Secondary} size={Size.Sm} aria-label="Действие" disabled />
@@ -289,44 +326,10 @@ export function LeadProperties({ node, process, stages, fields, onChange, onEntr
                 </div>
               </div>
             </Card>
-            <Card size={Size.Sm} className="bp-rule-card">
-              <div className="bp-rule-card-layout">
-                <div className="bp-rule-card-heading">
-                  <Text as="h3" variant={TextVariant.H4} weight={TextWeight.Semibold}>Выход</Text>
-                  <Button iconOnly={X} type={Type.Ghost} color={Color.Secondary} size={Size.Xs} aria-label={`Вернуть выход группы: ${title}`} onClick={(event) => { event.stopPropagation(); resetOutput(); }} />
-                </div>
-                <div className="bp-rule-card-body">
-                  <Card size={Size.Xs} className="bp-rule-row">
-                    <div className="bp-rule-row-head">
-                      <div className="bp-rule-row-badges">
-                        <IconButton className="bp-rule-drag" icon={GripVertical} type={Type.Ghost} color={Color.Secondary} size={Size.Sm} aria-label="Выход группы" disabled />
-                        <Label type={Type.Fill} color={Color.Brand} size={Size.Sm}>Выход</Label>
-                      </div>
-                      <Button iconOnly={X} type={Type.Ghost} color={Color.Secondary} size={Size.Xs} aria-label={`Вернуть собственный выход: ${title}`} onClick={(event) => { event.stopPropagation(); resetOutput(); }} />
-                    </div>
-                    <div className="bp-rule-row-fields">
-                      <EditorChoice size={Size.Sm} label="Значение" placeholder="Выбрать из списка" value={outputValue} options={outputOptions} onChange={outputPortId => patchGroup(item.id, { outputPortId })} />
-                    </div>
-                  </Card>
-                </div>
-              </div>
-            </Card>
+            ) : null}
         </div>
       );
     })}
-    <AccordionBlock
-      className="bp-rule-accordion"
-      size={Size.Xs}
-      variant={BlockVariant.Secondary}
-      title="Если ни одна группа не подошла"
-      titleProps={{ variant: TextVariant.B2, weight: TextWeight.Medium }}
-      description={policy === 'wait' ? 'Ждать выполнения условий' : 'Продолжить по «Иначе»'}
-      subtitleProps={{ variant: TextVariant.B3, color: TextColor.Basic, shade: TextShade.Secondary }}
-      headSlot={<RuleHint name="Если ни одна группа не подошла" text={noMatchHelp} />}
-      defaultOpen={false}
-    >
-      <EditorChoice label="Поведение ноды" value={policy} options={[{ value: 'else', label: 'Продолжить по «Иначе»' }, { value: 'wait', label: 'Ждать выполнения условий' }]} onChange={value => setPolicy(value as 'else' | 'wait')} />
-    </AccordionBlock>
     {renameId && (
       <Modal
         open

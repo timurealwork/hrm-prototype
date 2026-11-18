@@ -37,7 +37,11 @@ export function validateConditions(group: ConditionGroup, depth = 0, processFiel
       return ['Выберите поле и оператор.'];
     if (['filled', 'empty'].includes(rule.operator)) return [];
     if (!rule.value.trim()) return ['Укажите значение условия.'];
-    if (field.type === 'stage' && stageIds && (['in', 'notin'].includes(rule.operator) ? rule.value.split(',').map(value => value.trim()) : [rule.value]).some(value => !stageIds.includes(value))) return ['Этап в условии удалён или недоступен; выберите существующий этап.'];
+    // Runtime reads the funnel stage for this field even when the field catalog maps the same key to the employment enum.
+    if (rule.field === 'stage' || field.type === 'stage') {
+      if (stageIds && (['in', 'notin'].includes(rule.operator) ? rule.value.split(',').map(value => value.trim()) : [rule.value]).some(value => !stageIds.includes(value))) return ['Этап в условии удалён или недоступен; выберите существующий этап.'];
+      return [];
+    }
     if (
       ['gt', 'gte', 'lt', 'lte'].includes(rule.operator) &&
       (['number', 'money'].includes(field.type) && !Number.isFinite(Number(rule.value)))
@@ -105,7 +109,7 @@ export function validateAutomation(
     const entry = starts[0];
     if (entry && !['lead', 'start', 'trigger', 'automation', 'lead-created', 'field-changed', 'stage-changed'].includes(entry.kind)) add('Выберите событийный блок как точку запуска.', entry.id);
     if (entry && process.edges.some(edge => edge.target === entry.id)) add('Точка запуска не может иметь входящие связи.', entry.id);
-    if (entry?.kind === 'lead' && !entry.config.activation) add('Выберите триггер точки запуска.', entry.id);
+    if (entry?.kind === 'lead' && !entry.config.activation && !entry.config.groups?.some(group => group.condition?.children.length || group.actions.length)) add('Выберите триггер точки запуска.', entry.id);
   }
   for (const node of process.nodes) if (node.kind === 'lead' && node.config.activation?.event === 'lead-created' && starts[0]?.id !== node.id) add('«Создан лид» доступен только в точке запуска.', node.id);
   if (starts.length !== 1)
@@ -224,7 +228,7 @@ function configIssues(
   const fail = (message: string) => messages.push(message);
   const validField = (field?: string) => processFields.some((item) => item.value === field);
   if (kind === 'lead') {
-    if (config.standard && !config.activation && !config.groups?.some(group => group.actions.length || group.condition?.children.length)) fail('добавьте триггер, условие или действие.');
+    if (config.standard && !config.groups?.length) fail('добавьте группу действий.');
     if (config.onNoMatch && !['else', 'wait'].includes(config.onNoMatch)) fail('выберите поведение при невыполненных условиях.');
     if (config.activation) {
       if (!['lead-created', 'field-changed', 'stage-changed'].includes(config.activation.event)) fail('выберите поддерживаемый триггер.');

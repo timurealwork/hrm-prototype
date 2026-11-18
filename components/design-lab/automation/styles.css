@@ -346,6 +346,25 @@
 .alabuga-lab .bp-port-card .bp-stack {
   gap: var(--bp-gap-fields);
 }
+.alabuga-lab .bp-node-inspector {
+  min-height: 100%;
+}
+.alabuga-lab .bp-node-inspector-footer {
+  display: flex;
+  gap: var(--generic-spacing-2);
+  margin-top: auto;
+  width: 100%;
+}
+.alabuga-lab .bp-node-inspector-footer > button { flex: 1; }
+.alabuga-lab .bp-node-inspector-footer > button:last-child { flex: 1.4; }
+.alabuga-lab .bp-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--generic-spacing-3);
+}
+.alabuga-lab .bp-add-chip {
+  border-radius: 999px;
+}
 .alabuga-lab .bp-rule-cards {
   display: flex;
   flex-direction: column;

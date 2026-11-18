@@ -1,4 +1,4 @@
-import { actionOptions, blockCatalog, createNode, entryNodes, newLeadGroup, type Automation, type AutomationNode, type BlockKind, type NodeActivation, type SimulationEvent } from './model.ts';
+import { actionOptions, blockCatalog, createNode, entryNodes, newLeadGroup, type Automation, type AutomationNode, type BlockKind, type ConditionGroup, type LeadGroup, type NodeActivation, type SimulationEvent } from './model.ts';
 
 export const activationOptions = [
   { value: 'lead-created', label: 'Создан лид' },
@@ -24,6 +24,30 @@ export function createPreset(kind: BlockKind, position: AutomationNode['position
       ...(isEvent ? { activation: { event: kind as NodeActivation['event'], ...(kind === 'field-changed' ? { fieldMode: 'filled' as const } : {}) } } : {}),
     },
   };
+}
+
+function watchConditions(group: ConditionGroup | undefined, watched: Set<string>) {
+  for (const child of group?.children ?? []) {
+    if (child.type === 'group') watchConditions(child, watched);
+    else if (child.field) watched.add(child.field);
+  }
+}
+
+/** Fields read by a universal node's group conditions, including nested groups. */
+export function conditionFields(groups: LeadGroup[] | undefined): Set<string> {
+  const watched = new Set<string>();
+  for (const group of groups ?? []) watchConditions(group.condition, watched);
+  return watched;
+}
+
+/** Condition-only entry has no activation. It starts when the lead appears and when a referenced field or stage changes. */
+export function conditionEntryMatches(groups: LeadGroup[] | undefined, event: SimulationEvent): boolean {
+  const watched = conditionFields(groups);
+  if (!watched.size) return false;
+  if (event.kind === 'lead-created') return true;
+  if (event.kind === 'field-changed') return watched.has(event.field);
+  if (event.kind === 'stage-changed') return watched.has('stage');
+  return false;
 }
 
 export function eventMatchesActivation(activation: NodeActivation, event: SimulationEvent): boolean {

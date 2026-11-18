@@ -26,6 +26,21 @@ function emptyRule(): Predicate {
   return { id: crypto.randomUUID(), type: 'rule', field: '', operator: '' as Operator, value: '' };
 }
 
+/** Catalog `stage` may be an enum. Funnel stage ids still come from the existing type === 'stage' editor override. */
+function ruleProcessField(child: Predicate | ConditionGroup, processFields: ProcessField[]): ProcessField | undefined {
+  if (child.type !== 'rule') return undefined;
+  const field = processFields.find((item) => item.value === child.field);
+  if (!field || child.field !== 'stage' || field.type === 'stage') return field;
+  return { ...field, type: 'stage' };
+}
+
+/** Cards UI only. Empty rules have no stored subject, so «Поле» is remembered by predicate id. */
+function cardSubject(field: string, pendingField: boolean): '' | 'stage' | 'field' {
+  if (!field) return pendingField ? 'field' : '';
+  if (field === 'stage') return pendingField ? 'field' : 'stage';
+  return 'field';
+}
+
 export function ConditionEditor({ group, onChange, depth = 0, embedded = false, processFields = fields, stages = [], appearance = 'accordion', joinFromStart = false }: {
   group: ConditionGroup;
   onChange: (group: ConditionGroup) => void;
@@ -38,7 +53,21 @@ export function ConditionEditor({ group, onChange, depth = 0, embedded = false, 
   joinFromStart?: boolean;
 }) {
   const { state } = useHrm();
+  const [fieldSubjectById, setFieldSubjectById] = useState<Record<string, 'field'>>({});
   const several = group.children.length > 1;
+  function forgetFieldSubject(id: string) {
+    setFieldSubjectById((current) => {
+      if (current[id] !== 'field') return current;
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+  }
+  function onJoinKeyDown(mode: 'and' | 'or', event: KeyboardEvent<HTMLSpanElement>) {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    onChange({ ...group, mode });
+  }
   function move(from: number, to: number) {
     if (from < 0 || from >= group.children.length || to < 0 || to >= group.children.length || from === to) return;
     const children = [...group.children]; children.splice(to, 0, children.splice(from, 1)[0]); onChange({ ...group, children });
@@ -50,10 +79,11 @@ export function ConditionEditor({ group, onChange, depth = 0, embedded = false, 
     return (
       <div className={depth > 0 ? 'bp-rule-rows bp-conditions-nested' : 'bp-rule-rows'}>
         {group.children.map((child, index) => {
-          const field = child.type === 'rule' ? processFields.find(item => item.value === child.field) : undefined;
+          const field = ruleProcessField(child, processFields);
           const set = (patch: Record<string, unknown>) => onChange({ ...group, children: group.children.map(item => item.id === child.id ? { ...child, ...patch } as typeof child : item) });
           const setMembership = child.type === 'rule' && ['in', 'notin'].includes(child.operator);
-          const subject = child.type === 'rule' ? (!child.field ? '' : child.field === 'stage' ? 'stage' : 'field') : '';
+          const subject = child.type === 'rule' ? cardSubject(child.field, fieldSubjectById[child.id] === 'field') : '';
+          const ruleField = child.type === 'rule' && subject === 'field' && child.field === 'stage' ? undefined : field;
           const identity = `${child.type === 'group' ? 'Группа' : 'Условие'} ${index + 1}`;
           return (
             <Card
@@ -102,8 +132,8 @@ export function ConditionEditor({ group, onChange, depth = 0, embedded = false, 
                     <Label type={Type.Fill} color={Color.Brand} size={Size.Sm}>Если</Label>
                   ) : (
                     <>
-                      <Label type={group.mode === 'or' ? Type.Flat : Type.Fill} color={Color.Brand} size={Size.Sm} role="button" tabIndex={0} aria-pressed={group.mode !== 'or'} onClick={() => onChange({ ...group, mode: 'and' })}>И</Label>
-                      <Label type={group.mode === 'or' ? Type.Fill : Type.Flat} color={Color.Brand} size={Size.Sm} role="button" tabIndex={0} aria-pressed={group.mode === 'or'} onClick={() => onChange({ ...group, mode: 'or' })}>Или</Label>
+                      <Label type={group.mode === 'or' ? Type.Flat : Type.Fill} color={Color.Brand} size={Size.Sm} role="button" tabIndex={0} aria-pressed={group.mode !== 'or'} onClick={() => onChange({ ...group, mode: 'and' })} onKeyDown={(event) => onJoinKeyDown('and', event)}>И</Label>
+                      <Label type={group.mode === 'or' ? Type.Fill : Type.Flat} color={Color.Brand} size={Size.Sm} role="button" tabIndex={0} aria-pressed={group.mode === 'or'} onClick={() => onChange({ ...group, mode: 'or' })} onKeyDown={(event) => onJoinKeyDown('or', event)}>Или</Label>
                     </>
                   )}
                 </div>
@@ -115,6 +145,7 @@ export function ConditionEditor({ group, onChange, depth = 0, embedded = false, 
                   aria-label={`Удалить: ${identity}`}
                   onClick={(event) => {
                     event.stopPropagation();
+                    forgetFieldSubject(child.id);
                     onChange({ ...group, children: group.children.filter(item => item.id !== child.id) });
                   }}
                 />
@@ -131,14 +162,18 @@ export function ConditionEditor({ group, onChange, depth = 0, embedded = false, 
                       value={subject}
                       options={[{ value: 'stage', label: 'Этап' }, { value: 'field', label: 'Поле' }]}
                       onChange={(next) => {
-                        if (next === 'stage') set({ field: 'stage', operator: '' as Operator, value: '' });
-                        else if (child.field === 'stage' || !child.field) set({ field: '', operator: '' as Operator, value: '' });
+                        if (next === 'stage') {
+                          forgetFieldSubject(child.id);
+                          if (child.field !== 'stage') set({ field: 'stage', operator: '' as Operator, value: '' });
+                          return;
+                        }
+                        if (next === 'field') setFieldSubjectById((current) => current[child.id] === 'field' ? current : { ...current, [child.id]: 'field' });
                       }}
                     />
                     {subject === 'stage' && (
                       <EditorChoice
                         size={Size.Sm}
-                        label="Этап"
+                        label="Оператор"
                         placeholder="Выбрать из списка"
                         value={child.operator}
                         options={operators.filter(operator => operatorsForType('stage').includes(operator.value))}
@@ -151,26 +186,29 @@ export function ConditionEditor({ group, onChange, depth = 0, embedded = false, 
                           size={Size.Sm}
                           label="Поле"
                           placeholder="Выбрать из списка"
-                          value={child.field}
+                          value={child.field === 'stage' ? '' : child.field}
                           options={fieldChoices(processFields.filter(item => item.value !== 'stage'))}
-                          onChange={next => set({ field: next, operator: '' as Operator, value: '' })}
+                          onChange={next => {
+                            forgetFieldSubject(child.id);
+                            set({ field: next, operator: '' as Operator, value: '' });
+                          }}
                         />
                         <EditorChoice
                           size={Size.Sm}
                           label="Оператор"
                           placeholder="Выбрать из списка"
-                          value={child.operator}
-                          disabled={!field}
-                          options={operators.filter(operator => field && operatorsForType(field.type).includes(operator.value))}
+                          value={child.field === 'stage' ? '' : child.operator}
+                          disabled={!ruleField}
+                          options={operators.filter(operator => ruleField && operatorsForType(ruleField.type).includes(operator.value))}
                           onChange={operator => set({ operator: operator as Operator, value: '' })}
                         />
                       </>
                     )}
-                    {field && !['filled', 'empty', ''].includes(child.operator) && (setMembership && !['enum', 'choice', 'stage'].includes(field.type)
+                    {ruleField && !['filled', 'empty', ''].includes(child.operator) && (setMembership && !['enum', 'choice', 'stage'].includes(ruleField.type)
                       ? <EditorInput size={Size.Sm} label="Значение" value={child.value} onChange={event => set({ value: event.target.value })} />
                       : <FieldValueEditor size={Size.Sm} label="Значение" state={state}
-                        definition={{ ...(field.definition ?? { id: field.value, key: field.value, label: field.label, type: field.type === 'stage' ? 'enum' : field.type, scope: 'lead', source: 'system', section: '' }), ...(field.type === 'money' ? { type: 'number' as const } : {}), ...(field.type === 'stage' ? { type: 'enum' as const, choices: stages.map(stage => ({ id: stage.id, label: stage.title })) } : {}), required: false, multiple: setMembership }}
-                        value={setMembership ? child.value.split(',').filter(Boolean) : field.type === 'boolean' ? child.value === 'true' ? true : child.value === 'false' ? false : null : ['number', 'money'].includes(field.type) ? child.value === '' ? null : Number(child.value) : child.value}
+                        definition={{ ...(ruleField.definition ?? { id: ruleField.value, key: ruleField.value, label: ruleField.label, type: ruleField.type === 'stage' ? 'enum' : ruleField.type, scope: 'lead', source: 'system', section: '' }), ...(ruleField.type === 'money' ? { type: 'number' as const } : {}), ...(ruleField.type === 'stage' ? { type: 'enum' as const, choices: stages.map(stage => ({ id: stage.id, label: stage.title })) } : {}), required: false, multiple: setMembership }}
+                        value={setMembership ? child.value.split(',').filter(Boolean) : ruleField.type === 'boolean' ? child.value === 'true' ? true : child.value === 'false' ? false : null : ['number', 'money'].includes(ruleField.type) ? child.value === '' ? null : Number(child.value) : child.value}
                         onChange={value => set({ value: Array.isArray(value) ? value.join(',') : value == null ? '' : String(value) })} />)}
                   </>
                 )}
@@ -178,7 +216,7 @@ export function ConditionEditor({ group, onChange, depth = 0, embedded = false, 
             </Card>
           );
         })}
-        {depth > 0 && (
+        {(depth > 0 || !embedded) && (
           <div className="bp-rule-card-actions">
             <Button size={Size.Xs} type={Type.Flat} color={Color.Brand} iconLeft={Plus} onClick={(event) => { event.stopPropagation(); append(emptyRule()); }}>Условие</Button>
           </div>
@@ -189,7 +227,7 @@ export function ConditionEditor({ group, onChange, depth = 0, embedded = false, 
   return <div className={embedded ? 'bp-stack bp-conditions bp-conditions-nested' : 'bp-stack bp-conditions'}>
     {several && <EditorChoice label="Объединить условия" value={group.mode} options={[{ value: 'and', label: 'Все условия — И' }, { value: 'or', label: 'Любое условие — ИЛИ' }]} onChange={mode => onChange({ ...group, mode: mode as 'and' | 'or' })} />}
     {group.children.map((child, index) => {
-      const field = child.type === 'rule' ? processFields.find(item => item.value === child.field) : undefined;
+      const field = ruleProcessField(child, processFields);
       const set = (patch: Record<string, unknown>) => onChange({ ...group, children: group.children.map(item => item.id === child.id ? { ...child, ...patch } as typeof child : item) });
       const setMembership = child.type === 'rule' && ['in', 'notin'].includes(child.operator);
       const configured = child.type === 'group' ? child.children.length > 0 : Boolean(child.field && child.operator);

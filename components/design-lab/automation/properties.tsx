@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ConditionEditor } from './condition-editor';
 import { InsertFieldButton, LeadProperties, messageFieldChoices, TaskSecondarySettings, taskSecondaryOpen } from './lead-properties';
 import { availableTransferStages } from '@/lib/hrm/transfer';
@@ -7,7 +7,7 @@ import { outgoingTunnels } from '@/lib/hrm/tunnels';
 import { AutomationProperties } from './automation-properties';
 import { RuleHint } from './rule-section';
 
-import { AccordionBlock, BlockVariant, Button, Card, CardVariant, CheckBox, Color, Modal, Segmented, Size, Text, TextColor, TextShade, TextVariant, TextWeight, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { AccordionBlock, BlockVariant, Button, Card, CardVariant, CheckBox, Color, Modal, Size, TabsOverflow, Text, TextColor, TextShade, TextVariant, TextWeight, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { Plus, Trash2 } from 'lucide-react';
 import { addNodePort, canAddPort, canRemovePort, portLabel, type PortDirection } from '@/lib/automation/ports';
 import {
@@ -47,6 +47,7 @@ export function NodeProperties({
   onDelete,
   onPortsChange,
   onEntry,
+  onSave,
 }: {
   funnelId: string;
   node: AutomationNode;
@@ -58,10 +59,11 @@ export function NodeProperties({
   onDelete: () => void;
   onPortsChange?: (node: AutomationNode, edges: AutomationEdge[]) => void;
   onEntry?: () => void;
+  onSave?: () => void;
 }) {
   const { state } = useHrm();
-  const [sectionState, setSectionState] = useState<{ id: string; section: 'rules' | 'ports' }>({ id: node.id, section: 'rules' });
-  const section = sectionState.id === node.id ? sectionState.section : 'rules';
+  const [sectionState, setSectionState] = useState<{ id: string; section: 'about' | 'settings' | 'ports' }>({ id: node.id, section: 'settings' });
+  const section = sectionState.id === node.id ? sectionState.section : 'settings';
   const savedTunnels = outgoingTunnels(state, funnelId);
   const config = node.config;
   const patch = (updates: Partial<BlockConfig>) => onChange({ ...node, config: { ...config, ...updates } });
@@ -72,7 +74,10 @@ export function NodeProperties({
   const showInputs = Boolean(onPortsChange) && (inputPorts(node).length > 0 || canAddPort(node, 'input'));
   const showOutputs = Boolean(onPortsChange) && (ports(node).length > 0 || canAddPort(node, 'output'));
   const showPorts = showInputs || showOutputs;
-  const parametersLabel = node.kind === 'lead' || node.kind === 'automation' ? 'Правила' : 'Параметры';
+  const settingsTabs = [
+    { value: 'about', label: 'Основное' },
+    { value: 'settings', label: 'Настройки' },
+  ];
   const standaloneCopy = node.kind === 'task' || node.kind === 'notify';
   const showActionFields = node.kind === 'action'
     || action === 'set-field'
@@ -87,21 +92,22 @@ export function NodeProperties({
     : 'Следующий шаг начнётся после завершения всех запущенных веток.';
   const waitDetail = `${config.fieldWaitMode === 'changed' ? 'Запоминаем значение при входе. Продолжаем после реального изменения, в том числе очистки.' : 'Если условие уже выполнено, продолжаем сразу; иначе ждём сохранения поля в карточке.'} Для решения HR соедините «Ожидание поля → Условие». Ожидание продолжит этот же запуск без отдельной задачи.`;
 
+  const opened = useRef(node);
+  if (opened.current.id !== node.id) opened.current = node;
   return (
-    <div className="bp-stack">
-      <EditorInput size={Size.Sm} label="Название ноды" value={node.title} onChange={event => onChange({ ...node, title: event.target.value })} />
-      {showPorts && (
-        <Segmented
-          size={Size.Xs}
-          value={section}
-          onChange={value => setSectionState({ id: node.id, section: value as 'rules' | 'ports' })}
-          options={[{ value: 'rules', label: parametersLabel }, { value: 'ports', label: 'Входы и выходы' }]}
-        />
-      )}
-      {showPorts && section === 'ports' ? (
-        <div className="bp-stack bp-node-rules">
-          {showInputs && onPortsChange && <PortEditor key={`${node.id}:input`} direction="input" node={node} process={process} onChange={onPortsChange} />}
-          {showOutputs && onPortsChange && <PortEditor key={`${node.id}:output`} direction="output" node={node} process={process} onChange={onPortsChange} />}
+    <div className="bp-stack bp-node-inspector">
+      <TabsOverflow
+        className="bp-node-tabs"
+        size={Size.Sm}
+        items={settingsTabs}
+        value={section}
+        onValueChange={value => setSectionState({ id: node.id, section: value as 'about' | 'settings' | 'ports' })}
+        moreLabel="Ещё"
+      />
+      {section === 'about' ? (
+        <div className="bp-stack bp-rule-fields">
+          <EditorInput size={Size.Sm} label="Название" value={node.title} onChange={event => onChange({ ...node, title: event.target.value })} />
+          <EditorTextArea size={Size.Xs} label="Описание" value={node.description} onChange={event => onChange({ ...node, description: event.target.value })} />
         </div>
       ) : node.kind === 'lead' ? (
         <LeadProperties key={node.id} node={node} process={process} stages={stages} fields={processFields} onEntry={onEntry} onChange={(next, edges) => onPortsChange ? onPortsChange(next, edges) : onChange(next)} />
@@ -278,7 +284,7 @@ export function NodeProperties({
                   <RuleHint name="Условие" text={conditionHelp} />
                 </span>
               </div>
-              <ConditionEditor group={config.condition!} processFields={processFields} stages={stages} onChange={(condition) => patch({ condition })} />
+              <ConditionEditor appearance="cards" group={config.condition!} processFields={processFields} stages={stages} onChange={(condition) => patch({ condition })} />
             </section>
           )}
           {node.kind === 'switch' && (
@@ -366,7 +372,7 @@ export function NodeProperties({
                 ]}
                 onChange={(mode) => patch({ waitMode: mode as BlockConfig['waitMode'], ...(mode === 'condition' && !config.condition ? { condition: newGroup() } : {}) })}
               />
-              {config.waitMode === 'date' ? <DateTimeField size={Size.Sm} label="Продолжить в" value={config.scheduledAt} onChange={scheduledAt => patch({ scheduledAt })} /> : config.waitMode === 'condition' ? <ConditionEditor group={config.condition ?? newGroup()} processFields={processFields} stages={stages} onChange={condition => patch({ condition })} /> : config.waitMode === 'event' ? (
+              {config.waitMode === 'date' ? <DateTimeField size={Size.Sm} label="Продолжить в" value={config.scheduledAt} onChange={scheduledAt => patch({ scheduledAt })} /> : config.waitMode === 'condition' ? <ConditionEditor appearance="cards" group={config.condition ?? newGroup()} processFields={processFields} stages={stages} onChange={condition => patch({ condition })} /> : config.waitMode === 'event' ? (
                 <EditorChoice
                   label="Событие"
                   value={config.event ?? ''}
@@ -416,6 +422,10 @@ export function NodeProperties({
           )}
         </div>
       )}
+      <div className="bp-node-inspector-footer">
+        <Button type={Type.Flat} color={Color.Secondary} size={Size.Sm} onClick={() => onChange(opened.current)}>Отмена</Button>
+        <Button type={Type.Fill} color={Color.Brand} size={Size.Sm} onClick={onSave}>Сохранить</Button>
+      </div>
     </div>
   );
 }
