@@ -6,7 +6,7 @@ import {
   ReactFlow, applyNodeChanges, getBezierPath, useNodeConnections, type Connection, type Edge, type EdgeProps,
   type Node, type NodeProps, type ReactFlowInstance,
 } from '@xyflow/react';
-import { AccordionBlock, alertController, BlockVariant, Button, Chips, Color, IconButton, Input, ListItem, Modal, Size, Text, TextColor, TextShade, TextVariant, TextWeight, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { AccordionBlock, alertController, BlockVariant, Button, Chips, Label, Color, IconButton, Input, ListItem, Modal, Size, Text, TextColor, TextShade, TextVariant, TextWeight, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { Flag, Waypoints } from 'lucide-react';
 import { graphErrors, graphWarnings, type EditorDraft } from '@/lib/hrm/funnel-editor';
 import type { ProcessEdge, ProcessGraph, StageDefinition } from '@/lib/hrm/model';
@@ -41,14 +41,12 @@ function readViewportRect(element: Element | null): ViewportRect | null {
 function StageNodeView({ id, data, selected }: NodeProps<StageNode>) {
   const connections = useNodeConnections();
   const color = data.stage.color ?? 'generic';
-  const showMeta = Boolean(data.start || data.final || data.automationCount);
   return <AutomationNode
     title={data.stage.title}
     icon={Flag}
     selected={selected}
-    actions={<span className="fe-stage-dot" data-color={color} title="Цвет этапа" />}
-    meta={showMeta ? <>
-      {data.start && <Chips asChild size={Size.Xs}><span>Старт</span></Chips>}
+    actions={<>{data.start && <Label size={Size.Xs} type={Type.Flat} color={Color.Positive}>Старт</Label>}<span className="fe-stage-dot" data-color={color} title="Цвет этапа" /></>}
+    meta={data.final || data.automationCount ? <>
       {data.final && <Chips asChild size={Size.Xs}><span>Финал</span></Chips>}
       {!!data.automationCount && <Text variant={TextVariant.C2}>Автоматизаций: {data.automationCount}</Text>}
     </> : undefined}
@@ -79,7 +77,7 @@ function showGraphError(message: string) {
   alertController.show({ message, type: 'error', duration: 5000, closable: true });
 }
 
-export function FunnelGraph({ draft, onChange, onEditStage, onPendingChange }: {
+export function FunnelGraph({ draft, onChange, onPendingChange }: {
   draft: EditorDraft; onChange: (next: EditorDraft) => void; onEditStage: (stage: StageDefinition) => void; onPendingChange: (pending: boolean) => void;
 }) {
   const surface = useRef<HTMLDivElement>(null);
@@ -90,9 +88,6 @@ export function FunnelGraph({ draft, onChange, onEditStage, onPendingChange }: {
   const [showLabels, setShowLabels] = useState(false);
   const [showMap, setShowMap] = useState(false);
   const [zoom, setZoom] = useState(draft.graph.viewport.zoom);
-  const [connecting, setConnecting] = useState(false);
-  const [connectTarget, setConnectTarget] = useState('');
-  const [connectingFrom, setConnectingFrom] = useState<string | null>(null);
   const [focus, setFocus] = useState<FocusRequest | null>(null);
   const [hiddenWarningKey, setHiddenWarningKey] = useState<string | null>(null);
   const focusPlan = useRef<FocusFitPlan>({ deferred: null, consumedNonce: null });
@@ -168,11 +163,11 @@ export function FunnelGraph({ draft, onChange, onEditStage, onPendingChange }: {
     const next = candidate(connection, edgeId);
     if (graphErrors(next).length) { update(next); return; }
     update(next); setSelection({ kind: 'edge', id: next.edges.at(-1)!.id });
-    setConnectingFrom(null); setConnectTarget('');
+
   }
   function selectStage(id: string) {
     setSelection({ kind: 'node', id });
-    setConnectingFrom(null);
+
     setFocus({ id, nonce: Date.now() });
   }
   function fitVisible() {
@@ -224,9 +219,6 @@ export function FunnelGraph({ draft, onChange, onEditStage, onPendingChange }: {
               />;
             })}
           </div>
-          <Text variant={TextVariant.C2} color={TextColor.Basic} shade={TextShade.Secondary}>
-            {connecting ? 'Отпустите связь на левом порту этапа.' : 'Потяните связь из правого порта в левый порт другого этапа. Холст можно перемещать мышью.'}
-          </Text>
         </div>
       </EditorPanel>
       <div className="bp-canvas lab-canvas-surface" ref={surface}>
@@ -248,20 +240,20 @@ export function FunnelGraph({ draft, onChange, onEditStage, onPendingChange }: {
           }}
           onConnect={connection => connect(connection)}
           onReconnect={(edge, connection) => connect(connection, edge.id)}
-          onConnectStart={() => { setConnecting(true); onPendingChange(true); }}
+          onConnectStart={() => { onPendingChange(true); }}
           onConnectEnd={(_, state) => {
-            setConnecting(false); onPendingChange(false);
+            onPendingChange(false);
             if (!state.isValid) showGraphError('Связь не создана. Завершите её на входном порту другого этапа. Повторные связи и связь с самим собой недоступны.');
           }}
-          onReconnectStart={() => { setConnecting(true); onPendingChange(true); }}
-          onReconnectEnd={() => { setConnecting(false); onPendingChange(false); }}
+          onReconnectStart={() => { onPendingChange(true); }}
+          onReconnectEnd={() => { onPendingChange(false); }}
           isValidConnection={connection => {
             const id = 'id' in connection ? connection.id : undefined;
             return !graphErrors(candidate({ source: connection.source, target: connection.target, sourceHandle: 'source', targetHandle: 'target' }, id)).length;
           }}
-          onNodeClick={(_, node) => { setSelection({ kind: 'node', id: node.id }); setConnectingFrom(null); }}
-          onEdgeClick={(_, edge) => { setSelection({ kind: 'edge', id: edge.id }); setConnectingFrom(null); }}
-          onPaneClick={() => { setSelection(null); setConnectingFrom(null); }}
+          onNodeClick={(_, node) => { setSelection({ kind: 'node', id: node.id });  }}
+          onEdgeClick={(_, edge) => { setSelection({ kind: 'edge', id: edge.id });  }}
+          onPaneClick={() => { setSelection(null);  }}
           onMove={(_, viewport) => setZoom(viewport.zoom)}
           onMoveEnd={(_, viewport) => {
             const graph = latest.current.draft.graph;
@@ -285,21 +277,11 @@ export function FunnelGraph({ draft, onChange, onEditStage, onPendingChange }: {
         </ReactFlow>}
       </div>
       {(selectedStage || selectedEdge) && (
-        <EditorPanel side="right" title={selectedEdge ? 'Переход' : 'Этап'}>
+        <EditorPanel side="right" title={selectedEdge ? 'Переход' : selectedStage?.title ?? 'Этап'} leading={selectedStage ? <span className="fe-stage-dot" data-color={selectedStage.color ?? 'generic'} aria-hidden="true" /> : undefined}>
           {selectedStage ? <div className="fe-inspector">
             <div className="fe-inspector-fields">
-              <div className="fe-row"><span className="fe-stage-dot" data-color={selectedStage.color ?? 'generic'} /><Text weight={TextWeight.Medium}>{selectedStage.title}</Text></div>
-              <Text variant={TextVariant.B2}>Входящих связей — {incoming}. Исходящих — {outgoing}.</Text>
-            </div>
-            <div className="fe-inspector-fields">
-              <Button size={Size.Xs} type={Type.Ghost} color={Color.Secondary} onClick={() => onEditStage(selectedStage)}>Название и цвет</Button>
-              <Button size={Size.Xs} type={Type.Ghost} color={Color.Secondary} onClick={() => { setConnectingFrom(selectedNode!.id); setConnectTarget(''); }}>Добавить связь</Button>
               <Button size={Size.Xs} type={Type.Ghost} color={Color.Danger} disabled={!incoming && !outgoing} onClick={() => setDeleting('stage-links')}>Сбросить связи этапа</Button>
             </div>
-            {connectingFrom && <div className="fe-inspector-fields">
-              <Choice label="Связать с этапом" size={Size.Sm} value={connectTarget} options={stageOptions.filter(option => option.value !== connectingFrom)} onChange={setConnectTarget} />
-              <Button size={Size.Xs} type={Type.Fill} disabled={!connectTarget} onClick={() => connect({ source: connectingFrom, target: connectTarget, sourceHandle: 'source', targetHandle: 'target' })}>Создать связь</Button>
-            </div>}
           </div> : selectedEdge ? <EdgeSettings key={JSON.stringify(selectedEdge)} edge={selectedEdge} options={stageOptions} onSave={edge => update({ ...draft.graph, edges: draft.graph.edges.map(item => item.id === edge.id ? edge : item) })} onDelete={() => setDeleting('edge')} /> : null}
         </EditorPanel>
       )}

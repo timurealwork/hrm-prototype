@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Alert, Button, ButtonDrop, Chips, Color, Counter, CounterVariant, SearchAutocomplete, Size, Table, Text, Type, type ColumnDef, type SortingState } from '@games-alabuga/ui-kit-dev-redesign';
+import { Alert, Button, ButtonDrop, Color, Counter, CounterVariant, SearchAutocomplete, Size, Table, Text, Type, type ColumnDef, type SortingState } from '@games-alabuga/ui-kit-dev-redesign';
 import { Plus } from 'lucide-react';
 import { Popover } from 'radix-ui';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
@@ -155,10 +155,10 @@ export function FunnelsScreen() {
                 {filterDraft && <Popover.Portal container={filterTrigger.current?.closest('.alabuga-lab')}>
                   <Popover.Content align="start" sideOffset={6} aria-label="Фильтры воронок" className="lab-filter-panel">
                     <div className="lab-filter-fields">
-                      <FilterSelect size={Size.Xs} label="Статус" value={filterDraft.status}
+                      <FilterSelect size={Size.Sm} label="Статус" value={filterDraft.status}
                         options={[{ value: '', label: 'Все статусы' }, ...statusOptions]}
                         onChange={status => setFilterDraft({ ...filterDraft, status })} />
-                      <FilterSelect size={Size.Xs} label="Процесс" value={filterDraft.project}
+                      <FilterSelect size={Size.Sm} label="Процесс" value={filterDraft.project}
                         options={[{ value: '', label: 'Все проекты' }, ...projectOptions]}
                         onChange={project => setFilterDraft({ ...filterDraft, project })} />
                     </div>
@@ -174,18 +174,7 @@ export function FunnelsScreen() {
               <Button size={Size.Sm} type={Type.Fill} color={Color.Brand} onClick={() => setDialog({})}>Создать воронку</Button>
             </div>
           </div>
-          <div className="lab-leads-toolbar-presets">
-            <div className="lab-preset-chips" role="group" aria-label="Статусы воронок">
-              {[{ value: '', label: 'Все' }, ...statusOptions].map(option => (
-                <Chips key={option.value} type={Type.Fill} size={Size.Sm} aria-label={option.label}
-                  selected={filters.status === option.value} onClick={() => setFilters({ ...filters, status: option.value })}>
-                  {option.label}<Counter className="lab-preset-counter"
-                    count={searched.filter(funnel => !option.value || funnelStatus(funnel) === option.value).length}
-                    size={Size.Sm} variant={CounterVariant.Neutral} />
-                </Chips>
-              ))}
-            </div>
-          </div>
+
         </div>
         {notice && <div className="lab-action-notice">
           <Alert className="lab-inline-alert" title={notice.text} type={notice.error ? Color.Danger : Color.Positive}
