@@ -23,7 +23,8 @@ export type FieldBinding = { fieldId: string; fromStageId: string; required: boo
 export type FunnelConfig = {
   id: string; title: string; description?: string; programId: string; templateId: string;
   createdAt?: string; updatedAt?: string; draft?: boolean; archived?: boolean; kind?: 'employment';
-  startStageId: string; stages: StageDefinition[]; bindings: FieldBinding[];
+  // The entry stage stays available to lead creation even when its graph role is cleared.
+  startStageId: string; manualStartStage?: true | null; finalStageId?: string | null; stages: StageDefinition[]; bindings: FieldBinding[];
   graph?: ProcessGraph;
   automations?: Automation[];
   canTransferOut?: boolean; canReceive?: boolean;

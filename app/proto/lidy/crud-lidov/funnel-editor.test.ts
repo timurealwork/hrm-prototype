@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createSeed } from '../../../../lib/hrm/seed.ts';
 import { duplicateFunnel } from '../../../../lib/hrm/funnels.ts';
-import { editorDraft, editorFingerprint, graphErrors, graphWarnings, saveEditor, syncStages } from '../../../../lib/hrm/funnel-editor.ts';
+import { editorDraft, editorFingerprint, finalStageId, graphErrors, graphWarnings, saveEditor, startStageId, syncStages, toggleStageRole } from '../../../../lib/hrm/funnel-editor.ts';
 
 test('старые воронки получают последовательный граф, перестановка и переименование сохраняют связи и координаты', () => {
   const state = createSeed();
@@ -76,6 +76,116 @@ test('архивный этап доступен через статус и не
   stage.archiveStage = false;
   const withoutArchive = syncStages(withArchive, [...draft.stages, stage]);
   assert.ok(graphWarnings(withoutArchive).includes('Недостижим от старта: Новый этап'));
+});
+
+test('удаление последнего этапа сохраняет лидов и поля до создания нового этапа', () => {
+  const state = createSeed();
+  const funnel = state.funnels[0];
+  const draft = editorDraft(funnel);
+  const first = draft.stages[0];
+  const others = draft.stages.slice(1);
+  const single = syncStages(draft, [first]);
+  single.redirects = Object.fromEntries(others.map(stage => [stage.id, first.id]));
+  funnel.bindings.push({ fieldId: 'example', fromStageId: first.id, required: true, enabled: true });
+  const leads = Object.values(state.leads).filter(lead => lead.funnelId === funnel.id);
+  assert.ok(leads.length);
+  saveEditor(state, funnel.id, single, editorFingerprint(funnel));
+
+  const empty = syncStages(editorDraft(funnel), []);
+  empty.redirects[first.id] = '';
+  saveEditor(state, funnel.id, empty, editorFingerprint(funnel));
+  assert.deepEqual(funnel.stages, []);
+  assert.deepEqual(funnel.graph?.nodes, []);
+  assert.equal(funnel.startStageId, '');
+  assert.equal(funnel.bindings.at(-1)?.fromStageId, '');
+  assert.ok(leads.every(lead => lead.stageId === ''));
+
+  const reloaded = editorDraft(JSON.parse(JSON.stringify(funnel)));
+  const newStage = { id: 'replacement', title: 'Замена', order: 0 };
+  saveEditor(state, funnel.id, syncStages(reloaded, [newStage]), editorFingerprint(funnel));
+  assert.equal(funnel.startStageId, newStage.id);
+  assert.equal(funnel.bindings.at(-1)?.fromStageId, newStage.id);
+  assert.ok(leads.every(lead => lead.stageId === newStage.id));
+});
+
+test('назначенные старт и финал сохраняются при перестановке, перезагрузке и дублировании', () => {
+  const state = createSeed();
+  const funnel = state.funnels[0];
+  const draft = editorDraft(funnel);
+  const [first, second] = draft.stages;
+  draft.startStageId = first.id;
+  draft.finalStageId = second.id;
+  saveEditor(state, funnel.id, draft, editorFingerprint(funnel));
+
+  const reopened = editorDraft(JSON.parse(JSON.stringify(funnel)));
+  const reordered = syncStages(reopened, [...reopened.stages].reverse());
+  assert.equal(startStageId(reordered), first.id);
+  assert.equal(finalStageId(reordered), second.id);
+  assert.deepEqual(reordered.graph, draft.graph);
+  saveEditor(state, funnel.id, reordered, editorFingerprint(funnel));
+
+  duplicateFunnel(state, funnel.id);
+  const copy = state.funnels.at(-1)!;
+  assert.equal(copy.startStageId, copy.stages.find(stage => stage.title === first.title)?.id);
+  assert.equal(copy.finalStageId, copy.stages.find(stage => stage.title === second.title)?.id);
+});
+
+test('архивирование снимает роли этапа и сохранение отклоняет второй архив', () => {
+  const state = createSeed();
+  const funnel = state.funnels[0];
+  const draft = editorDraft(funnel);
+  const [first, second] = draft.stages;
+  draft.startStageId = first.id;
+  draft.finalStageId = second.id;
+  const archived = toggleStageRole(draft, first.id, 'archive');
+  assert.equal(startStageId(archived), draft.stages[2].id);
+  assert.equal(finalStageId(archived), second.id);
+  const otherArchive = toggleStageRole(archived, second.id, 'archive');
+  assert.deepEqual(otherArchive.stages.filter(stage => stage.archiveStage).map(stage => stage.id), [second.id]);
+  assert.equal(startStageId(otherArchive), first.id);
+  assert.equal(finalStageId(otherArchive), draft.stages.at(-1)!.id);
+  const restored = toggleStageRole(otherArchive, second.id, 'start');
+  assert.equal(startStageId(restored), second.id);
+  assert.ok(restored.stages.every(stage => !stage.archiveStage));
+  assert.deepEqual(restored.graph, draft.graph);
+  const invalid = syncStages(archived, archived.stages.map(stage => stage.id === second.id ? { ...stage, archiveStage: true } : stage));
+  assert.throws(() => saveEditor(state, funnel.id, invalid, editorFingerprint(funnel)), /только один архивный этап/);
+  assert.throws(() => saveEditor(state, funnel.id, { ...draft, finalStageId: first.id }, editorFingerprint(funnel)), /только одна роль/);
+});
+
+test('единственный этап переключается между всеми ролями, в том числе после сохранения', () => {
+  const state = createSeed();
+  const funnel = state.funnels.find(funnel => funnel.id === 'demo-internships')!;
+  const id = funnel.stages[0].id;
+  const draft = editorDraft(funnel);
+  assert.equal(startStageId(draft), id);
+  assert.equal(finalStageId(draft), undefined);
+
+  const final = toggleStageRole(draft, id, 'final');
+  saveEditor(state, funnel.id, final, editorFingerprint(funnel));
+  const reopened = editorDraft(funnel);
+  assert.equal(startStageId(reopened), undefined);
+  assert.equal(finalStageId(reopened), id);
+  const archive = toggleStageRole(reopened, id, 'archive');
+  assert.equal(archive.stages[0].archiveStage, true);
+  assert.equal(startStageId(archive), undefined);
+  assert.equal(finalStageId(archive), undefined);
+  const start = toggleStageRole(archive, id, 'start');
+  assert.equal(startStageId(start), id);
+  assert.equal(finalStageId(start), undefined);
+  assert.equal(start.stages[0].archiveStage, undefined);
+  for (const [active, role] of [[start, 'start'], [reopened, 'final'], [archive, 'archive']] as const) {
+    const cleared = toggleStageRole(active, id, role);
+    saveEditor(state, funnel.id, cleared, editorFingerprint(funnel));
+    const restored = editorDraft(JSON.parse(JSON.stringify(funnel)));
+    assert.equal(startStageId(restored), undefined);
+    assert.equal(finalStageId(restored), undefined);
+    assert.equal(restored.stages[0].archiveStage, undefined);
+  }
+  duplicateFunnel(state, funnel.id);
+  const copy = editorDraft(state.funnels.at(-1)!);
+  assert.equal(startStageId(copy), undefined);
+  assert.equal(finalStageId(copy), undefined);
 });
 
 test('дублирование воронки создаёт независимый граф с новыми ссылками на этапы', () => {

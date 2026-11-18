@@ -15,7 +15,7 @@ export function FunnelFields({ funnelId }: { funnelId: string }) {
   const funnel = state.funnels.find(item => item.id === funnelId);
   const rows = (funnel?.bindings ?? []).flatMap(binding => {
     const definition = state.definitions[binding.fieldId];
-    return binding.enabled && definition && !definition.retired ? [{ ...definition, required: binding.required, stageTitle: funnel!.stages.find(stage => stage.id === binding.fromStageId)?.title ?? 'Этап удалён' }] : [];
+    return binding.enabled && definition && !definition.retired ? [{ ...definition, required: binding.required, stageTitle: funnel!.stages.find(stage => stage.id === binding.fromStageId)?.title ?? (binding.fromStageId ? 'Этап удалён' : 'Без этапа') }] : [];
   }).filter(field => field.label.toLocaleLowerCase('ru-RU').includes(query.trim().toLocaleLowerCase('ru-RU')));
   type Row = (typeof rows)[number];
   const columns: ColumnDef<Row>[] = [

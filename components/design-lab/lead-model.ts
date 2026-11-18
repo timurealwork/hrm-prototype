@@ -116,7 +116,9 @@ export function applyLeadAction(state: HrmState, input: ActionInput) {
     let after = { ...before };
     if (input.kind === 'stage' || input.kind === 'restore') {
       const funnel = state.funnels.find(f => f.id === record.funnelId)!;
-      const result = prepareLeadStageChange(state, before, input.kind === 'restore' ? before.previous || funnel.stages[0].title : input.value);
+      if (!funnel.stages.length) { failures.push(`${before.name}: Сначала добавьте этап в воронку.`); continue; }
+      const restoreStage = funnel.stages.find(stage => stage.title === before.previous) ?? funnel.stages[0];
+      const result = prepareLeadStageChange(state, before, input.kind === 'restore' ? restoreStage.title : input.value);
       if (result.error) { failures.push(`${before.name}: ${result.error}`); continue; }
       after = result.lead;
     } else if (input.kind === 'owner') after.owner = input.value;

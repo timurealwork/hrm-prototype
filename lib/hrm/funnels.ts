@@ -87,7 +87,8 @@ export function duplicateFunnel(state: HrmState, sourceId: string) {
     title: source.title.slice(0, FUNNEL_TITLE_LIMIT - suffix.length).trimEnd() + suffix,
     createdAt: now, updatedAt: now, draft: true, archived: false,
     kind: isEmploymentFunnel(source) ? 'employment' : undefined,
-    startStageId: stageIds.get(source.startStageId)!,
+    startStageId: source.startStageId ? stageIds.get(source.startStageId)! : '',
+    finalStageId: source.finalStageId ? stageIds.get(source.finalStageId) : source.finalStageId,
     stages: source.stages.map(stage => ({ ...stage, id: stageIds.get(stage.id)! })),
     automations: source.automations?.map(process => cloneAutomation(process, stageIds, fieldIds)),
     graph: source.graph ? {

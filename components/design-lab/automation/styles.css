@@ -88,7 +88,6 @@
 .alabuga-lab .bp-canvas .react-flow__edge-text {
   font-size: calc(var(--typography-body-b3-font-size) * 1px);
 }
-.alabuga-lab .bp-validation,
 .alabuga-lab .bp-live-inspect {
   flex-shrink: 0;
   display: flex;
@@ -100,22 +99,26 @@
   min-block-size: 0;
 }
 .alabuga-lab .bp-validation {
-  background: var(--background-danger-light-default);
+  flex-shrink: 0;
+  padding: var(--generic-spacing-2) var(--generic-spacing-5);
+  border-block-start: var(--generic-spacing-05) solid var(--line-basic-generic);
+  background: var(--background-basic-generic);
 }
 .alabuga-lab .bp-live-inspect {
   background: var(--background-info-light-default);
 }
 .alabuga-lab .bp-issue-list {
-  display: flex;
-  flex-direction: column;
-  max-block-size: calc(var(--generic-spacing-20) * 3);
-  overflow-y: auto;
-  align-items: stretch;
-  min-height: 0;
+  max-block-size: min(25dvh, calc(var(--generic-spacing-20) * 3));
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: var(--generic-spacing-2) 0 0;
+  padding: 0;
+  list-style: none;
 }
-.alabuga-lab .bp-issue-list > button {
+.alabuga-lab .bp-issue-list button {
+  width: 100%;
+  min-height: var(--size-btn-xs-h);
   justify-content: flex-start;
-  flex-shrink: 0;
   white-space: normal;
   text-align: start;
   height: auto;

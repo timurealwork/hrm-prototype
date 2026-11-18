@@ -2,7 +2,6 @@
 
 import { useEffect, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
-import { ProtoBar } from '@/components/develop/proto-bar';
 import { ProtoDeviceProvider, useProtoDevice } from '@/components/develop/proto-device';
 import { cn } from '@/lib/cn';
 
@@ -32,7 +31,6 @@ function Shell({ children }: { children: ReactNode }) {
 
   return <div className={cn('min-h-dvh bg-background text-foreground', mobile && 'bg-muted/50')}>
     <ProtoTitle />
-    <ProtoBar />
     {mobile ? (
       <div className="flex justify-center px-3 py-4 sm:px-6 sm:py-6">
         <div

@@ -39,6 +39,7 @@ export function importProjection(state: HrmState, after: Record<string, unknown>
   let record = state.leads[Number(after.id)];
   if (!record) {
     const f = state.funnels.find(f => f.title === after.process); if (!f) throw new Error('Воронка не найдена.');
+    if (!f.startStageId) throw new Error('Добавьте этап в воронку перед созданием лида.');
     const id = Number(after.id); state.nextId = Math.max(state.nextId, id + 1); state.candidates[id] = { id, values: {} };
     record = { id, candidateId: id, funnelId: f.id, stageId: f.startStageId, owner: String(after.owner ?? ''), created: String(after.created ?? new Date().toISOString()), active: true, archived: false, technical: false, previous: '', reason: '', values: {} }; state.leads[id] = record;
     if (isEmploymentFunnel(f)) for (const [key, value] of Object.entries(makeEmployment(after as unknown as Lead))) if (key !== 'stage') record.values[idForKey(key)] = { value };

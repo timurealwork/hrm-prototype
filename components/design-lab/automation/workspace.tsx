@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -12,6 +12,8 @@ import {
   IconButton,
   BlockVariant,
   Color,
+  Counter,
+  CounterVariant,
   FieldHint,
   Input,
   SearchAutocomplete,
@@ -149,6 +151,7 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
   );
   const [selected, setSelected] = useState<Selected>(null);
   const [showIssues, setShowIssues] = useState(false);
+  const issuesPanelId = useId();
   const [showJson, setShowJson] = useState(false);
   const [showSimulation, setShowSimulation] = useState(false);
   const [run, setRun] = useState<Simulation | null>(null);
@@ -335,7 +338,6 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
     }
   }
   function publish() {
-    setShowIssues(true);
     try {
       let published: Automation | undefined;
       transact(next => { published = publishAutomation(next, funnel.id, process, expected.current); });
@@ -368,7 +370,6 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
   }
   const deleteCopy = pendingDelete ? describeDeleteIntent(process, pendingDelete) : null;
   function start(lead: TestLead, event: SimulationEvent) {
-    setShowIssues(true);
     if (issues.length) {
       showNotice('Исправьте ошибки схемы перед запуском.', 'error');
       if (issues[0].nodeId) focusNode(issues[0].nodeId);
@@ -420,8 +421,10 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
     setLiveRunId(id);
     setShowRuns(false);
   }
+  const standalone = toolbarHost === undefined;
   const toolbar = <div className="bp-header-save" aria-label="Действия автоматизации">
-          <Text className="bp-save-status" variant="c2"><CheckCircle2 size={16} aria-hidden="true" />{dirty ? 'Есть изменения' : 'Сохранено'}</Text>
+          <Text className="bp-save-status" variant={TextVariant.B3}><CheckCircle2 size={16} aria-hidden="true" />{dirty ? 'Есть изменения' : 'Сохранено'}</Text>
+          {standalone && <>
           <Button
             size={Size.Sm}
             type={Type.Flat}
@@ -442,14 +445,15 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
             title="Журнал запусков"
             onClick={() => setShowRuns(true)}
           />
+          </>}
           <ButtonDrop iconOnly size={Size.Sm} type={Type.Flat} color={Color.Secondary} aria-label="Инструменты процесса" items={[
-            { value: 'processes', label: 'Процессы и название', disabled: locked, onClick: () => setShowProcesses(true) },
+            ...(standalone ? [{ value: 'processes', label: 'Процессы и название', disabled: locked, onClick: () => setShowProcesses(true) }] : []),
             {
               value: 'validate',
               label: liveRun ? 'Проверить черновик (журнал)' : 'Проверить схему',
               disabled: !!liveRun,
               onClick: () => {
-                setShowIssues(true);
+                setShowIssues(issues.length > 0);
                 if (!issues.length) showNotice('Ошибок настройки не найдено.', 'success');
               },
             },
@@ -460,7 +464,7 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
         </div>;
   return (
     <div className="bp-workspace">
-      {toolbarHost === undefined ? <header className="bp-header">{toolbar}</header> : active && toolbarHost && createPortal(toolbar, toolbarHost)}
+      {standalone ? <header className="bp-header">{toolbar}</header> : active && toolbarHost && createPortal(toolbar, toolbarHost)}
       <div className="bp-editor-layout bp-automation-layout">
         <div className="bp-floating-tools" aria-label="Инструменты конструктора">
           <div className="bp-history-tools lab-canvas-tools">
@@ -708,31 +712,6 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
           </div>
         </section>
       )}
-      {showIssues && !liveRun && issues.length > 0 && (
-        <section className="bp-validation" aria-label="Ошибки схемы">
-          <div className="bp-row bp-section-title">
-            <Text weight="bold">Исправьте перед запуском · {issues.length}</Text>
-            <Button size={Size.Xs} type={Type.Flat} onClick={() => setShowIssues(false)}>
-              Скрыть
-            </Button>
-          </div>
-          <div className="bp-issue-list">
-            {issues.map((issue, index) => (
-              <Button
-                key={index}
-                size={Size.Sm}
-                type={Type.Flat}
-                onClick={() => {
-                  if (issue.nodeId) focusNode(issue.nodeId);
-                  else if (issue.edgeId) setSelected({ kind: 'edge', id: issue.edgeId });
-                }}
-              >
-                {issue.message}
-              </Button>
-            ))}
-          </div>
-        </section>
-      )}
       {showSimulation && !liveRun && (
         <SimulationPanel
           key={process.id}
@@ -765,6 +744,28 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
           onFocus={focusNode}
           onClose={closeSimulation}
         />
+      )}
+      {!liveRun && issues.length > 0 && (
+        <div className="bp-validation">
+          <Button size={Size.Xs} type={Type.Flat} color={Color.Secondary}
+            aria-expanded={showIssues} aria-controls={issuesPanelId} onClick={() => setShowIssues(open => !open)}>
+            Ошибки схемы <Counter count={issues.length} size={Size.Xs} variant={CounterVariant.Neutral} />
+          </Button>
+          <section id={issuesPanelId} aria-label="Ошибки схемы" hidden={!showIssues}>
+            <ul className="bp-issue-list">
+              {issues.map((issue, index) => (
+                <li key={index}>
+                  {issue.nodeId || issue.edgeId ? (
+                    <Button size={Size.Xs} type={Type.Flat} color={Color.Secondary} onClick={() => {
+                      if (issue.nodeId) focusNode(issue.nodeId);
+                      else if (issue.edgeId) setSelected({ kind: 'edge', id: issue.edgeId });
+                    }}>{issue.message}</Button>
+                  ) : <Text variant={TextVariant.B3}>{issue.message}</Text>}
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
       )}
       {showJson && (
         <Modal open size={Size.Md} title="Структура процесса" onOpenChange={(open) => setShowJson(open)}>

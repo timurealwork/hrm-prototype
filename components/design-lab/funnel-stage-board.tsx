@@ -165,7 +165,7 @@ export function FunnelStageBoard({ stages, leadCounts, editingId, onPreviewRenam
             { value: 'add-before', label: 'Добавить этап слева', icon: Plus, onClick: () => onAdd(index) },
             { value: 'left', label: 'Переместить влево', icon: ArrowLeft, disabled: index === 0, onClick: () => onMove(stage.id, index - 1) },
             { value: 'right', label: 'Переместить вправо', icon: ArrowRight, disabled: index === stages.length - 1, onClick: () => onMove(stage.id, index + 1) },
-            { value: 'delete', label: 'Удалить этап', icon: Trash2, disabled: stages.length === 1, onClick: () => onDelete(stage.id) },
+            { value: 'delete', label: 'Удалить этап', icon: Trash2, onClick: () => onDelete(stage.id) },
           ]} /></>}>
         </KanbanColumn>
         {inserter(index + 1)}

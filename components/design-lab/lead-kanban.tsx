@@ -79,6 +79,9 @@ export function LeadKanban({ leads, stages, onOpen, onCreate, startStageId, rowA
     } catch (cause) { setError((cause as Error).message); }
   }
   const columns = [...stages].sort((a, b) => a.order - b.order);
+  if (!columns.length && leads.some(lead => !lead.archived)) {
+    columns.push({ id: '', title: 'Без этапа', order: 0 });
+  }
   if (!columns.some(stage => stage.archiveStage) && leads.some(lead => lead.archived)) {
     columns.push({ id: '__archive', title: 'Архив', order: Infinity });
   }
@@ -88,23 +91,23 @@ export function LeadKanban({ leads, stages, onOpen, onCreate, startStageId, rowA
     <div className="lab-kanban" aria-label="Канбан лидов">
       {columns.map((stage, index) => {
         const archive = stage.archiveStage || stage.id === '__archive';
-        const items = leads.filter(lead => lead.archived ? archive : lead.stage === stage.title);
+        const items = leads.filter(lead => lead.archived ? archive : lead.stage === (stage.id ? stage.title : ''));
         const accent = stageAccent(stage.color, index);
         return <KanbanColumn key={stage.id} aria-label={`${stage.title}: ${items.length}`}
           title={stage.title} accent={accent} data-drop-target={dropTarget === stage.id || undefined}
           trailing={<><Counter count={items.length} size={Size.Sm} variant={CounterVariant.Neutral} className="lab-preset-counter lab-kanban-column-count" />
-            {stage.id === startStageId && <IconButton icon={Plus} size={Size.Sm}
+            {stage.id && stage.id === startStageId && <IconButton icon={Plus} size={Size.Sm}
               type="ghost" color={Color.Inverse} scaling={false} className="lab-kanban-add"
               aria-label={`Создать лида: ${stage.title}`} onClick={onCreate} />}</>}
           onDragOver={event => {
-            if (dragged === null || archive) return;
+            if (dragged === null || archive || !stage.id) return;
             event.preventDefault(); event.dataTransfer.dropEffect = 'move'; setDropTarget(stage.id);
           }} onDragLeave={event => {
             if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropTarget(null);
           }} onDrop={event => {
             event.preventDefault();
             const lead = leads.find(item => item.id === dragged);
-            if (lead && !lead.archived && !archive && lead.stage !== stage.title) move(lead.id, stage.title);
+            if (lead && !lead.archived && !archive && stage.id && lead.stage !== stage.title) move(lead.id, stage.title);
             finishDrag(null);
           }}>
             {items.map(lead => <LeadCard key={lead.id} lead={lead} actions={rowActions(lead)}

@@ -1,5 +1,9 @@
-@import 'tailwindcss';
+@import 'tailwindcss' source(none);
 @import './theme-fallbacks.css';
+
+@source '.';
+@source '../components';
+@source '../lib';
 
 @custom-variant dark (&:is(.dark *));
 

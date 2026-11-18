@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pencil } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -12,7 +12,7 @@ import { AutomationWorkspace } from './automation/workspace';
 import { FunnelEditor } from './funnel-editor';
 import { FunnelFields } from './funnel-fields';
 import { FunnelDetailsDialog } from './funnel-details-dialog';
-import { funnelEditorHref, LAB_FUNNELS } from './navigation';
+import { LAB_FUNNELS } from './navigation';
 import './funnel-builder.css';
 
 const tabs = [
@@ -26,6 +26,10 @@ export function FunnelBuilder({ id }: { id: string }) {
   const { state } = useHrm();
   const router = useRouter();
   const params = useSearchParams();
+  const requestedTab = params.get('tab');
+  const tab = tabs.find(item => item.value === requestedTab)?.value ?? 'stages';
+  const automationActive = tab === 'automation';
+  const [visitedAutomation, setVisitedAutomation] = useState(automationActive);
   const [stagesDirty, setStagesDirty] = useState(false);
   const [automationDirty, setAutomationDirty] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -37,12 +41,15 @@ export function FunnelBuilder({ id }: { id: string }) {
     else router.replace(LAB_FUNNELS);
   }, [stagesDirty, automationDirty, router]);
   useInsidePageBack(back);
+  useEffect(() => {
+    if (automationActive) setVisitedAutomation(true);
+  }, [automationActive]);
   const funnel = funnelCatalog(state).find(item => item.id === id);
-  const tab = tabs.some(tab => tab.value === params.get('tab')) ? params.get('tab')! : 'stages';
   if (!funnel) return <Alert title="Воронка не найдена" type={Color.Warning} />;
   function selectTab(value: string) {
-    const next = new URLSearchParams(params.toString()); next.set('tab', value);
-    router.replace(`${funnelEditorHref(id)}?${next}`, { scroll: false });
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', value);
+    window.history.replaceState(null, '', url);
   }
   return <div className="lab-workspace lab-workspace-kanban fb-builder" data-automation={tab === 'automation'}>
     <div className="fb-topbar">
@@ -53,13 +60,13 @@ export function FunnelBuilder({ id }: { id: string }) {
       </div>
     </div>
     <div className="fb-panel" role="tabpanel" aria-label="Этапы воронки" hidden={tab !== 'stages' && tab !== 'graph' && tab !== 'tunnels'}>
-      <FunnelEditor id={id} embedded view={tab === 'tunnels' ? 'tunnels' : tab === 'graph' ? 'graph' : 'stages'} onRequestStages={() => selectTab('stages')} onSettings={tab === 'stages' ? () => setSettings(true) : undefined} toolbarHost={toolbarHost} onDirtyChange={setStagesDirty} />
+      <FunnelEditor id={id} embedded view={tab === 'tunnels' ? 'tunnels' : tab === 'graph' ? 'graph' : 'stages'} onSettings={tab === 'stages' ? () => setSettings(true) : undefined} toolbarHost={toolbarHost} onDirtyChange={setStagesDirty} />
     </div>
     <div className="fb-panel" role="tabpanel" aria-label="Поля воронки" hidden={tab !== 'fields'}>
       <FunnelFields funnelId={id} />
     </div>
     <div className="fb-panel" role="tabpanel" aria-label="Автоматизация воронки" hidden={tab !== 'automation'}>
-      <AutomationWorkspace funnelId={id} processId={params.get('process') || undefined} active={tab === 'automation'} onDirtyChange={setAutomationDirty} toolbarHost={automationToolbarHost} />
+      {(automationActive || visitedAutomation) && <AutomationWorkspace funnelId={id} processId={params.get('process') || undefined} active={automationActive} onDirtyChange={setAutomationDirty} toolbarHost={automationToolbarHost} />}
     </div>
     {settings && <FunnelDetailsDialog funnel={funnel} initialProject={funnel.programId} onClose={() => setSettings(false)} onSaved={() => setSettings(false)} />}
     {leaving && (

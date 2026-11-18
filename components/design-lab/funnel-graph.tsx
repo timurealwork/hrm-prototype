@@ -6,9 +6,9 @@ import {
   ReactFlow, applyNodeChanges, getBezierPath, useNodeConnections, useStore, type Connection, type Edge, type EdgeProps,
   type Node, type NodeProps, type ReactFlowInstance,
 } from '@xyflow/react';
-import { AccordionBlock, alertController, BlockVariant, Button, Label, Color, IconButton, Input, ListItem, Modal, Size, Switcher, Text, TextColor, TextShade, TextVariant, TextWeight, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { AccordionBlock, alertController, BlockVariant, Button, Chips, Label, Color, Counter, CounterVariant, IconButton, Input, ListItem, Modal, Size, Text, TextColor, TextShade, TextVariant, TextWeight, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { Trash2, Waypoints } from 'lucide-react';
-import { finalStageId, graphErrors, graphWarnings, type EditorDraft } from '@/lib/hrm/funnel-editor';
+import { finalStageId, graphErrors, graphWarnings, stageTitleError, startStageId, toggleStageRole, type EditorDraft, type StageRole } from '@/lib/hrm/funnel-editor';
 import type { ProcessEdge, ProcessGraph, StageDefinition } from '@/lib/hrm/model';
 import {
   advanceFocusFitPlan,
@@ -29,6 +29,12 @@ import './canvas/canvas-surface.css';
 type StageNode = Node<{ stage: StageDefinition; accent: string; start: boolean; final: boolean; automationCount?: number }, 'stage'>;
 type ArcEdge = Edge<{ offsetIndex: number; title: string; showLabel: boolean }, 'transition-arc'>;
 type Selection = { kind: 'node' | 'edge'; id: string } | null;
+const stageRoles = {
+  start: { title: 'Старт', color: Color.Positive },
+  final: { title: 'Финал', color: Color.Brand },
+  archive: { title: 'Архив', color: Color.Warning },
+};
+const stageRoleOptions: StageRole[] = ['start', 'final', 'archive'];
 
 function readViewportRect(element: Element | null): ViewportRect | null {
   if (!element || !(element instanceof HTMLElement)) return null;
@@ -46,9 +52,9 @@ function StageNodeView({ id, data, selected }: NodeProps<StageNode>) {
     leading={<span className="lab-kanban-stage-icon" style={{ background: data.accent }} aria-hidden="true" />}
     selected={selected}
     actions={<>
-      {data.start && <Label size={Size.Xs} type={Type.Flat} color={Color.Positive}>Старт</Label>}
-      {data.final && <Label size={Size.Xs} type={Type.Flat} color={Color.Brand}>Финал</Label>}
-      {data.stage.archiveStage && <Label size={Size.Xs} type={Type.Flat} color={Color.Warning}>Архивный</Label>}
+      {data.start && <Label size={Size.Xs} type={Type.Flat} color={stageRoles.start.color}>{stageRoles.start.title}</Label>}
+      {data.final && <Label size={Size.Xs} type={Type.Flat} color={stageRoles.final.color}>{stageRoles.final.title}</Label>}
+      {data.stage.archiveStage && <Label size={Size.Xs} type={Type.Flat} color={stageRoles.archive.color}>{stageRoles.archive.title}</Label>}
     </>}
     meta={data.automationCount ? <Text variant={TextVariant.C2}>Автоматизаций: {data.automationCount}</Text> : undefined}
     inputs={[{ id: 'target', title: 'I1', handle: <Handle key="target" type="target" id="target" position={Position.Left} isConnectableStart={false} data-connected={connections.some(connection => connection.target === id)} aria-label={`Вход в этап ${data.stage.title}`} /> }]}
@@ -132,10 +138,12 @@ function showGraphError(message: string) {
   alertController.show({ message, type: 'error', duration: 5000, closable: true });
 }
 
-export function FunnelGraph({ draft, onChange, onPendingChange }: {
-  draft: EditorDraft; onChange: (next: EditorDraft) => void; onEditStage: (stage: StageDefinition) => void; onPendingChange: (pending: boolean) => void;
+export function FunnelGraph({ draft, leadCounts, onChange, onAddStage, onDeleteStage, onPendingChange }: {
+  draft: EditorDraft; leadCounts: Record<string, number>; onChange: (next: EditorDraft) => void;
+  onAddStage: () => string; onDeleteStage: (id: string) => void; onPendingChange: (pending: boolean) => void;
 }) {
   const surface = useRef<HTMLDivElement>(null);
+  const stageList = useRef<HTMLDivElement>(null);
   const [unit, setUnit] = useState<number | null>(null);
   const [instance, setInstance] = useState<ReactFlowInstance<StageNode, ArcEdge> | null>(null);
   const [selection, setSelection] = useState<Selection>(null);
@@ -169,17 +177,18 @@ export function FunnelGraph({ draft, onChange, onPendingChange }: {
   const stageAccents = useMemo(() => new Map(draft.stages.map((stage, index) =>
     [stage.id, stageAccent(stage.color, index)]
   )), [draft.stages]);
-  const finalId = finalStageId(draft.stages);
+  const startId = startStageId(draft);
+  const finalId = finalStageId(draft);
   const nodesFromState = useMemo<StageNode[]>(() => unit ? draft.graph.nodes.map(node => ({
     id: node.id, type: 'stage', position: { x: node.x * unit, y: node.y * unit },
     selected: selection?.kind === 'node' && selection.id === node.id,
     data: {
       stage: draft.stages.find(stage => stage.id === node.stageId)!,
       accent: stageAccents.get(node.stageId) ?? stageAccent('generic', 0),
-      start: node.stageId === draft.stages[0]?.id,
+      start: node.stageId === startId,
       final: node.stageId === finalId,
     },
-  })) : [], [draft.graph.nodes, draft.stages, stageAccents, finalId, unit, selection]);
+  })) : [], [draft.graph.nodes, draft.stages, stageAccents, startId, finalId, unit, selection]);
   const [nodes, setNodes] = useState<StageNode[]>([]);
   const nodesRef = useRef(nodes);
   useEffect(() => { nodesRef.current = nodesFromState; setNodes(nodesFromState); }, [nodesFromState]);
@@ -192,7 +201,11 @@ export function FunnelGraph({ draft, onChange, onPendingChange }: {
   }), [draft, selection, showLabels]);
   const selectedNode = draft.graph.nodes.find(node => selection?.kind === 'node' && node.id === selection.id);
   const selectedStage = draft.stages.find(stage => stage.id === selectedNode?.stageId);
-  const archiveStage = draft.stages.find(stage => stage.archiveStage);
+  const titleError = selectedStage && stageTitleError(selectedStage, draft.stages);
+  const selectedRole = !selectedStage ? undefined
+    : selectedStage.archiveStage ? 'archive'
+    : selectedStage.id === startId ? 'start'
+    : selectedStage.id === finalId ? 'final' : undefined;
   const selectedEdge = draft.graph.edges.find(edge => selection?.kind === 'edge' && edge.id === selection.id);
   useEffect(() => {
     if (!instance || !focus) return;
@@ -232,16 +245,20 @@ export function FunnelGraph({ draft, onChange, onPendingChange }: {
   }
   function selectStage(id: string) {
     setSelection({ kind: 'node', id });
-
     setFocus({ id, nonce: Date.now() });
+  }
+  function addStage() {
+    const id = onAddStage();
+    setSelection(null);
+    setFocus({ id, nonce: Date.now() });
+    requestAnimationFrame(() => stageList.current?.lastElementChild?.scrollIntoView({ block: 'nearest' }));
   }
   function fitVisible() {
     const frame = measureFrame();
     if (!instance || !frame.ready) return;
     void instance.fitView({ padding: frame.padding });
   }
-  const outgoing = selectedNode ? draft.graph.edges.filter(edge => edge.source === selectedNode.id).length : 0;
-  const incoming = selectedNode ? draft.graph.edges.filter(edge => edge.target === selectedNode.id).length : 0;
+  const hasStageLinks = selectedNode && draft.graph.edges.some(edge => edge.source === selectedNode.id || edge.target === selectedNode.id);
   const stageOptions = draft.graph.nodes.map(node => ({ value: node.id, label: draft.stages.find(stage => stage.id === node.stageId)?.title ?? node.id }));
   const warnings = graphWarnings(draft);
   const warningKey = warnings.join('\n');
@@ -249,7 +266,9 @@ export function FunnelGraph({ draft, onChange, onPendingChange }: {
   const labelToggle = showLabels ? 'Скрыть названия связей' : 'Показать названия связей';
   return <div className="fe-graph" role="tabpanel" aria-label="Бизнес-процесс">
     <div className="bp-editor-layout">
-      <EditorPanel side="left" title="Этапы">
+      <EditorPanel side="left" title="Этапы" footer={
+        <Button size={Size.Sm} type={Type.Fill} color={Color.Brand} onClick={addStage}>Добавить</Button>
+      }>
         <div className="fe-stage-sidebar">
           {warnings.length > 0 && (warningsHidden ? (
             <Button size={Size.Xs} type={Type.Ghost} color={Color.Secondary} onClick={() => setHiddenWarningKey(null)}>
@@ -269,13 +288,14 @@ export function FunnelGraph({ draft, onChange, onPendingChange }: {
               {warnings.map((warning, index) => <Text key={`${index}:${warning}`} variant={TextVariant.B2} color={TextColor.Warning}>{warning}</Text>)}
             </AccordionBlock>
           ))}
-          <div className="bp-editor-list">
+          <div className="bp-editor-list" ref={stageList}>
             {draft.graph.nodes.map(node => {
               const stage = draft.stages.find(item => item.id === node.stageId);
               const title = stage?.title ?? 'Этап';
-              const isStart = node.stageId === draft.stages[0]?.id;
-              const isFinal = node.stageId === finalId;
-              const isArchive = stage?.archiveStage;
+              const role = stage?.archiveStage ? stageRoles.archive
+                : node.stageId === startId ? stageRoles.start
+                : node.stageId === finalId ? stageRoles.final : undefined;
+              const count = leadCounts[node.stageId] ?? 0;
               return <ListItem
                 key={node.id}
                 className="bp-editor-choice"
@@ -283,11 +303,10 @@ export function FunnelGraph({ draft, onChange, onPendingChange }: {
                 title={title}
                 selected={selection?.kind === 'node' && selection.id === node.id}
                 leading={<span className="lab-kanban-stage-icon" style={{ background: stageAccents.get(node.stageId) }} aria-hidden="true" />}
-                suffix={isStart || isFinal || isArchive ? <span className="fe-stage-role-labels">
-                  {isStart && <Label size={Size.Xs} type={Type.Flat} color={Color.Positive}>Старт</Label>}
-                  {isArchive && <Label size={Size.Xs} type={Type.Flat} color={Color.Warning}>Архив</Label>}
-                  {isFinal && <Label size={Size.Xs} type={Type.Flat} color={Color.Brand}>Финал</Label>}
-                </span> : undefined}
+                suffix={<span className="fe-stage-list-suffix">
+                  {role && <Label className="fe-stage-list-role" size={Size.Xs} type={Type.Flat} color={role.color}>{role.title}</Label>}
+                  <Counter size={Size.Sm} variant={CounterVariant.Neutral} count={count} title={`Лидов: ${count}`} />
+                </span>}
                 onClick={() => selectStage(node.id)}
               />;
             })}
@@ -350,32 +369,33 @@ export function FunnelGraph({ draft, onChange, onPendingChange }: {
         </ReactFlow>}
       </div>
       {(selectedStage || selectedEdge) && (
-        <EditorPanel side="right" title={selectedEdge ? 'Переход' : selectedStage?.title ?? 'Этап'}
-          actions={selectedEdge ? <IconButton icon={Trash2} size={Size.Sm} type={Type.Ghost} color={Color.Danger}
-            aria-label="Удалить переход" title="Удалить переход" onClick={() => setDeleting('edge')} /> : undefined}
+        <EditorPanel side="right" title={selectedEdge ? 'Переход' : selectedStage?.title.trim() || 'Этап'}
+          actions={selectedStage ? <IconButton className="fe-delete-stage" icon={Trash2} size={Size.Sm} type={Type.Flat} color={Color.Danger}
+            aria-label="Удалить этап" title="Удалить этап" onClick={() => onDeleteStage(selectedStage.id)} />
+            : <IconButton icon={Trash2} size={Size.Sm} type={Type.Ghost} color={Color.Danger}
+              aria-label="Удалить переход" title="Удалить переход" onClick={() => setDeleting('edge')} />}
+          footer={selectedStage && <Button size={Size.Sm} type={Type.Flat} color={Color.Danger}
+            disabled={!hasStageLinks} onClick={() => setDeleting('stage-links')}>Сбросить связи этапа</Button>}
           leading={selectedStage ? <span className="lab-kanban-stage-icon" style={{ background: stageAccents.get(selectedStage.id) }} aria-hidden="true" /> : undefined}>
           {selectedStage ? <div className="fe-inspector">
             <div className="fe-inspector-fields">
-              <label className="fe-row">
-                <Switcher size={Size.Sm}
-                  checked={!!selectedStage.archiveStage}
-                  disabled={!!archiveStage && archiveStage.id !== selectedStage.id}
-                  onChange={event => {
-                    const archiveStage = event.currentTarget.checked || undefined;
-                    onChange({
-                      ...draft,
-                      stages: draft.stages.map(stage => stage.id === selectedStage.id ? { ...stage, archiveStage } : stage),
-                    });
-                  }} />
-                <Text variant={TextVariant.B2}>Архивный этап</Text>
-              </label>
+              <Input size={Size.Sm} label="Название этапа" value={selectedStage.title} maxLength={100}
+                required error={!!titleError} hintError={titleError}
+                onChange={event => {
+                  const title = event.currentTarget.value;
+                  onChange({ ...draft, stages: draft.stages.map(stage => stage.id === selectedStage.id ? { ...stage, title } : stage) });
+                }} />
+              <div className="fe-row fe-stage-roles" role="group" aria-label="Роли этапа">
+                {stageRoleOptions.map(role => (
+                  <Chips key={role} className="fe-stage-role-chip br-sm" size={Size.Xs} selected={selectedRole === role}
+                    onClick={() => onChange(toggleStageRole(draft, selectedStage.id, role))}>
+                    <Label className="fe-stage-role-chip-label" size={Size.Xs} type={Type.Flat} color={stageRoles[role].color}>{stageRoles[role].title}</Label>
+                  </Chips>
+                ))}
+              </div>
               {selectedStage.archiveStage && <Text variant={TextVariant.B3} shade={TextShade.Secondary}>
                 Лида можно перевести сюда с любого этапа через смену статуса.
               </Text>}
-              {archiveStage && archiveStage.id !== selectedStage.id && <Text variant={TextVariant.B3} shade={TextShade.Secondary}>
-                Архивный этап уже выбран — «{archiveStage.title}».
-              </Text>}
-              <Button size={Size.Sm} type={Type.Ghost} color={Color.Danger} disabled={!incoming && !outgoing} onClick={() => setDeleting('stage-links')}>Сбросить связи этапа</Button>
             </div>
           </div> : selectedEdge ? <EdgeSettings key={JSON.stringify(selectedEdge)} edge={selectedEdge} options={stageOptions} onSave={edge => update({ ...draft.graph, edges: draft.graph.edges.map(item => item.id === edge.id ? edge : item) })} /> : null}
         </EditorPanel>

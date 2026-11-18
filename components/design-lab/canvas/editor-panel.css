@@ -75,6 +75,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+.alabuga-lab .bp-editor-panel-footer { flex-shrink: 0; }
 .alabuga-lab .bp-editor-panel :is(input, textarea) { min-width: 0; }
 .alabuga-lab .bp-editor-layout:has(.bp-editor-panel-right) .bp-floating-tools,
 .alabuga-lab .bp-editor-layout:has(.bp-editor-panel-right) .react-flow__panel.bottom.right {

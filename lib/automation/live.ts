@@ -19,14 +19,20 @@ function leadContext(state: HrmState, lead: LeadRecord): TestLead {
 }
 export function domainChanges(before: HrmState, after: HrmState, origin: Pick<SimulationEvent, 'source' | 'sourceRunId' | 'sourceNodeId'> = { source: 'manual' }): { leadId: number; event: SimulationEvent }[] {
   const result: { leadId: number; event: SimulationEvent }[] = [];
+  const fieldsByFunnel = new Map<string, ReturnType<typeof processFields>>();
   const at = new Date().toISOString();
   for (const lead of Object.values(after.leads)) {
     if (!lead.active || lead.technical) continue;
     const old = before.leads[lead.id];
     if (!old) { result.push({ leadId: lead.id, event: { kind: 'lead-created', field: '', at, ...origin } }); continue; }
-    if (old.stageId !== lead.stageId) result.push({ leadId: lead.id, event: { kind: 'stage-changed', field: 'stage', at, fromStageId: old.stageId, toStageId: lead.stageId, ...origin } });
+    if (lead.stageId && old.stageId !== lead.stageId) result.push({ leadId: lead.id, event: { kind: 'stage-changed', field: 'stage', at, fromStageId: old.stageId, toStageId: lead.stageId, ...origin } });
     if (!old.active) continue;
-    for (const field of processFields(after, lead.funnelId).filter(field => field.value !== 'stage')) {
+    let fields = fieldsByFunnel.get(lead.funnelId);
+    if (!fields) {
+      fields = processFields(after, lead.funnelId).filter(field => field.value !== 'stage');
+      fieldsByFunnel.set(lead.funnelId, fields);
+    }
+    for (const field of fields) {
       const oldValue = readField(before, old, field.value), newValue = readField(after, lead, field.value);
       if (!sameFieldValue(oldValue, newValue, field)) {
         result.push({ leadId: lead.id, event: { kind: 'field-changed', field: field.value, at, oldValue: structuredClone(oldValue), newValue: structuredClone(newValue), ...origin } });
@@ -169,8 +175,8 @@ export function reconcileAutomations(before: HrmState, state: HrmState, detectCh
       }
     }
     for (const record of Object.values(state.runs)) {
+      if (record.simulation.status !== 'running' && record.simulation.status !== 'waiting') continue;
       let run = unpackRun(record);
-      if (!['running', 'waiting'].includes(run.status)) continue;
       run.clock = Date.now();
       const lead = state.leads[record.leadId];
       try {

@@ -6,7 +6,7 @@ import { packWorkspace, restoreSeedEvents } from '@/lib/hrm/storage';
 import { assertInvariants } from '@/lib/hrm/commands';
 import type { HrmState } from '@/lib/hrm/model';
 import { reconcileAutomations } from '@/lib/automation/live';
-type Store = { get: () => HrmState; subscribe: (fn: () => void) => () => void; transact: (recipe: (s: HrmState) => void, options?: { undo?: boolean }) => void; hydrate: () => void; ready: boolean; error: string };
+type Store = { get: () => HrmState; subscribe: (fn: () => void) => () => void; transact: (recipe: (s: HrmState) => void, options?: { undo?: boolean }) => void; hydrate: (fromStorageEvent?: boolean) => void; ready: boolean; error: string };
 function createStore(): Store {
   let state = createSeed(); const listeners = new Set<() => void>(); const emit = () => listeners.forEach(fn => fn());
   const store: Store = {
@@ -19,14 +19,51 @@ function createStore(): Store {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(packWorkspace(next))); } catch { throw new Error('Не удалось сохранить данные в браузере. Освободите место и повторите действие.'); }
       state = next; emit();
     },
-    hydrate: () => { try { state = migrateLegacy(key => key === STORAGE_KEY ? localStorage.getItem(key) : sessionStorage.getItem(key)); restoreSeedEvents(state); reconcileAutomations(state, state, false); assertInvariants(state); localStorage.setItem(STORAGE_KEY, JSON.stringify(packWorkspace(state))); } catch (e) { store.error = e instanceof Error ? e.message : 'Не удалось загрузить данные.'; } store.ready = true; emit(); }
+    hydrate: (fromStorageEvent = false) => {
+      try {
+        const persisted = localStorage.getItem(STORAGE_KEY);
+        const next = migrateLegacy(key => key === STORAGE_KEY ? persisted : sessionStorage.getItem(key));
+        restoreSeedEvents(next);
+        if (!fromStorageEvent) reconcileAutomations(next, next, false);
+        assertInvariants(next);
+        // A write here during a storage event would notify the originating tab again.
+        if (!fromStorageEvent) {
+          const snapshot = JSON.stringify(packWorkspace(next));
+          if (snapshot !== persisted) localStorage.setItem(STORAGE_KEY, snapshot);
+        }
+        state = next;
+        store.error = '';
+      } catch (e) {
+        store.error = e instanceof Error ? e.message : 'Не удалось загрузить данные.';
+      }
+      store.ready = true;
+      emit();
+    },
   }; return store;
 }
 const Context = createContext<Store | null>(null);
 export function HrmPrototypeProvider({ children }: { children: ReactNode }) {
   const [store] = useState(createStore); const [ready, setReady] = useState(false);
-  useEffect(() => { store.hydrate(); setReady(true); const change = (event: StorageEvent) => { if (event.key === STORAGE_KEY) store.hydrate(); }; window.addEventListener('storage', change); return () => window.removeEventListener('storage', change); }, [store]);
-  useEffect(() => { const timer = setInterval(() => { if (store.ready && !store.error && Object.values(store.get().runs ?? {}).some(run => run.simulation.pending.some(item => item.kind === 'duration' && item.due! <= Date.now()))) store.transact(() => {}); }, 1000); return () => clearInterval(timer); }, [store]);
+  useEffect(() => {
+    store.hydrate();
+    setReady(true);
+    const change = (event: StorageEvent) => {
+      if (event.storageArea === localStorage && event.key === STORAGE_KEY) store.hydrate(true);
+    };
+    window.addEventListener('storage', change);
+    return () => window.removeEventListener('storage', change);
+  }, [store]);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (!store.ready || store.error) return;
+      const now = Date.now();
+      const due = Object.values(store.get().runs ?? {}).some(({ simulation }) =>
+        (simulation.status === 'running' || simulation.status === 'waiting') &&
+        simulation.pending.some(item => item.kind === 'duration' && item.due! <= now));
+      if (due) store.transact(() => {});
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [store]);
   return <Context.Provider value={store}>{!ready ? <div className="p-8 text-muted-foreground" role="status">Загружаем HRM…</div> : store.error ? <div className="p-8" role="alert">{store.error}</div> : children}</Context.Provider>;
 }
 export function useHrm() { const store = useContext(Context); if (!store) throw new Error('Отсутствует общее состояние HRM.'); const state = useSyncExternalStore(store.subscribe, store.get, store.get); return { state, transact: store.transact, getState: store.get }; }

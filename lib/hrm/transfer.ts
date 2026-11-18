@@ -129,6 +129,8 @@ export function addCandidateToFunnel(s: HrmState, candidateId: number, funnelId:
 }
 export function createCandidateLead(s: HrmState, funnelId: string, draft: Draft, allowSeparate = false) {
   const error = validateDraft(draft); if (error) throw new Error(error);
+  const funnel = transferCatalog(s).find(item => item.id === funnelId);
+  if (funnel && !funnel.startStageId) throw new Error('Добавьте этап в воронку перед созданием лида.');
   const matches = findMatches(s, draft.phone, draft.telegram);
   if (matches.length && !allowSeparate) throw new Error('Найдены совпадения. Используйте существующего кандидата или подтвердите отдельное создание.');
   const candidateId = s.nextId++, candidate: Candidate = { id: candidateId, values: {} };
