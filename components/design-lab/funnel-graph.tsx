@@ -3,12 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   EdgeLabelRenderer, Handle, Panel, Position,
-  ReactFlow, applyNodeChanges, getBezierPath, useNodeConnections, type Connection, type Edge, type EdgeProps,
+  ReactFlow, applyNodeChanges, getBezierPath, useNodeConnections, useStore, type Connection, type Edge, type EdgeProps,
   type Node, type NodeProps, type ReactFlowInstance,
 } from '@xyflow/react';
-import { AccordionBlock, alertController, BlockVariant, Button, Chips, Label, Color, IconButton, Input, ListItem, Modal, Size, Text, TextColor, TextShade, TextVariant, TextWeight, Type } from '@games-alabuga/ui-kit-dev-redesign';
-import { Flag, Waypoints } from 'lucide-react';
-import { graphErrors, graphWarnings, type EditorDraft } from '@/lib/hrm/funnel-editor';
+import { AccordionBlock, alertController, BlockVariant, Button, Label, Color, IconButton, Input, ListItem, Modal, Size, Switcher, Text, TextColor, TextShade, TextVariant, TextWeight, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Trash2, Waypoints } from 'lucide-react';
+import { finalStageId, graphErrors, graphWarnings, type EditorDraft } from '@/lib/hrm/funnel-editor';
 import type { ProcessEdge, ProcessGraph, StageDefinition } from '@/lib/hrm/model';
 import {
   advanceFocusFitPlan,
@@ -21,11 +21,12 @@ import {
 import { AutomationNode } from '@/components/design-system/automation-node';
 import { EditorPanel } from '@/components/design-lab/canvas/editor-panel';
 import { Choice } from './kit-field';
+import { stageAccent } from './kanban-column';
 import { CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, CanvasControls, CanvasGrid, CanvasMinimap } from '@/components/design-lab/canvas/canvas-controls';
 import '@xyflow/react/dist/style.css';
 import './canvas/canvas-surface.css';
 
-type StageNode = Node<{ stage: StageDefinition; start: boolean; final: boolean; automationCount?: number }, 'stage'>;
+type StageNode = Node<{ stage: StageDefinition; accent: string; start: boolean; final: boolean; automationCount?: number }, 'stage'>;
 type ArcEdge = Edge<{ offsetIndex: number; title: string; showLabel: boolean }, 'transition-arc'>;
 type Selection = { kind: 'node' | 'edge'; id: string } | null;
 
@@ -40,24 +41,74 @@ function readViewportRect(element: Element | null): ViewportRect | null {
 
 function StageNodeView({ id, data, selected }: NodeProps<StageNode>) {
   const connections = useNodeConnections();
-  const color = data.stage.color ?? 'generic';
   return <AutomationNode
     title={data.stage.title}
-    icon={Flag}
+    leading={<span className="lab-kanban-stage-icon" style={{ background: data.accent }} aria-hidden="true" />}
     selected={selected}
-    actions={<>{data.start && <Label size={Size.Xs} type={Type.Flat} color={Color.Positive}>Старт</Label>}<span className="fe-stage-dot" data-color={color} title="Цвет этапа" /></>}
-    meta={data.final || data.automationCount ? <>
-      {data.final && <Chips asChild size={Size.Xs}><span>Финал</span></Chips>}
-      {!!data.automationCount && <Text variant={TextVariant.C2}>Автоматизаций: {data.automationCount}</Text>}
-    </> : undefined}
+    actions={<>
+      {data.start && <Label size={Size.Xs} type={Type.Flat} color={Color.Positive}>Старт</Label>}
+      {data.final && <Label size={Size.Xs} type={Type.Flat} color={Color.Secondary}>Финал</Label>}
+      {data.stage.archiveStage && <Label size={Size.Xs} type={Type.Flat} color={Color.Warning}>Архивный</Label>}
+    </>}
+    meta={data.automationCount ? <Text variant={TextVariant.C2}>Автоматизаций: {data.automationCount}</Text> : undefined}
     inputs={[{ id: 'target', title: 'I1', handle: <Handle key="target" type="target" id="target" position={Position.Left} isConnectableStart={false} data-connected={connections.some(connection => connection.target === id)} aria-label={`Вход в этап ${data.stage.title}`} /> }]}
     outputs={[{ id: 'source', title: 'O1', handle: <Handle key="source" type="source" id="source" position={Position.Right} data-connected={connections.some(connection => connection.source === id)} aria-label={`Выход из этапа ${data.stage.title}`} /> }]}
   />;
 }
 
-// Curves leave and enter horizontally to match the side ports. Reverse pairs bend apart.
-function TransitionArcEdge({ id, sourceX, sourceY, targetX, targetY, selected, data }: EdgeProps<ArcEdge>) {
-  const [path, labelX, labelY] = getBezierPath({
+// Forward bypasses use one arch. Reverse links still turn around the side ports.
+function TransitionArcEdge({ id, source, target, sourceX, sourceY, targetX, targetY, selected, data }: EdgeProps<ArcEdge>) {
+  const bypass = useStore<[string, number, number] | null>(({ nodeLookup }) => {
+    const left = Math.min(sourceX, targetX);
+    const right = Math.max(sourceX, targetX);
+    const top = Math.min(sourceY, targetY);
+    const bottom = Math.max(sourceY, targetY);
+    let obstacleTop = Infinity;
+    const span = targetX - sourceX;
+    let rise = span * 0.19;
+    for (const node of nodeLookup.values()) {
+      if (node.id === source || node.id === target || node.hidden) continue;
+      const { x, y } = node.internals.positionAbsolute;
+      const width = node.measured.width ?? 0;
+      const height = node.measured.height ?? 0;
+      if (!width || !height || x + width <= left || x >= right || y + height < top || y > bottom) continue;
+      obstacleTop = Math.min(obstacleTop, y);
+      if (span > 0) {
+        for (const edgeX of [x, x + width]) {
+          const t = Math.max(0.05, Math.min(0.95, (edgeX - sourceX) / span));
+          const straightY = sourceY + (targetY - sourceY) * t;
+          rise = Math.max(rise, (straightY - y + 24) / (4 * t * (1 - t)));
+        }
+      }
+    }
+    if (!Number.isFinite(obstacleTop)) return null;
+    if (span > 0) {
+      const middleX = (sourceX + targetX) / 2;
+      const middleY = (sourceY + targetY) / 2;
+      const path = `M ${sourceX},${sourceY} Q ${middleX},${middleY - 2 * rise} ${targetX},${targetY}`;
+      return [path, middleX, middleY - rise];
+    }
+    const sourceTop = nodeLookup.get(source)?.internals.positionAbsolute.y ?? sourceY;
+    const targetTop = nodeLookup.get(target)?.internals.positionAbsolute.y ?? targetY;
+    const lane = Math.min(sourceTop, targetTop, obstacleTop) - 24 - (data?.offsetIndex ?? 0) * 8;
+    const exit = sourceX + 24;
+    const entry = targetX - 24;
+    const rounding = Math.sign(entry - exit) * Math.min(18, Math.abs(entry - exit) / 4);
+    const arcStart = exit + rounding;
+    const arcEnd = entry - rounding;
+    const middle = (arcStart + arcEnd) / 2;
+    const apex = lane - Math.min(40, Math.abs(arcEnd - arcStart) / 5);
+    const tangent = (arcEnd - arcStart) / 6;
+    const path = [
+      `M ${sourceX},${sourceY}`,
+      `C ${exit},${sourceY} ${exit},${lane} ${arcStart},${lane}`,
+      `C ${arcStart + tangent},${lane} ${middle - tangent},${apex} ${middle},${apex}`,
+      `C ${middle + tangent},${apex} ${arcEnd - tangent},${lane} ${arcEnd},${lane}`,
+      `C ${entry},${lane} ${entry},${targetY} ${targetX},${targetY}`,
+    ].join(' ');
+    return [path, middle, apex];
+  }, (previous, next) => previous?.[0] === next?.[0]);
+  const [path, labelX, labelY] = bypass ?? getBezierPath({
     sourceX, sourceY, targetX, targetY,
     sourcePosition: Position.Right, targetPosition: Position.Left,
     curvature: 0.25 + (data?.offsetIndex ?? 0) * 0.1,
@@ -111,11 +162,20 @@ export function FunnelGraph({ draft, onChange, onPendingChange }: {
       rightPanel: readViewportRect(layout?.querySelector('.bp-editor-panel-right') ?? null),
     });
   };
+  const stageAccents = useMemo(() => new Map(draft.stages.map((stage, index) =>
+    [stage.id, stageAccent(stage.color, index)]
+  )), [draft.stages]);
+  const finalId = finalStageId(draft.stages);
   const nodesFromState = useMemo<StageNode[]>(() => unit ? draft.graph.nodes.map(node => ({
     id: node.id, type: 'stage', position: { x: node.x * unit, y: node.y * unit },
     selected: selection?.kind === 'node' && selection.id === node.id,
-    data: { stage: draft.stages.find(stage => stage.id === node.stageId)!, start: node.stageId === draft.stages[0]?.id, final: node.stageId === draft.stages.at(-1)?.id },
-  })) : [], [draft.graph.nodes, draft.stages, unit, selection]);
+    data: {
+      stage: draft.stages.find(stage => stage.id === node.stageId)!,
+      accent: stageAccents.get(node.stageId) ?? stageAccent('generic', 0),
+      start: node.stageId === draft.stages[0]?.id,
+      final: node.stageId === finalId,
+    },
+  })) : [], [draft.graph.nodes, draft.stages, stageAccents, finalId, unit, selection]);
   const [nodes, setNodes] = useState<StageNode[]>([]);
   const nodesRef = useRef(nodes);
   useEffect(() => { nodesRef.current = nodesFromState; setNodes(nodesFromState); }, [nodesFromState]);
@@ -128,6 +188,7 @@ export function FunnelGraph({ draft, onChange, onPendingChange }: {
   }), [draft, selection, showLabels]);
   const selectedNode = draft.graph.nodes.find(node => selection?.kind === 'node' && node.id === selection.id);
   const selectedStage = draft.stages.find(stage => stage.id === selectedNode?.stageId);
+  const archiveStage = draft.stages.find(stage => stage.archiveStage);
   const selectedEdge = draft.graph.edges.find(edge => selection?.kind === 'edge' && edge.id === selection.id);
   useEffect(() => {
     if (!instance || !focus) return;
@@ -214,7 +275,7 @@ export function FunnelGraph({ draft, onChange, onPendingChange }: {
                 size={Size.Xs}
                 title={title}
                 selected={selection?.kind === 'node' && selection.id === node.id}
-                leading={<span className="fe-stage-dot" data-color={stage?.color ?? 'generic'} aria-hidden="true" />}
+                leading={<span className="lab-kanban-stage-icon" style={{ background: stageAccents.get(node.stageId) }} aria-hidden="true" />}
                 onClick={() => selectStage(node.id)}
               />;
             })}
@@ -277,12 +338,34 @@ export function FunnelGraph({ draft, onChange, onPendingChange }: {
         </ReactFlow>}
       </div>
       {(selectedStage || selectedEdge) && (
-        <EditorPanel side="right" title={selectedEdge ? 'Переход' : selectedStage?.title ?? 'Этап'} leading={selectedStage ? <span className="fe-stage-dot" data-color={selectedStage.color ?? 'generic'} aria-hidden="true" /> : undefined}>
+        <EditorPanel side="right" title={selectedEdge ? 'Переход' : selectedStage?.title ?? 'Этап'}
+          actions={selectedEdge ? <IconButton icon={Trash2} size={Size.Xs} type={Type.Ghost} color={Color.Danger}
+            aria-label="Удалить переход" title="Удалить переход" onClick={() => setDeleting('edge')} /> : undefined}
+          leading={selectedStage ? <span className="lab-kanban-stage-icon" style={{ background: stageAccents.get(selectedStage.id) }} aria-hidden="true" /> : undefined}>
           {selectedStage ? <div className="fe-inspector">
             <div className="fe-inspector-fields">
+              <label className="fe-row">
+                <Switcher size={Size.Sm}
+                  checked={!!selectedStage.archiveStage}
+                  disabled={!!archiveStage && archiveStage.id !== selectedStage.id}
+                  onChange={event => {
+                    const archiveStage = event.currentTarget.checked || undefined;
+                    onChange({
+                      ...draft,
+                      stages: draft.stages.map(stage => stage.id === selectedStage.id ? { ...stage, archiveStage } : stage),
+                    });
+                  }} />
+                <Text variant={TextVariant.B2}>Архивный этап</Text>
+              </label>
+              {selectedStage.archiveStage && <Text variant={TextVariant.B3} shade={TextShade.Secondary}>
+                Лида можно перевести сюда с любого этапа через смену статуса.
+              </Text>}
+              {archiveStage && archiveStage.id !== selectedStage.id && <Text variant={TextVariant.B3} shade={TextShade.Secondary}>
+                Архивный этап уже выбран — «{archiveStage.title}».
+              </Text>}
               <Button size={Size.Xs} type={Type.Ghost} color={Color.Danger} disabled={!incoming && !outgoing} onClick={() => setDeleting('stage-links')}>Сбросить связи этапа</Button>
             </div>
-          </div> : selectedEdge ? <EdgeSettings key={JSON.stringify(selectedEdge)} edge={selectedEdge} options={stageOptions} onSave={edge => update({ ...draft.graph, edges: draft.graph.edges.map(item => item.id === edge.id ? edge : item) })} onDelete={() => setDeleting('edge')} /> : null}
+          </div> : selectedEdge ? <EdgeSettings key={JSON.stringify(selectedEdge)} edge={selectedEdge} options={stageOptions} onSave={edge => update({ ...draft.graph, edges: draft.graph.edges.map(item => item.id === edge.id ? edge : item) })} /> : null}
         </EditorPanel>
       )}
     </div>
@@ -293,18 +376,19 @@ export function FunnelGraph({ draft, onChange, onPendingChange }: {
     }}>{deleting === 'edge' ? 'Удалить' : 'Сбросить связи'}</Button></div>}><Text>{deleting === 'edge' ? 'Выбранная связь будет удалена.' : `Все входящие и исходящие связи этапа «${selectedStage?.title}» будут удалены.`}</Text></Modal>}
   </div>;
 }
-function EdgeSettings({ edge, options, onSave, onDelete }: { edge: ProcessEdge; options: { value: string; label: string }[]; onSave: (edge: ProcessEdge) => void; onDelete: () => void }) {
+function EdgeSettings({ edge, options, onSave }: { edge: ProcessEdge; options: { value: string; label: string }[]; onSave: (edge: ProcessEdge) => void }) {
   const [title, setTitle] = useState(edge.title);
   const [source, setSource] = useState(edge.source);
   const [target, setTarget] = useState(edge.target);
-  return <form className="fe-inspector" onSubmit={event => { event.preventDefault(); onSave({ ...edge, title: title.trim(), source, target }); }}>
+  return <form className="fe-inspector fe-edge-settings" onSubmit={event => { event.preventDefault(); onSave({ ...edge, title: title.trim(), source, target }); }}>
     <Text variant={TextVariant.B2} color={TextColor.Basic} shade={TextShade.Secondary}>Направление связи определяет, из какого этапа в какой ведёт переход.</Text>
     <div className="fe-inspector-fields">
       <Input size={Size.Sm} label="Название связи" value={title} maxLength={100} onChange={event => setTitle(event.target.value)} />
       <Choice label="Из этапа" size={Size.Sm} value={source} options={options} onChange={setSource} />
       <Choice label="В этап" size={Size.Sm} value={target} options={options} onChange={setTarget} />
+    </div>
+    <div className="fe-edge-settings-footer">
       <Button htmlType="submit" size={Size.Xs} type={Type.Fill}>Применить</Button>
-      <Button htmlType="button" size={Size.Xs} type={Type.Ghost} color={Color.Danger} onClick={onDelete}>Удалить переход</Button>
     </div>
   </form>;
 }

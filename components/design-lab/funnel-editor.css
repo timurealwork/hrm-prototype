@@ -59,10 +59,11 @@
 
 .alabuga-lab .fe-stage-sidebar { display: flex; flex-direction: column; gap: var(--generic-spacing-5); min-inline-size: 0; }
 .alabuga-lab .fe-graph-warnings { min-inline-size: 0; }
-.alabuga-lab .fe-stage-dot { display: inline-block; flex-shrink: 0; inline-size: var(--generic-spacing-5); block-size: var(--generic-spacing-5); border-radius: 50%; border: var(--generic-spacing-05) solid var(--line-basic-generic); }
 .alabuga-lab .fe-inspector { display: flex; flex-direction: column; gap: var(--generic-spacing-5); min-inline-size: 0; }
 .alabuga-lab .fe-inspector-fields { display: flex; flex-direction: column; align-items: stretch; gap: var(--generic-spacing-3); min-inline-size: 0; }
 .alabuga-lab .fe-inspector-fields > button { align-self: flex-start; }
+.alabuga-lab .fe-edge-settings { min-block-size: 100%; }
+.alabuga-lab .fe-edge-settings-footer { display: flex; justify-content: flex-end; margin-block-start: auto; }
 .alabuga-lab .fe-flow-arc { color: var(--xy-edge-stroke); }
 .alabuga-lab .fe-flow-arc-line { stroke: currentColor; stroke-width: var(--xy-edge-stroke-width, var(--generic-spacing-05)); fill: none; }
 .alabuga-lab .fe-flow-arc-hit { stroke: transparent; stroke-width: var(--generic-spacing-7); fill: none; }

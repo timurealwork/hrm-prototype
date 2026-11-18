@@ -97,6 +97,7 @@ export function visibleLeads(state: HrmState, leads: Lead[], workspace: Workspac
 }
 
 export type LeadAction = 'owner' | 'stage' | 'archive' | 'restore';
+export const archiveStatus = '__archive_status__';
 export const archiveReasons = ['Отказ кандидата', 'Не подходит по требованиям', 'Не выходит на связь', 'Другое'];
 export type ActionInput = { kind: LeadAction; ids: number[]; value: string; comment: string };
 /** One shared-store transaction; invalid rows are reported without blocking valid rows. */

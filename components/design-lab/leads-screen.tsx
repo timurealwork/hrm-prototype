@@ -17,7 +17,7 @@ import { filterFields, conditionError, findFilterField } from '@/app/proto/lidy/
 import { ActionDialog } from './action-dialog';
 import { CreateLead } from './create-lead';
 import { FiltersPanel } from './filter-editor';
-import { applyLeadAction, initializeStagePresets, initialWorkspace, nameColumnLabels, presetIncludesArchive, visibleLeads, type LeadAction, type Workspace } from './lead-model';
+import { applyLeadAction, archiveStatus, initializeStagePresets, initialWorkspace, nameColumnLabels, presetIncludesArchive, visibleLeads, type LeadAction, type Workspace } from './lead-model';
 import { readWorkspaces, WORKSPACE_KEY } from './workspace-storage';
 import { LAB_LEADS } from './navigation';
 import { LeadOwnerCell } from './lead-cell-editors';
@@ -76,7 +76,7 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
   const [createOpen, setCreateOpen] = useState(false);
   const [mode, setMode] = useState<'table' | 'kanban'>('table');
   const [viewed, setViewed] = useState<number | null>(initialLead ?? null);
-  const [dialog, setDialog] = useState<{ kind: LeadAction; ids: number[]; initialValue?: string } | null>(null);
+  const [dialog, setDialog] = useState<{ kind: Exclude<LeadAction, 'archive'>; ids: number[]; initialValue?: string } | null>(null);
   const [filtersPanelOpen, setFiltersPanelOpen] = useState(false);
   const [filterToEdit, setFilterToEdit] = useState<string>();
   const createPreset = () => { setFilterToEdit(undefined); setFiltersPanelOpen(true); };
@@ -111,13 +111,19 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
   const filtered = !!(config.query || activePreset || config.owner || config.stage || config.activity.mode !== 'all');
   const reset = () => update({ ...defaultFilters, query: '', active: null });
   const quickFilterCount = Number(!!config.owner) + Number(!!config.stage) + Number(config.activity.mode !== 'all');
-  const stages = funnel?.stages.slice().sort((a, b) => a.order - b.order).map(s => s.title) ?? [];
+  const stageDefinitions = funnel?.stages.slice().sort((a, b) => a.order - b.order) ?? [];
+  const stages = stageDefinitions.map(stage => stage.title);
+  const archiveStage = stageDefinitions.find(stage => stage.archiveStage);
+  const statusOptions = [
+    ...stageDefinitions.filter(stage => !stage.archiveStage).map(stage => ({ value: stage.title, label: stage.title })),
+    { value: archiveStatus, label: archiveStage ? `Архивный · ${archiveStage.title}` : 'Архивный' },
+  ];
   function finishAction(result: ReturnType<typeof applyLeadAction>, undo?: UndoAction) {
     setNotice({ text: `Обновлено: ${result.done.length}.` + (result.failures.length ? ` Пропущено: ${result.failures.length}. ${result.failures.join(' ')}` : ''), error: !!result.failures.length, undo });
     setSelection(previous => Object.fromEntries(Object.entries(previous).filter(([id]) => !result.done.includes(Number(id)))));
     setDialog(null);
   }
-  const openAction = (kind: LeadAction, ids: number[]) => { if (ids.length) setDialog({ kind, ids }); };
+  const openAction = (kind: Exclude<LeadAction, 'archive'>, ids: number[]) => { if (ids.length) setDialog({ kind, ids }); };
   const allColumns = useMemo<ColumnDef<Lead>[]>(() => [...new Set([...Object.keys(nameColumnLabels), 'owner', 'phone', 'lastActivity', ...baseColumns.filter(key => key !== 'name' && key !== 'stage'), 'telegram'])].map(key => ({
     id: key, header: nameColumnLabels[key as keyof typeof nameColumnLabels] ?? labels[key as Column], size: key === 'name' ? 280 : key === 'owner' ? 240 : 175,
     accessorFn: lead => key in nameColumnLabels ? lead.name : key === 'lastActivity' ? leadActivityTime(getState(), lead.id) ?? 0 : lead[key as keyof Lead],
@@ -145,7 +151,7 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
       ? [
         { value: 'restore', label: 'Восстановить', onClick: () => openAction('restore', [lead.id]) },
       ]
-      : [{ value: 'owner', label: 'Назначить ответственного', onClick: () => openAction('owner', [lead.id]) }, { value: 'stage', label: 'Изменить этап', onClick: () => openAction('stage', [lead.id]) }, { value: 'archive', label: 'В архив', onClick: () => openAction('archive', [lead.id]) }]),
+      : [{ value: 'owner', label: 'Назначить ответственного', onClick: () => openAction('owner', [lead.id]) }, { value: 'stage', label: 'Изменить статус', onClick: () => openAction('stage', [lead.id]) }]),
   ];
   const quickFilters = <Popover.Root open={!!filterDraft} onOpenChange={open => open ? openFilters() : setFilterDraft(null)}>
     <Popover.Trigger asChild>
@@ -245,11 +251,11 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
             const active = selectedRows.filter(row => !row.original.archived).map(row => row.original.id);
             const archived = selectedRows.filter(row => row.original.archived).map(row => row.original.id);
             return <BulkLeadActions key={[...active, ...archived].sort().join(',')}
-              hasActive={active.length > 0} hasArchived={archived.length > 0} stages={stages}
+              hasActive={active.length > 0} hasArchived={archived.length > 0} statusOptions={statusOptions}
               owners={[...owners, ...Object.values(state.leads).map(lead => lead.owner)]}
               onApply={(kind, value) => {
                 const ids = kind === 'restore' ? archived : active;
-                if (kind === 'restore' || kind === 'archive' || (kind === 'stage' && value === 'Оффер')) {
+                if (kind === 'restore' || (kind === 'stage' && (value === 'Оффер' || value === archiveStatus))) {
                   setDialog({ kind, ids, initialValue: value });
                   return;
                 }
@@ -269,7 +275,7 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
         value={config.columns} onClose={() => setColumnsOpen(false)}
         onApply={columns => { update({ columns }); setColumnsOpen(false); }} />}
       {createOpen && <CreateLead funnelId={funnel.id} onClose={() => setCreateOpen(false)} onCreated={(id, undo) => { setCreateOpen(false); setNotice({ text: `Лид №${id} создан.`, createdId: id, undo }); }} onOpen={setViewed} />}
-      {dialog && <ActionDialog key={dialog.kind + dialog.ids.join(',')} {...dialog} stages={stages} onClose={() => setDialog(null)} onDone={finishAction} />}
+      {dialog && <ActionDialog key={dialog.kind + dialog.ids.join(',')} {...dialog} statusOptions={statusOptions} onClose={() => setDialog(null)} onDone={finishAction} />}
       {filtersPanelOpen && <FiltersPanel key={funnel.id} initialEditId={filterToEdit} presets={config.presets} hiddenPresetIds={config.hiddenPresetIds} active={config.active}
         fields={fields} onUpdate={update} onClose={() => setFiltersPanelOpen(false)} />}
       {viewed !== null && <CandidateDialog key={viewed} leadId={viewed} onClose={() => setViewed(null)} />}

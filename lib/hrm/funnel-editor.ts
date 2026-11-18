@@ -4,6 +4,7 @@ import { ensureProgramFunnels } from './seed.ts';
 import { isEmploymentFunnel } from './funnel-kind.ts';
 
 export type EditorDraft = { stages: StageDefinition[]; graph: ProcessGraph; redirects: Record<string, string> };
+export const finalStageId = (stages: StageDefinition[]) => stages.findLast(stage => !stage.archiveStage)?.id;
 export const stageColors = [
   { value: 'generic', label: 'Нейтральный' }, { value: 'brand', label: 'Брендовый' },
   { value: 'info', label: 'Информационный' }, { value: 'positive', label: 'Позитивный' },
@@ -59,11 +60,16 @@ export function graphWarnings(draft: EditorDraft): string[] {
   if (draft.stages.length < 2) return [];
   const { nodes, edges } = draft.graph;
   const start = nodes.find(node => node.stageId === draft.stages[0].id)?.id;
-  const end = nodes.find(node => node.stageId === draft.stages.at(-1)!.id)?.id;
+  const end = nodes.find(node => node.stageId === finalStageId(draft.stages))?.id;
   const reachable = new Set([start]);
   for (let i = 0; i < nodes.length; i++) for (const edge of edges) if (reachable.has(edge.source)) reachable.add(edge.target);
   const warnings = nodes.filter(node => !reachable.has(node.id)).map(node => `Недостижим от старта: ${draft.stages.find(stage => stage.id === node.stageId)?.title}`);
-  for (const node of nodes) if (node.id !== end && !edges.some(edge => edge.source === node.id)) warnings.push(`Нет исходящей связи: ${draft.stages.find(stage => stage.id === node.stageId)?.title}`);
+  for (const node of nodes) {
+    const stage = draft.stages.find(stage => stage.id === node.stageId);
+    if (node.id !== end && !stage?.archiveStage && !edges.some(edge => edge.source === node.id)) {
+      warnings.push(`Нет исходящей связи: ${stage?.title}`);
+    }
+  }
   return warnings;
 }
 export function saveEditor(state: HrmState, id: string, draft: EditorDraft, expected: string) {
@@ -71,6 +77,7 @@ export function saveEditor(state: HrmState, id: string, draft: EditorDraft, expe
   if (!current) throw new Error('Воронка не найдена.');
   if (editorFingerprint(current) !== expected) throw new Error('Воронка изменена в другом окне. Откройте редактор заново перед сохранением.');
   if (!draft.stages.length) throw new Error('Добавьте хотя бы один этап.');
+  if (draft.stages.filter(stage => stage.archiveStage).length > 1) throw new Error('В воронке может быть только один архивный этап.');
   const titles = draft.stages.map(stage => stage.title.trim());
   if (titles.some(title => !title || title.length > 100)) throw new Error('Название этапа должно содержать от 1 до 100 символов.');
   if (new Set(titles).size !== titles.length) throw new Error('Названия этапов должны различаться.');

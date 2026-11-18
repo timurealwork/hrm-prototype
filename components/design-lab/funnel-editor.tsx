@@ -65,7 +65,7 @@ function Editor({ funnel, embedded, onDirtyChange, toolbarHost, mode, onRequestS
       const ending = ' ' + suffix++;
       title = base.slice(0, 100 - ending.length) + ending;
     }
-    const stage = { ...source, id: crypto.randomUUID(), title: title.slice(0, 100), order: index };
+    const stage = { ...source, id: crypto.randomUUID(), title: title.slice(0, 100), order: index, archiveStage: undefined };
     stages.splice(index, 0, stage);
     change(syncStages(draft, stages));
     setEditing({ id: stage.id, title: stage.title });

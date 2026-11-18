@@ -7,10 +7,15 @@ import './automation-node.css';
 
 export type AutomationNodePort = { id: string; title: string; handle: ReactNode };
 
-export type AutomationNodeProps = {
+export type AutomationNodeProps = ({
+  icon: LucideIcon;
+  leading?: never;
+} | {
+  icon?: never;
+  leading: ReactNode;
+}) & {
   title: string;
   description?: string;
-  icon: LucideIcon;
   selected?: boolean;
   issue?: boolean;
   state?: string;
@@ -27,12 +32,12 @@ export type AutomationNodeProps = {
 
 /** Figma 193:2286. Handles are slots so the surface is independent of the canvas library. */
 export function AutomationNode({
-  title, icon: Icon, selected = false, issue = false, state,
+  title, icon: Icon, leading, selected = false, issue = false, state,
   actions, inputs = [], outputs = [], showPorts = false, onAddInput, onAddOutput, locked = false, meta,
 }: AutomationNodeProps) {
   return <Card size={Size.Xs} className="automation-node" data-selected={selected} data-issue={issue} data-state={state || undefined}>
     <div className="automation-node-heading">
-      <span className="automation-node-icon"><Icon size={24} aria-hidden="true" /></span>
+      {Icon ? <span className="automation-node-icon"><Icon size={24} aria-hidden="true" /></span> : leading}
       <div className="automation-node-text">
         <Text variant={TextVariant.B2} weight={TextWeight.Medium} color={TextColor.Basic} shade={TextShade.Primary} title={title}>{title}</Text>
       </div>

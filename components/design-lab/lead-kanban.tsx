@@ -79,15 +79,17 @@ export function LeadKanban({ leads, stages, onOpen, onCreate, startStageId, rowA
     } catch (cause) { setError((cause as Error).message); }
   }
   const columns = [...stages].sort((a, b) => a.order - b.order);
-  if (leads.some(lead => lead.archived)) columns.push({ id: '__archive', title: 'Архив', order: Infinity });
+  if (!columns.some(stage => stage.archiveStage) && leads.some(lead => lead.archived)) {
+    columns.push({ id: '__archive', title: 'Архив', order: Infinity });
+  }
 
   return <div className="lab-kanban-area">
     {error && <Alert className="lab-inline-alert" type={Color.Danger} title={error} role="alert" />}
     <div className="lab-kanban" aria-label="Канбан лидов">
       {columns.map((stage, index) => {
-        const archive = stage.id === '__archive';
-        const items = leads.filter(lead => archive ? lead.archived : !lead.archived && lead.stage === stage.title);
-        const accent = stageAccent(archive ? 'generic' : stage.color, index);
+        const archive = stage.archiveStage || stage.id === '__archive';
+        const items = leads.filter(lead => lead.archived ? archive : lead.stage === stage.title);
+        const accent = stageAccent(stage.color, index);
         return <KanbanColumn key={stage.id} aria-label={`${stage.title}: ${items.length}`}
           title={stage.title} accent={accent} data-drop-target={dropTarget === stage.id || undefined}
           trailing={<><Counter count={items.length} size={Size.Sm} variant={CounterVariant.Neutral} className="lab-preset-counter lab-kanban-column-count" />
