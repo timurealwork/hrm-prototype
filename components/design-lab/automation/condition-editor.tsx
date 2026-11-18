@@ -141,7 +141,7 @@ export function ConditionEditor({ group, onChange, depth = 0, embedded = false, 
                   iconOnly={X}
                   type={Type.Ghost}
                   color={Color.Secondary}
-                  size={Size.Xs}
+                  size={Size.Sm}
                   aria-label={`Удалить: ${identity}`}
                   onClick={(event) => {
                     event.stopPropagation();

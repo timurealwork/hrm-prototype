@@ -58,6 +58,7 @@
 .alabuga-lab .fe-editor [data-color="danger"] { background: var(--background-danger-light-default); }
 
 .alabuga-lab .fe-stage-sidebar { display: flex; flex-direction: column; gap: var(--generic-spacing-5); min-inline-size: 0; }
+.alabuga-lab .fe-stage-role-labels { display: inline-flex; gap: var(--generic-spacing-2); }
 .alabuga-lab .fe-graph-warnings { min-inline-size: 0; }
 .alabuga-lab .fe-inspector { display: flex; flex-direction: column; gap: var(--generic-spacing-5); min-inline-size: 0; }
 .alabuga-lab .fe-inspector-fields { display: flex; flex-direction: column; align-items: stretch; gap: var(--generic-spacing-3); min-inline-size: 0; }

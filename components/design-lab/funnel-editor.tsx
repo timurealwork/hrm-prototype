@@ -17,6 +17,10 @@ import { FunnelStageBoard } from './funnel-stage-board';
 import { FunnelTunnels } from './funnel-tunnels';
 import './funnel-editor.css';
 
+function draftContentFingerprint(draft: EditorDraft) {
+  return JSON.stringify({ ...draft, graph: { ...draft.graph, viewport: undefined } });
+}
+
 export function FunnelEditor({ id, embedded = false, onDirtyChange, toolbarHost, view = 'stages', onRequestStages, onSettings }: { id: string; embedded?: boolean; onDirtyChange?: (dirty: boolean) => void; toolbarHost?: HTMLElement | null; view?: 'stages' | 'graph' | 'tunnels'; onRequestStages?: () => void; onSettings?: () => void }) {
   const { state } = useHrm();
   const funnel = funnelCatalog(state).find(item => item.id === id);
@@ -31,7 +35,7 @@ function Editor({ funnel, embedded, onDirtyChange, toolbarHost, mode, onRequestS
   const router = useRouter();
   const { state, transact } = useHrm();
   const [baseDraft, setBaseDraft] = useState<EditorDraft>(() => editorDraft(funnel));
-  const [baseline, setBaseline] = useState(() => JSON.stringify(baseDraft));
+  const [baseline, setBaseline] = useState(() => draftContentFingerprint(baseDraft));
   const expected = useRef(editorFingerprint(funnel));
   const [editing, setEditing] = useState<{ id: string; title: string } | null>(null);
   const draft = editing ? { ...baseDraft, stages: baseDraft.stages.map(stage => stage.id === editing.id ? { ...stage, title: editing.title } : stage) } : baseDraft;
@@ -41,13 +45,14 @@ function Editor({ funnel, embedded, onDirtyChange, toolbarHost, mode, onRequestS
   const [leaving, setLeaving] = useState(false);
   const [leaveHref, setLeaveHref] = useState(LAB_FUNNELS);
   const [pendingLink, setPendingLink] = useState(false);
-  const dirty = JSON.stringify(draft) !== baseline;
-  useEffect(() => { onDirtyChange?.(dirty || pendingLink || !!editing); }, [dirty, pendingLink, editing, onDirtyChange]);
+  const dirty = draftContentFingerprint(draft) !== baseline;
+  useEffect(() => { onDirtyChange?.(dirty || pendingLink); }, [dirty, pendingLink, onDirtyChange]);
   useEffect(() => {
-    function unload(event: BeforeUnloadEvent) { if (dirty || editing) event.preventDefault(); }
+    if (!dirty) return;
+    function unload(event: BeforeUnloadEvent) { event.preventDefault(); }
     window.addEventListener('beforeunload', unload);
     return () => window.removeEventListener('beforeunload', unload);
-  }, [dirty, editing]);
+  }, [dirty]);
   useEffect(() => {
     if (mode !== 'graph') setPendingLink(false);
     else setEditing(null);
@@ -84,7 +89,7 @@ function Editor({ funnel, embedded, onDirtyChange, toolbarHost, mode, onRequestS
       if (errors.length) throw new Error(errors.join(' '));
       transact(state => saveEditor(state, funnel.id, draft, expected.current));
       expected.current = editorFingerprint({ ...funnel, stages: draft.stages.map(stage => ({ ...stage, title: stage.title.trim() })), graph: draft.graph });
-      setBaseline(JSON.stringify(draft));
+      setBaseline(draftContentFingerprint(draft));
       alertController.show({ message: 'Изменения сохранены.', type: 'success', duration: 5000, closable: true });
     } catch (cause) { alertController.show({ message: (cause as Error).message, type: 'error', duration: 5000, closable: true }); }
   }

@@ -320,7 +320,7 @@ export function NodeProperties({
                     <Card.Actions>
                       <Button
                         iconOnly={Trash2}
-                        size={Size.Xs}
+                        size={Size.Sm}
                         type={Type.Ghost}
                         color={Color.Danger}
                         aria-label={`Удалить вариант ${index + 1}`}
@@ -453,7 +453,7 @@ function PortEditor({ node, process, direction, onChange }: { node: AutomationNo
           <Card.Actions>
             <Button
               iconOnly={Trash2}
-              size={Size.Xs}
+              size={Size.Sm}
               type={Type.Ghost}
               color={Color.Danger}
               aria-label={removeLabel}

@@ -67,6 +67,17 @@ test('проверка связей допускает ветвления и с�
   assert.ok(graphWarnings(draft).length);
 });
 
+test('архивный этап доступен через статус и не требует связей на графе', () => {
+  const draft = editorDraft(createSeed().funnels[0]);
+  const stage = { id: 'new-archive', title: 'Новый этап', order: draft.stages.length, archiveStage: true };
+  const withArchive = syncStages(draft, [...draft.stages, stage]);
+  assert.deepEqual(graphWarnings(withArchive), []);
+
+  stage.archiveStage = false;
+  const withoutArchive = syncStages(withArchive, [...draft.stages, stage]);
+  assert.ok(graphWarnings(withoutArchive).includes('Недостижим от старта: Новый этап'));
+});
+
 test('дублирование воронки создаёт независимый граф с новыми ссылками на этапы', () => {
   const state = createSeed();
   const source = state.funnels[0];

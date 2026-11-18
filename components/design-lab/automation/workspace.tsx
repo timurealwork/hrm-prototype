@@ -605,7 +605,7 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
         />
         {(editingNode || editingEdge) && (
           <EditorPanel side="right" title={editingEdge ? 'Настройка связи' : 'Настройка ноды'} onClose={() => setSelected(null)}
-            leading={editingEdge ? <Button iconOnly={Trash2} type={Type.Ghost} color={Color.Danger} size={Size.Xs} aria-label="Удалить связь" onClick={requestDeleteSelection} /> : undefined}
+            leading={editingEdge ? <Button iconOnly={Trash2} type={Type.Ghost} color={Color.Danger} size={Size.Sm} aria-label="Удалить связь" onClick={requestDeleteSelection} /> : undefined}
             actions={editingNode ? <ButtonDrop iconOnly size={Size.Xs} type={Type.Ghost} color={Color.Secondary} aria-label="Действия с нодой" items={[
                 { value: 'copy', label: 'Копировать ноду', onClick: copy },
                 { value: 'delete', label: 'Удалить ноду', onClick: requestDeleteSelection },

@@ -219,7 +219,7 @@ export function LeadProperties({ node, process, stages, fields, onChange, onEntr
               <div className="bp-rule-card-layout">
                 <div className="bp-rule-card-heading">
                   <Text as="h3" variant={TextVariant.B1} weight={TextWeight.Semibold}>Условие (триггер)</Text>
-                  <Button iconOnly={X} type={Type.Ghost} color={Color.Secondary} size={Size.Xs} aria-label="Убрать триггер" onClick={(event) => { event.stopPropagation(); removeTrigger(item); }} />
+                  <Button iconOnly={X} type={Type.Ghost} color={Color.Secondary} size={Size.Sm} aria-label="Убрать триггер" onClick={(event) => { event.stopPropagation(); removeTrigger(item); }} />
                 </div>
                 <div className="bp-rule-card-body">
                   <Card size={Size.Xs} variant={CardVariant.Basic} className="bp-rule-row">
@@ -228,7 +228,7 @@ export function LeadProperties({ node, process, stages, fields, onChange, onEntr
                         <IconButton className="bp-rule-drag" icon={GripVertical} type={Type.Ghost} color={Color.Secondary} size={Size.Sm} aria-label="Триггер" disabled />
                         <Label type={Type.Fill} color={Color.Brand} size={Size.Sm}>Если</Label>
                       </div>
-                      <Button iconOnly={X} type={Type.Ghost} color={Color.Secondary} size={Size.Xs} aria-label="Сбросить триггер" onClick={(event) => { event.stopPropagation(); setTrigger(''); }} />
+                      <Button iconOnly={X} type={Type.Ghost} color={Color.Secondary} size={Size.Sm} aria-label="Сбросить триггер" onClick={(event) => { event.stopPropagation(); setTrigger(''); }} />
                     </div>
                     <div className="bp-rule-row-fields">
                       <EditorChoice size={Size.Sm} label="Событие" placeholder="Выбрать из списка" value={activation?.event ?? ''} options={triggerOptions} onChange={setTrigger} />
@@ -257,7 +257,7 @@ export function LeadProperties({ node, process, stages, fields, onChange, onEntr
               <div className="bp-rule-card-layout">
                 <div className="bp-rule-card-heading">
                   <Text as="h3" variant={TextVariant.B1} weight={TextWeight.Semibold}>Действие</Text>
-                  <Button iconOnly={X} type={Type.Ghost} color={Color.Secondary} size={Size.Xs} aria-label="Убрать действие" onClick={(event) => { event.stopPropagation(); removeActions(item); }} />
+                  <Button iconOnly={X} type={Type.Ghost} color={Color.Secondary} size={Size.Sm} aria-label="Убрать действие" onClick={(event) => { event.stopPropagation(); removeActions(item); }} />
                 </div>
                 <div className="bp-rule-card-body">
                   {item.actions.length === 0 && (
@@ -313,7 +313,7 @@ export function LeadProperties({ node, process, stages, fields, onChange, onEntr
                           />
                           <Label type={Type.Fill} color={Color.Brand} size={Size.Sm}>Действие</Label>
                         </div>
-                        <Button iconOnly={X} type={Type.Ghost} color={Color.Secondary} size={Size.Xs} aria-label={`Удалить: Действие ${actionIndex + 1}`} onClick={(event) => { event.stopPropagation(); patchGroup(item.id, { actions: item.actions.filter(value => value.id !== action.id) }); }} />
+                        <Button iconOnly={X} type={Type.Ghost} color={Color.Secondary} size={Size.Sm} aria-label={`Удалить: Действие ${actionIndex + 1}`} onClick={(event) => { event.stopPropagation(); patchGroup(item.id, { actions: item.actions.filter(value => value.id !== action.id) }); }} />
                       </div>
                       <div className="bp-rule-row-fields">
                         <LeadActionEditor presentation="card" action={action} stages={stages} fields={fields} onChange={next => patchGroup(item.id, { actions: item.actions.map(value => value.id === action.id ? next : value) })} />

@@ -47,7 +47,7 @@ function StageNodeView({ id, data, selected }: NodeProps<StageNode>) {
     selected={selected}
     actions={<>
       {data.start && <Label size={Size.Xs} type={Type.Flat} color={Color.Positive}>Старт</Label>}
-      {data.final && <Label size={Size.Xs} type={Type.Flat} color={Color.Secondary}>Финал</Label>}
+      {data.final && <Label size={Size.Xs} type={Type.Flat} color={Color.Brand}>Финал</Label>}
       {data.stage.archiveStage && <Label size={Size.Xs} type={Type.Flat} color={Color.Warning}>Архивный</Label>}
     </>}
     meta={data.automationCount ? <Text variant={TextVariant.C2}>Автоматизаций: {data.automationCount}</Text> : undefined}
@@ -118,7 +118,11 @@ function TransitionArcEdge({ id, source, target, sourceX, sourceY, targetX, targ
     <defs><marker id={markerId} markerWidth="8" markerHeight="8" viewBox="0 0 8 8" refX="7" refY="4" orient="auto-start-reverse"><path d="M 0 0 L 8 4 L 0 8 z" fill="currentColor" /></marker></defs>
     <path d={path} className="react-flow__edge-interaction fe-flow-arc-hit" />
     <path id={id} d={path} className="react-flow__edge-path fe-flow-arc-line" markerEnd={`url(#${markerId})`} />
-    {data?.showLabel && <EdgeLabelRenderer><div className="fe-flow-edge-label" style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}>{data.title}</div></EdgeLabelRenderer>}
+    {data?.showLabel && data.title && <EdgeLabelRenderer>
+      <div className="fe-flow-edge-label" style={{ transform: `translate(${labelX}px, ${labelY - 6}px) translate(-50%, -100%)` }}>
+        {data.title}
+      </div>
+    </EdgeLabelRenderer>}
   </g>;
 }
 export const funnelStageNodeTypes = { stage: StageNodeView };
@@ -136,7 +140,7 @@ export function FunnelGraph({ draft, onChange, onPendingChange }: {
   const [instance, setInstance] = useState<ReactFlowInstance<StageNode, ArcEdge> | null>(null);
   const [selection, setSelection] = useState<Selection>(null);
   const [deleting, setDeleting] = useState<'edge' | 'stage-links' | null>(null);
-  const [showLabels, setShowLabels] = useState(false);
+  const [showLabels, setShowLabels] = useState(true);
   const [showMap, setShowMap] = useState(false);
   const [zoom, setZoom] = useState(draft.graph.viewport.zoom);
   const [focus, setFocus] = useState<FocusRequest | null>(null);
@@ -183,7 +187,7 @@ export function FunnelGraph({ draft, onChange, onPendingChange }: {
     const reverse = draft.graph.edges.some(other => other.source === edge.target && other.target === edge.source);
     return { ...edge, type: 'transition-arc', sourceHandle: 'source', targetHandle: 'target', selected: selection?.kind === 'edge' && selection.id === edge.id,
       data: { offsetIndex: reverse ? (edge.source < edge.target ? -1 : 1) : 0, showLabel: showLabels,
-        title: edge.title || `${draft.stages.find(stage => stage.id === draft.graph.nodes.find(node => node.id === edge.source)?.stageId)?.title} → ${draft.stages.find(stage => stage.id === draft.graph.nodes.find(node => node.id === edge.target)?.stageId)?.title}` },
+        title: edge.title?.trim() ?? '' },
     };
   }), [draft, selection, showLabels]);
   const selectedNode = draft.graph.nodes.find(node => selection?.kind === 'node' && node.id === selection.id);
@@ -269,6 +273,9 @@ export function FunnelGraph({ draft, onChange, onPendingChange }: {
             {draft.graph.nodes.map(node => {
               const stage = draft.stages.find(item => item.id === node.stageId);
               const title = stage?.title ?? 'Этап';
+              const isStart = node.stageId === draft.stages[0]?.id;
+              const isFinal = node.stageId === finalId;
+              const isArchive = stage?.archiveStage;
               return <ListItem
                 key={node.id}
                 className="bp-editor-choice"
@@ -276,6 +283,11 @@ export function FunnelGraph({ draft, onChange, onPendingChange }: {
                 title={title}
                 selected={selection?.kind === 'node' && selection.id === node.id}
                 leading={<span className="lab-kanban-stage-icon" style={{ background: stageAccents.get(node.stageId) }} aria-hidden="true" />}
+                suffix={isStart || isFinal || isArchive ? <span className="fe-stage-role-labels">
+                  {isStart && <Label size={Size.Xs} type={Type.Flat} color={Color.Positive}>Старт</Label>}
+                  {isArchive && <Label size={Size.Xs} type={Type.Flat} color={Color.Warning}>Архив</Label>}
+                  {isFinal && <Label size={Size.Xs} type={Type.Flat} color={Color.Brand}>Финал</Label>}
+                </span> : undefined}
                 onClick={() => selectStage(node.id)}
               />;
             })}
@@ -339,7 +351,7 @@ export function FunnelGraph({ draft, onChange, onPendingChange }: {
       </div>
       {(selectedStage || selectedEdge) && (
         <EditorPanel side="right" title={selectedEdge ? 'Переход' : selectedStage?.title ?? 'Этап'}
-          actions={selectedEdge ? <IconButton icon={Trash2} size={Size.Xs} type={Type.Ghost} color={Color.Danger}
+          actions={selectedEdge ? <IconButton icon={Trash2} size={Size.Sm} type={Type.Ghost} color={Color.Danger}
             aria-label="Удалить переход" title="Удалить переход" onClick={() => setDeleting('edge')} /> : undefined}
           leading={selectedStage ? <span className="lab-kanban-stage-icon" style={{ background: stageAccents.get(selectedStage.id) }} aria-hidden="true" /> : undefined}>
           {selectedStage ? <div className="fe-inspector">
@@ -363,7 +375,7 @@ export function FunnelGraph({ draft, onChange, onPendingChange }: {
               {archiveStage && archiveStage.id !== selectedStage.id && <Text variant={TextVariant.B3} shade={TextShade.Secondary}>
                 Архивный этап уже выбран — «{archiveStage.title}».
               </Text>}
-              <Button size={Size.Xs} type={Type.Ghost} color={Color.Danger} disabled={!incoming && !outgoing} onClick={() => setDeleting('stage-links')}>Сбросить связи этапа</Button>
+              <Button size={Size.Sm} type={Type.Ghost} color={Color.Danger} disabled={!incoming && !outgoing} onClick={() => setDeleting('stage-links')}>Сбросить связи этапа</Button>
             </div>
           </div> : selectedEdge ? <EdgeSettings key={JSON.stringify(selectedEdge)} edge={selectedEdge} options={stageOptions} onSave={edge => update({ ...draft.graph, edges: draft.graph.edges.map(item => item.id === edge.id ? edge : item) })} /> : null}
         </EditorPanel>
@@ -381,14 +393,13 @@ function EdgeSettings({ edge, options, onSave }: { edge: ProcessEdge; options: {
   const [source, setSource] = useState(edge.source);
   const [target, setTarget] = useState(edge.target);
   return <form className="fe-inspector fe-edge-settings" onSubmit={event => { event.preventDefault(); onSave({ ...edge, title: title.trim(), source, target }); }}>
-    <Text variant={TextVariant.B2} color={TextColor.Basic} shade={TextShade.Secondary}>Направление связи определяет, из какого этапа в какой ведёт переход.</Text>
     <div className="fe-inspector-fields">
       <Input size={Size.Sm} label="Название связи" value={title} maxLength={100} onChange={event => setTitle(event.target.value)} />
       <Choice label="Из этапа" size={Size.Sm} value={source} options={options} onChange={setSource} />
       <Choice label="В этап" size={Size.Sm} value={target} options={options} onChange={setTarget} />
     </div>
     <div className="fe-edge-settings-footer">
-      <Button htmlType="submit" size={Size.Xs} type={Type.Fill}>Применить</Button>
+      <Button htmlType="submit" size={Size.Sm} type={Type.Fill}>Применить</Button>
     </div>
   </form>;
 }

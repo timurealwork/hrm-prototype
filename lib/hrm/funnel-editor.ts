@@ -63,14 +63,17 @@ export function graphWarnings(draft: EditorDraft): string[] {
   const end = nodes.find(node => node.stageId === finalStageId(draft.stages))?.id;
   const reachable = new Set([start]);
   for (let i = 0; i < nodes.length; i++) for (const edge of edges) if (reachable.has(edge.source)) reachable.add(edge.target);
-  const warnings = nodes.filter(node => !reachable.has(node.id)).map(node => `Недостижим от старта: ${draft.stages.find(stage => stage.id === node.stageId)?.title}`);
+  const warnings: string[] = [];
+  const deadEnds: string[] = [];
   for (const node of nodes) {
     const stage = draft.stages.find(stage => stage.id === node.stageId);
-    if (node.id !== end && !stage?.archiveStage && !edges.some(edge => edge.source === node.id)) {
-      warnings.push(`Нет исходящей связи: ${stage?.title}`);
+    if (stage?.archiveStage) continue;
+    if (!reachable.has(node.id)) warnings.push(`Недостижим от старта: ${stage?.title}`);
+    if (node.id !== end && !edges.some(edge => edge.source === node.id)) {
+      deadEnds.push(`Нет исходящей связи: ${stage?.title}`);
     }
   }
-  return warnings;
+  return [...warnings, ...deadEnds];
 }
 export function saveEditor(state: HrmState, id: string, draft: EditorDraft, expected: string) {
   const current = funnelCatalog(state).find(funnel => funnel.id === id);
