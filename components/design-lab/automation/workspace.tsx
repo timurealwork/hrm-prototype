@@ -34,7 +34,6 @@ import {
   History,
   GitBranch,
   Zap,
-  CheckCircle2,
   Undo2,
   Redo2,
   Trash2,
@@ -64,7 +63,7 @@ import { reconcilePortBranches } from '@/lib/automation/ports';
 import { demoLeads } from '@/lib/automation/demo';
 import { validateAutomation } from '@/lib/automation/validate';
 import { saveAutomation, publishAutomation } from '@/lib/automation/storage';
-import { processFields as registeredFields } from '@/lib/hrm/custom-fields';
+import { processFields as registeredFields, readField } from '@/lib/hrm/custom-fields';
 import { unpackRun, runStatuses } from '@/lib/automation/live';
 import {
   resumePending,
@@ -80,6 +79,7 @@ import { AutomationCanvas, blockIcons, type Selected } from './canvas';
 import { NodeProperties } from './properties';
 import { SimulationPanel } from './simulation-panel';
 import { EditorPanel } from '@/components/design-lab/canvas/editor-panel';
+import { EditorSaveStatus } from '@/components/design-lab/editor-save-status';
 import { automationEditorHref, LAB_FUNNELS } from '../navigation';
 import { filterLibraryCategories } from '@/lib/automation/library-search';
 import {
@@ -114,10 +114,10 @@ function MissingRoute({ title, href, action }: { title: string; href: string; ac
   );
 }
 
-type WorkspaceOptions = { active?: boolean; onDirtyChange?: (dirty: boolean) => void; toolbarHost?: HTMLElement | null };
+type WorkspaceOptions = { active?: boolean; toolbarHost?: HTMLElement | null };
 function contentSnapshot(process: Automation) { return JSON.stringify({ ...process, viewport: undefined }); }
 
-export function AutomationWorkspace({ funnelId, processId, active = true, onDirtyChange, toolbarHost }: { funnelId: string; processId?: string } & WorkspaceOptions) {
+export function AutomationWorkspace({ funnelId, processId, active = true, toolbarHost }: { funnelId: string; processId?: string } & WorkspaceOptions) {
   const { state } = useHrm();
 
   const funnel = funnelCatalog(state).find((item) => item.id === funnelId);
@@ -125,16 +125,15 @@ export function AutomationWorkspace({ funnelId, processId, active = true, onDirt
     return <MissingRoute title="Автоматизация не найдена" href={automationEditorHref(funnelId)} action="К автоматизациям воронки" />;
   }
   return funnel ? (
-    <Workspace key={`${funnelId}:${processId ?? ''}`} funnel={funnel} processId={processId} active={active} onDirtyChange={onDirtyChange} toolbarHost={toolbarHost} />
+    <Workspace key={`${funnelId}:${processId ?? ''}`} funnel={funnel} processId={processId} active={active} toolbarHost={toolbarHost} />
   ) : (
     <MissingRoute title="Воронка не найдена" href={LAB_FUNNELS} action="К списку воронок" />
   );
 }
-function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { funnel: FunnelConfig; processId?: string } & WorkspaceOptions) {
+function Workspace({ funnel, processId, active, toolbarHost }: { funnel: FunnelConfig; processId?: string } & WorkspaceOptions) {
   const { state, transact } = useHrm();
   const router = useRouter();
   const [showProcesses, setShowProcesses] = useState(false);
-  const [pendingProcessId, setPendingProcessId] = useState<string | null>(null);
   const initialProcess = funnel.automations?.find(item => item.id === processId)
     ?? funnel.automations?.find(item => entryNodes(item).some(node => node.kind === 'lead-created' || node.kind === 'start' || node.config.event === 'lead-created'))
     ?? funnel.automations?.[0];
@@ -168,7 +167,6 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
   const [libraryCategory, setLibraryCategory] = useState<string | null>(null);
   const dirty = !baseline || contentSnapshot(process) !== contentSnapshot(JSON.parse(baseline));
   const modified = dirty && (expected.current !== null || contentSnapshot(process) !== contentSnapshot(JSON.parse(pristine.current)));
-  useEffect(() => { onDirtyChange?.(modified || pending); }, [modified, pending, onDirtyChange]);
   useEffect(() => { if (!active) setPlaying(false); }, [active]);
   const locked = !!liveRun || !!run && ['running', 'waiting'].includes(run.status);
   const displayedProcess = liveRun?.process ?? process;
@@ -257,20 +255,13 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
                 .filter((field) => field.value !== 'stage')
                 .map((field) => [
                   field.value,
-                  testValue((projected as unknown as Record<string, unknown>)[field.value]),
+                  testValue(readField(state, lead, field.value)),
                 ]),
             ),
           } as TestLead;
         }),
     ];
   }, [process.example, currentFunnel.startStageId, stages, state, funnel.id, processFields]);
-  useEffect(() => {
-    const beforeUnload = (event: BeforeUnloadEvent) => {
-      if (modified) event.preventDefault();
-    };
-    window.addEventListener('beforeunload', beforeUnload);
-    return () => window.removeEventListener('beforeunload', beforeUnload);
-  }, [modified]);
   useEffect(() => {
     if (!playing || run?.status !== 'running') return;
     const timeout = setTimeout(() => setRun((current) => (current ? stepSimulation(current) : null)), 600);
@@ -353,7 +344,7 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
         transact(state => saveAutomation(state, funnel.id, next, null));
         id = next.id;
       }
-      setPendingProcessId(null); setShowProcesses(false);
+      setShowProcesses(false);
       router.push(automationEditorHref(funnel.id, id));
     } catch (cause) { showNotice((cause as Error).message, 'error'); }
   }
@@ -423,7 +414,7 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
   }
   const standalone = toolbarHost === undefined;
   const toolbar = <div className="bp-header-save" aria-label="Действия автоматизации">
-          <Text className="bp-save-status" variant={TextVariant.B3}><CheckCircle2 size={16} aria-hidden="true" />{dirty ? 'Есть изменения' : 'Сохранено'}</Text>
+          <EditorSaveStatus dirty={dirty} />
           {standalone && <>
           <Button
             size={Size.Sm}
@@ -459,8 +450,8 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
             },
             { value: 'json', label: 'Структура процесса', onClick: () => setShowJson(true) },
           ]} />
-          {dirty && <Button size={Size.Sm} type={Type.Flat} disabled={pending || locked} onClick={save}>Сохранить</Button>}
-          <Button size={Size.Sm} type={Type.Fill} disabled={pending || locked} onClick={publish}>Опубликовать</Button>
+          {dirty && <Button size={Size.Sm} type={Type.Flat} disabled={pending || locked} onClick={save}>Сохранить черновик</Button>}
+          <Button size={Size.Sm} type={Type.Fill} disabled={pending || locked} onClick={publish}>Сохранить</Button>
         </div>;
   return (
     <div className="bp-workspace">
@@ -721,7 +712,7 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
           initialEvent={(() => {
             const entry = entryNodes(process)[0];
             const trigger = entry?.config.activation ?? (entry?.kind === 'automation' && !entry.config.triggerMode ? entry.config.triggers?.[0] : entry?.config);
-            return trigger?.event ? { kind: trigger.event, field: trigger.field ?? '' } : undefined;
+            return trigger?.event ? { kind: trigger.event, field: trigger.field ?? '', compareChange: !!entry?.config.activation?.fieldCondition } : undefined;
           })()}
           leads={leads}
           stages={stages}
@@ -806,33 +797,16 @@ function Workspace({ funnel, processId, active, onDirtyChange, toolbarHost }: { 
               type={Type.Flat}
               color={Color.Secondary}
               disabled={item.id === process.id}
-              onClick={() => (modified ? setPendingProcessId(item.id) : openProcess(item.id))}
+              onClick={() => openProcess(item.id)}
             >
               {item.name} · {item.published ? 'Опубликован' : 'Черновик'}
             </Button>
           ))}
-          <Button size={Size.Sm} type={Type.Fill} onClick={() => (modified ? setPendingProcessId('new') : openProcess('new'))}>
+          <Button size={Size.Sm} type={Type.Fill} onClick={() => openProcess('new')}>
             Новый процесс
           </Button>
         </div>
       </Modal>}
-      {pendingProcessId && (
-        <Modal
-          open
-          size={Size.Sm}
-          title="Открыть другой процесс?"
-          subtitle={pendingProcessId === 'new' ? 'Новый процесс' : (currentFunnel.automations ?? []).find(item => item.id === pendingProcessId)?.name}
-          onOpenChange={open => { if (!open) setPendingProcessId(null); }}
-          bottomSlot={
-            <div className="bp-modal-footer">
-              <Button size={Size.Sm} type={Type.Flat} onClick={() => setPendingProcessId(null)}>Остаться</Button>
-              <Button size={Size.Sm} type={Type.Fill} color={Color.Danger} onClick={() => openProcess(pendingProcessId)}>Выйти без сохранения</Button>
-            </div>
-          }
-        >
-          <Text>Несохранённые изменения текущей схемы будут потеряны.</Text>
-        </Modal>
-      )}
       {showRuns && <Modal open title="Журнал запусков" onOpenChange={setShowRuns}>
         <div className="bp-stack">
           <Button type={Type.Flat} onClick={() => { exitLiveRun(); setShowRuns(false); }}>Редактирование схемы</Button>

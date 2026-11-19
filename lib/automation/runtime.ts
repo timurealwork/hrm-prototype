@@ -22,6 +22,7 @@ import type { StageDefinition } from '../hrm/model.ts';
 import { present } from '../hrm/custom-fields.ts';
 import { describeFieldValue, fieldWaitDescription, fieldWaitReady, sameFieldValue } from './field-wait.ts';
 import { eventMatchesActivation } from './standard-node.ts';
+import { activationOperatorLabel } from './field-activation.ts';
 
 type Frame = { group: string; joinId: string; branch: string; expected: number };
 export type Token = { nodeId: string; frames: Frame[]; activationState?: { initialValue?: unknown; accepted: boolean }; automationVisit?: number; automationStep?: number; leadStep?: { groupIds: string[]; groupIndex: number; actionIndex: number } };
@@ -176,7 +177,10 @@ function activationReady(run: Simulation, node: AutomationNode, token: Token, ev
   const isEntry = entryNodes(run.process)[0]?.id === node.id;
   const current = activation.field === 'stage' ? run.lead.stageId : run.lead.fields[activation.field ?? ''];
   token.activationState ??= { initialValue: structuredClone(current), accepted: false };
-  if (activation.event === 'field-changed' && activation.fieldMode === 'filled') token.activationState.accepted = present(current);
+  if (activation.event === 'field-changed' && activation.fieldCondition) {
+    const change = event ?? (isEntry && !run.context.transferred ? run.event : undefined);
+    token.activationState.accepted = !!change && eventMatchesActivation(activation, change, run.context.fields);
+  } else if (activation.event === 'field-changed' && activation.fieldMode === 'filled') token.activationState.accepted = present(current);
   else if (isEntry && !event) token.activationState.accepted = !!run.context.transferred || eventMatchesActivation(activation, run.event);
   else if (event && activation.event === 'field-changed') {
     const field = (run.context.fields ?? fields).find(item => item.value === activation.field);
@@ -308,13 +312,16 @@ export function stepSimulation(previous: Simulation): Simulation {
   try {
     switch (executionKind(node.kind)) {
       case 'lead': {
-        if (entryNodes(run.process)[0]?.id === node.id && node.config.activation && !token.activationState && !run.context.transferred && !eventMatchesActivation(node.config.activation, run.event)) {
+        if (entryNodes(run.process)[0]?.id === node.id && node.config.activation && !token.activationState && !run.context.transferred && !eventMatchesActivation(node.config.activation, run.event, run.context.fields)) {
           run.status = 'stopped'; run.queue = []; record(run, node.id, 'Событие не соответствует триггеру. Процесс не запущен.'); return run;
         }
         if (!activationReady(run, node, token)) {
           const activation = node.config.activation!;
+          const field = (run.context.fields ?? fields).find(item => item.value === activation.field);
           waitOnNode(run, node, token, activation.event === 'field-changed'
-            ? `Ожидаем: «${fieldTitle(run, activation.field ?? '')}» — ${activation.fieldMode === 'filled' ? 'поле заполнено' : `следующее изменение; исходное значение: ${describeFieldValue((run.context.fields ?? fields).find(field => field.value === activation.field), token.activationState?.initialValue)}`}`
+            ? `Ожидаем: «${fieldTitle(run, activation.field ?? '')}» — ${activation.fieldCondition
+              ? `изменение по условию «${activationOperatorLabel(activation, field)}»`
+              : activation.fieldMode === 'filled' ? 'поле заполнено' : `следующее изменение; исходное значение: ${describeFieldValue(field, token.activationState?.initialValue)}`}`
             : 'Ожидаем подходящего перехода между этапами.');
           return run;
         }

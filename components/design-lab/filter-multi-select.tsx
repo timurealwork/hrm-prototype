@@ -3,11 +3,11 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Button, Color, Counter, CounterVariant, ListItem, Popover, Select, SelectTrigger, SelectValue, Size, Tag, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
 
-function SelectedTags({ values }: { values: string[] }) {
+function SelectedTags({ values, optionLabel }: { values: string[]; optionLabel: (value: string) => string }) {
   const container = useRef<HTMLSpanElement>(null);
   const measure = useRef<HTMLSpanElement>(null);
   const [visibleCount, setVisibleCount] = useState(values.length);
-  const signature = JSON.stringify(values);
+  const signature = JSON.stringify(values.map(value => [value, optionLabel(value)]));
   useLayoutEffect(() => {
     const root = container.current, ruler = measure.current;
     if (!root || !ruler) return;
@@ -33,25 +33,25 @@ function SelectedTags({ values }: { values: string[] }) {
   const count = Math.min(visibleCount, values.length);
   return <span ref={container} className="lab-filter-tags">
     <span className="lab-filter-tags-line">
-      {values.slice(0, count).map(value => <Tag key={value} size={Size.Sm}>{value}</Tag>)}
+      {values.slice(0, count).map(value => <Tag key={value} size={Size.Sm}>{optionLabel(value)}</Tag>)}
       {count < values.length && <Counter size={Size.Sm} variant={CounterVariant.Neutral} count={values.length - count}
-        aria-label={`Ещё выбрано: ${values.length - count}`} title={values.slice(count).join(', ')} />}
+        aria-label={`Ещё выбрано: ${values.length - count}`} title={values.slice(count).map(optionLabel).join(', ')} />}
     </span>
     <span ref={measure} className="lab-filter-tags-measure" aria-hidden="true">
-      {values.map(value => <Tag key={value} size={Size.Sm} data-tag>{value}</Tag>)}
+      {values.map(value => <Tag key={value} size={Size.Sm} data-tag>{optionLabel(value)}</Tag>)}
       <Counter size={Size.Sm} variant={CounterVariant.Neutral} count={values.length} data-counter />
     </span>
   </span>;
 }
 
-export function FilterMultiSelect({ label, values, options, error, hintError, onChange, renderOption, size = Size.Sm, placeholder }: {
-  label: string; values: string[]; options: string[]; error?: boolean; hintError?: string; onChange: (values: string[]) => void; renderOption?: (value: string) => ReactNode; size?: Size; placeholder?: string;
+export function FilterMultiSelect({ label, values, options, error, hintError, onChange, renderOption, optionLabel = value => value, size = Size.Sm, placeholder }: {
+  label: string; values: string[]; options: string[]; error?: boolean; hintError?: string; onChange: (values: string[]) => void; renderOption?: (value: string) => ReactNode; optionLabel?: (value: string) => string; size?: Size; placeholder?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const list = useRef<HTMLDivElement>(null);
   const normalized = query.trim().toLocaleLowerCase('ru-RU').replace(/ё/g, 'е');
-  const matches = options.filter(option => option.toLocaleLowerCase('ru-RU').replace(/ё/g, 'е').includes(normalized));
+  const matches = options.filter(option => optionLabel(option).toLocaleLowerCase('ru-RU').replace(/ё/g, 'е').includes(normalized));
   const toggle = (value: string) => onChange(values.includes(value) ? values.filter(item => item !== value) : [...values, value]);
   function move(event: KeyboardEvent) {
     const buttons = Array.from(list.current?.querySelectorAll<HTMLButtonElement>('button') ?? []);
@@ -66,7 +66,7 @@ export function FilterMultiSelect({ label, values, options, error, hintError, on
     <SelectTrigger size={size} error={error} isFilled={!!values.length}>
       {placeholder && <span className="sr-only">{label} </span>}
       <SelectValue placeholder={placeholder ?? 'Выберите значения'} isFilled={!!values.length}>
-        {values.length ? <SelectedTags values={values} /> : undefined}
+        {values.length ? <SelectedTags values={values} optionLabel={optionLabel} /> : undefined}
       </SelectValue>
     </SelectTrigger>
     <Popover.Content align="start" sideOffset={4} matchTriggerWidth className="lab-select-popover" aria-label={`Выбор — ${label.toLocaleLowerCase('ru-RU')}`}>
@@ -78,7 +78,7 @@ export function FilterMultiSelect({ label, values, options, error, hintError, on
         } }}>
         <div ref={list} onKeyDown={move}>
           {matches.length ? <Popover.ScrollArea maxHeight={240}>
-            {matches.map(option => <ListItem key={option} size={Size.Xs} checkbox selected={values.includes(option)} onClick={() => toggle(option)}>{renderOption?.(option) ?? option}</ListItem>)}
+            {matches.map(option => <ListItem key={option} size={Size.Xs} checkbox selected={values.includes(option)} onClick={() => toggle(option)}>{renderOption?.(option) ?? optionLabel(option)}</ListItem>)}
           </Popover.ScrollArea> : <Text role="status">{options.length ? 'Ничего не найдено' : 'Нет доступных вариантов'}</Text>}
         </div>
         <Button size={Size.Sm} type={Type.Flat} color={Color.Secondary} disabled={!values.length} onClick={() => onChange([])}>Сбросить все</Button>

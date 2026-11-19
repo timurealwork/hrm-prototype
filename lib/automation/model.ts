@@ -1,4 +1,5 @@
 import type { StageDefinition, FieldDefinition, FieldType } from '../hrm/model.ts';
+import type { FieldComparison } from '../hrm/field-comparison.ts';
 
 export const blockKinds = [
   'lead',
@@ -20,7 +21,7 @@ export type BlockKind = (typeof blockKinds)[number];
 export type EventKind = 'lead-created' | 'stage-changed' | 'field-changed' | 'field-filled' | 'time';
 export type ActionKind = 'set-field' | 'assign-owner' | 'stage-transition' | 'task' | 'notify';
 export type Operator = 'filled' | 'empty' | 'eq' | 'neq' | 'contains' | 'notcontains' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'notin';
-export type NodeActivation = { event: 'lead-created' | 'field-changed' | 'stage-changed'; field?: string; fieldMode?: 'filled' | 'changed'; fromStageId?: string; stageId?: string };
+export type NodeActivation = { event: 'lead-created' | 'field-changed' | 'stage-changed'; field?: string; fieldMode?: 'filled' | 'changed'; fieldCondition?: FieldComparison | { op: '' } | { op: 'changed' }; fromStageId?: string; stageId?: string };
 export type Value = unknown;
 export type Predicate = { id: string; type: 'rule'; field: string; operator: Operator; value: string };
 export type ConditionGroup = {

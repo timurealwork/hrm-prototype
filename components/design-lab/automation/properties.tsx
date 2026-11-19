@@ -110,7 +110,7 @@ export function NodeProperties({
           <EditorTextArea size={Size.Xs} label="Описание" value={node.description} onChange={event => onChange({ ...node, description: event.target.value })} />
         </div>
       ) : node.kind === 'lead' ? (
-        <LeadProperties key={node.id} node={node} process={process} stages={stages} fields={processFields} onEntry={onEntry} onChange={(next, edges) => onPortsChange ? onPortsChange(next, edges) : onChange(next)} />
+        <LeadProperties key={node.id} node={node} process={process} stages={stages} fields={processFields} funnelId={funnelId} onEntry={onEntry} onChange={(next, edges) => onPortsChange ? onPortsChange(next, edges) : onChange(next)} />
       ) : (
         <div className="bp-stack bp-node-rules">
           {node.kind === 'field-changed' && (

@@ -9,6 +9,7 @@ import type { StageDefinition } from '@/lib/hrm/model';
 import { DateTimeField, employeeOptions, FieldValueEditor } from '../field-value-editor';
 import { EditorChoice, EditorInput, EditorNumber, EditorSelect, EditorTextArea, fieldChoices } from './editor-field';
 import { ConditionEditor } from './condition-editor';
+import { FieldActivationEditor } from './field-activation-editor';
 
 function emptyRule(): Predicate {
   return { id: crypto.randomUUID(), type: 'rule', field: '', operator: '' as Operator, value: '' };
@@ -80,8 +81,8 @@ export function TaskSecondarySettings({ open, children }: { open: boolean; child
   );
 }
 
-export function LeadProperties({ node, process, stages, fields, onChange, onEntry }: {
-  node: AutomationNode; process: Automation; stages: StageDefinition[]; fields: ProcessField[];
+export function LeadProperties({ node, process, stages, fields, funnelId, onChange, onEntry }: {
+  node: AutomationNode; process: Automation; stages: StageDefinition[]; fields: ProcessField[]; funnelId: string;
   onChange: (node: AutomationNode, edges: AutomationEdge[]) => void; onEntry?: () => void;
 }) {
   const groups = node.config.groups ?? [];
@@ -142,7 +143,8 @@ export function LeadProperties({ node, process, stages, fields, onChange, onEntr
   const [actionOpen, setActionOpen] = useState<Record<string, boolean>>({});
   const triggerOptions = [...(!isEntry ? [{ value: '', label: 'При входе по связи' }] : []), ...activationOptions.filter(option => isEntry || option.value !== 'lead-created')];
   function setTrigger(event: string) {
-    patchConfig({ activation: event ? { event: event as NodeActivation['event'], ...(event === 'field-changed' ? { fieldMode: 'filled' as const } : {}) } : undefined });
+    if (event === activation?.event) return;
+    patchConfig({ activation: event ? { event: event as NodeActivation['event'], ...(event === 'field-changed' ? { fieldCondition: { op: '' as const } } : {}) } : undefined });
   }
   function actionsVisible(group: LeadGroup) {
     return actionOpen[group.id] ?? group.actions.length > 0;
@@ -232,10 +234,7 @@ export function LeadProperties({ node, process, stages, fields, onChange, onEntr
                     </div>
                     <div className="bp-rule-row-fields">
                       <EditorChoice size={Size.Sm} label="Событие" placeholder="Выбрать из списка" value={activation?.event ?? ''} options={triggerOptions} onChange={setTrigger} />
-                      {activation?.event === 'field-changed' && <>
-                        <EditorChoice size={Size.Sm} label="Поле" placeholder="Выбрать из списка" value={activation.field ?? ''} options={fieldChoices(fields.filter(field => field.value !== 'stage'))} onChange={field => patchActivation({ field })} />
-                        <EditorChoice size={Size.Sm} label="Режим проверки" placeholder="Выбрать из списка" value={activation.fieldMode ?? 'changed'} options={[{ value: 'filled', label: 'Поле заполнено' }, { value: 'changed', label: 'Ждать следующего изменения' }]} onChange={fieldMode => patchActivation({ fieldMode: fieldMode as 'filled' | 'changed' })} />
-                      </>}
+                      {activation?.event === 'field-changed' && <FieldActivationEditor activation={activation} fields={fields} funnelId={funnelId} onChange={patchActivation} />}
                       {activation?.event === 'stage-changed' && <>
                         <EditorChoice size={Size.Sm} label="Исходный этап" placeholder="Выбрать из списка" value={activation.fromStageId ?? ''} options={[{ value: '', label: 'Любой этап' }, ...stageOptions]} onChange={fromStageId => patchActivation({ fromStageId: fromStageId || undefined })} />
                         <EditorChoice size={Size.Sm} label="Целевой этап" placeholder="Выбрать из списка" value={activation.stageId ?? ''} options={[{ value: '', label: 'Любой этап' }, ...stageOptions]} onChange={stageId => patchActivation({ stageId: stageId || undefined })} />

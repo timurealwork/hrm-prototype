@@ -19,6 +19,7 @@ import {
 } from './model.ts';
 import { validateFieldValue } from '../hrm/custom-fields.ts';
 import { fieldWaitIssue } from './field-wait.ts';
+import { fieldActivationIssue } from './field-activation.ts';
 
 export function validateConditions(group: ConditionGroup, depth = 0, processFields: ProcessField[] = fields, stageIds?: string[]): string[] {
   if (depth > 8) return ['Вложенность условий превышает 8 уровней.'];
@@ -235,6 +236,11 @@ function configIssues(
       for (const message of configIssues('trigger', config.activation, stageIds, processFields)) fail(`Триггер: ${message}`);
       if (config.activation.event === 'field-changed' && config.activation.field === 'stage') fail('для этапа используйте триггер «Смена этапа».');
       if (config.activation.fieldMode && !['filled', 'changed'].includes(config.activation.fieldMode)) fail('выберите режим проверки поля.');
+      if (config.activation.event === 'field-changed' && config.activation.fieldCondition) {
+        const field = processFields.find(item => item.value === config.activation?.field);
+        const issue = field && fieldActivationIssue(config.activation, field);
+        if (issue) fail(`Триггер: ${issue}`);
+      }
     }
     if (config.groupMode && !['first', 'all'].includes(config.groupMode)) fail('выберите режим выполнения групп.');
     if (!config.groups?.length) fail('добавьте группу действий.');

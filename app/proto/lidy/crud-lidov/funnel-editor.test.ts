@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createSeed } from '../../../../lib/hrm/seed.ts';
 import { duplicateFunnel } from '../../../../lib/hrm/funnels.ts';
-import { editorDraft, editorFingerprint, finalStageId, graphErrors, graphWarnings, saveEditor, startStageId, syncStages, toggleStageRole } from '../../../../lib/hrm/funnel-editor.ts';
+import { editorDraft, editorFingerprint, finalStageId, graphErrors, unreachableStages, saveEditor, startStageId, syncStages, toggleStageRole } from '../../../../lib/hrm/funnel-editor.ts';
 
 test('старые воронки получают последовательный граф, перестановка и переименование сохраняют связи и координаты', () => {
   const state = createSeed();
@@ -64,18 +64,30 @@ test('проверка связей допускает ветвления и с�
   assert.ok(graphErrors(draft.graph).length);
   draft.graph.edges = [{ id: 'self', source: a.id, target: a.id, title: '' }];
   assert.ok(graphErrors(draft.graph).length);
-  assert.ok(graphWarnings(draft).length);
+  assert.ok(unreachableStages(draft).length);
+});
+
+test('ветка может завершаться на обычном этапе без связи с финалом', () => {
+  const draft = editorDraft(createSeed().funnels[0]);
+  const [start, refusal, next] = draft.graph.nodes;
+  draft.graph.edges = [
+    ...draft.graph.edges.filter(edge => edge.source !== refusal.id),
+    { id: 'main-branch', source: start.id, target: next.id, title: '' },
+  ];
+  assert.notEqual(finalStageId(draft), refusal.stageId);
+  assert.deepEqual(graphErrors(draft.graph), []);
+  assert.deepEqual(unreachableStages(draft), []);
 });
 
 test('архивный этап доступен через статус и не требует связей на графе', () => {
   const draft = editorDraft(createSeed().funnels[0]);
   const stage = { id: 'new-archive', title: 'Новый этап', order: draft.stages.length, archiveStage: true };
   const withArchive = syncStages(draft, [...draft.stages, stage]);
-  assert.deepEqual(graphWarnings(withArchive), []);
+  assert.deepEqual(unreachableStages(withArchive), []);
 
   stage.archiveStage = false;
   const withoutArchive = syncStages(withArchive, [...draft.stages, stage]);
-  assert.ok(graphWarnings(withoutArchive).includes('Недостижим от старта: Новый этап'));
+  assert.ok(unreachableStages(withoutArchive).some(item => item.nodeId === stage.id && item.title === stage.title));
 });
 
 test('удаление последнего этапа сохраняет лидов и поля до создания нового этапа', () => {

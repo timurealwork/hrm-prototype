@@ -110,26 +110,18 @@ export function graphErrors(graph: ProcessGraph): string[] {
   if (![graph.viewport.x, graph.viewport.y, graph.viewport.zoom].every(Number.isFinite) || graph.viewport.zoom <= 0) errors.push('Некорректный масштаб.');
   return [...new Set(errors)];
 }
-export function graphWarnings(draft: EditorDraft): string[] {
+export function unreachableStages(draft: EditorDraft): { nodeId: string; title: string }[] {
   if (draft.stages.length < 2) return [];
   const { nodes, edges } = draft.graph;
   const startId = startStageId(draft);
-  const finalId = finalStageId(draft);
   const start = nodes.find(node => node.stageId === startId)?.id;
-  const end = nodes.find(node => node.stageId === finalId)?.id;
   const reachable = new Set([start]);
   for (let i = 0; i < nodes.length; i++) for (const edge of edges) if (reachable.has(edge.source)) reachable.add(edge.target);
-  const warnings: string[] = [];
-  const deadEnds: string[] = [];
-  for (const node of nodes) {
+  return nodes.flatMap(node => {
+    if (reachable.has(node.id)) return [];
     const stage = draft.stages.find(stage => stage.id === node.stageId);
-    if (stage?.archiveStage) continue;
-    if (!reachable.has(node.id)) warnings.push(`Недостижим от старта: ${stage?.title}`);
-    if (node.id !== end && !edges.some(edge => edge.source === node.id)) {
-      deadEnds.push(`Нет исходящей связи: ${stage?.title}`);
-    }
-  }
-  return [...warnings, ...deadEnds];
+    return stage && !stage.archiveStage ? [{ nodeId: node.id, title: stage.title }] : [];
+  });
 }
 export function saveEditor(state: HrmState, id: string, draft: EditorDraft, expected: string) {
   const current = funnelCatalog(state).find(funnel => funnel.id === id);

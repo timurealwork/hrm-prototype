@@ -46,6 +46,7 @@ import {
 import { connectionIssue } from '@/lib/automation/validate';
 import { joinProgress, type Simulation } from '@/lib/automation/runtime';
 import { fieldWaitDescription } from '@/lib/automation/field-wait';
+import { activationOperatorLabel } from '@/lib/automation/field-activation';
 import { addNodePort, type PortDirection } from '@/lib/automation/ports';
 import { AutomationNodeActions } from '@/components/design-system/automation-node-actions';
 import { AutomationNode as AutomationNodeView } from '@/components/design-system/automation-node';
@@ -301,7 +302,8 @@ export function AutomationCanvas({
           triggers: [...(block.config.activation ? [block.config.activation] : []), ...(block.config.triggers ?? [])].map((trigger) => {
             const stored = fields.find((option) => option.value === trigger.field);
             const field = trigger.field ? readableFieldLabel(stored ?? { value: trigger.field }) : '';
-            if ('fieldMode' in trigger && trigger.event === 'field-changed') return `${field || 'Выберите поле'} · ${trigger.fieldMode === 'filled' ? 'Заполнено' : 'Следующее изменение'}`;
+            const activation = block.config.activation;
+            if (trigger === activation && activation.event === 'field-changed') return `${field || 'Выберите поле'} · ${activationOperatorLabel(activation, stored)}`;
             if (trigger.event === 'field-filled') return field ? `«${field}» заполнено` : 'Выберите поле';
             const event = eventOptions.find((option) => option.value === trigger.event)?.label ?? 'Выберите тип триггера';
             return field ? `${event} · ${field}` : event;

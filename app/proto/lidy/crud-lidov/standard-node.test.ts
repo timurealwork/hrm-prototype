@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createAutomation, createNode, entryNodes, newLeadGroup, ports, type Automation, type ConditionGroup, type TestLead } from '../../../../lib/automation/model.ts';
-import { createPreset, presetKinds } from '../../../../lib/automation/standard-node.ts';
+import { createAutomation, createNode, entryNodes, newLeadGroup, ports, type Automation, type ConditionGroup, type NodeActivation, type ProcessField, type TestLead } from '../../../../lib/automation/model.ts';
+import { createPreset, eventMatchesActivation, presetKinds } from '../../../../lib/automation/standard-node.ts';
+import { activationComparisonField, activationOperatorOptions } from '../../../../lib/automation/field-activation.ts';
 import { editorDraft } from '../../../../lib/automation/editor-draft.ts';
 import { evaluate, startSimulation, stepSimulation, updateSimulationField, updateSimulationStage, resumePending, type Simulation } from '../../../../lib/automation/runtime.ts';
 import { validateAutomation } from '../../../../lib/automation/validate.ts';
@@ -61,6 +62,71 @@ test('триггер в начале принимает фактическое �
   const run = drain(startSimulation(process, lead, { ...event, kind: 'field-changed', field: 'status', oldValue: 'До', newValue: 'Новый' }, ['new', 'done']));
   assert.equal(run.status, 'completed');
   assert.equal(start(process).status, 'stopped');
+});
+
+test('новый триггер выбирает операторы по типу поля, включая пользовательские поля', () => {
+  const cases = [
+    ['text', ['contains', 'notcontains', 'equal', 'not', 'filled', 'empty']],
+    ['phone', ['equal', 'not', 'filled', 'empty']],
+    ['number', ['equal', 'not', 'greater', 'less', 'between', 'filled', 'empty']],
+    ['date', ['equal', 'not', 'greater', 'less', 'between', 'filled', 'empty']],
+    ['datetime', ['equal', 'not', 'greater', 'less', 'between', 'filled', 'empty']],
+    ['time', ['equal', 'not', 'greater', 'less', 'between', 'filled', 'empty']],
+    ['money', ['equal', 'not', 'greater', 'less', 'between', 'filled', 'empty']],
+    ['enum', ['equal', 'not', 'in', 'notin', 'filled', 'empty']],
+    ['boolean', ['equal', 'not', 'filled', 'empty']],
+    ['employee', ['equal', 'not', 'in', 'notin', 'filled', 'empty']],
+    ['entity', ['equal', 'not', 'in', 'notin', 'filled', 'empty']],
+    ['file', ['filled', 'empty']],
+    ['repeat', ['filled', 'empty']],
+  ] as const;
+  for (const [type, operators] of cases) {
+    const field: ProcessField = { value: 'custom', label: 'Пользовательское поле', type };
+    assert.deepEqual(activationOperatorOptions(activationComparisonField(field)).map(option => option.value), ['changed', ...operators], type);
+  }
+  const multi: ProcessField = { value: 'custom', label: 'Список', type: 'enum', definition: {
+    id: 'custom', key: 'custom', label: 'Список', type: 'enum', source: 'custom', scope: 'lead', section: '', multiple: true,
+    choices: [{ id: 'a', label: 'Первый' }, { id: 'b', label: 'Второй' }],
+  } };
+  assert.deepEqual(activationOperatorOptions(activationComparisonField(multi)).map(option => option.value), ['changed', 'in', 'notin', 'filled', 'empty']);
+  const activation: NodeActivation = { event: 'field-changed', field: multi.value, fieldCondition: { op: 'in', values: ['a'] } };
+  const change = { ...event, kind: 'field-changed' as const, field: multi.value, newValue: ['a', 'b'] };
+  assert.equal(eventMatchesActivation(activation, { ...change, oldValue: ['b'] }, [multi]), true);
+  assert.equal(eventMatchesActivation(activation, { ...change, oldValue: ['b', 'a'] }, [multi]), false);
+});
+
+test('связанный триггер ждёт подходящее новое значение даже при исходном совпадении', () => {
+  const process = setup();
+  process.nodes[1].config.activation = { event: 'field-changed', field: 'status', fieldCondition: { op: 'contains', value: 'нов' } };
+  let run = start(process);
+  assert.equal(run.status, 'waiting');
+  for (const [field, value] of [['status', 'Новый'], ['phone', '123'], ['status', 'Отказ']] as const) {
+    run = drain(updateSimulationField(roundTrip(run), field, value));
+    assert.equal(run.status, 'waiting');
+  }
+  run = drain(updateSimulationField(roundTrip(run), 'status', 'Новый'));
+  assert.equal(run.status, 'completed');
+  assert.equal(run.lead.notifications.length, 1);
+});
+
+test('новый старт проверяет фактическое значение, границы и очистку', () => {
+  const process = setup();
+  const activation = process.nodes[0].config.activation = { event: 'field-changed', field: 'age', fieldCondition: { op: 'between', from: '0', to: '10' } };
+  const simulateChange = (oldValue: unknown, newValue: unknown) => drain(startSimulation(
+    process, { ...lead, fields: { ...lead.fields, age: newValue } },
+    { ...event, kind: 'field-changed', field: 'age', oldValue, newValue }, ['new', 'done'],
+  ));
+  assert.equal(simulateChange(0, 0).status, 'stopped');
+  assert.equal(simulateChange(5, 11).status, 'stopped');
+  assert.equal(simulateChange(5, 0).status, 'completed');
+  assert.equal(simulateChange(11, 10).status, 'completed');
+  process.nodes[0].config.activation = { ...activation, fieldCondition: { op: 'empty' } };
+  assert.equal(simulateChange(0, null).status, 'completed');
+  assert.equal(simulateChange(null, null).status, 'stopped');
+  for (const fieldCondition of [{ op: '' }, { op: 'contains', value: '3' }, { op: 'equal' }, { op: 'between', from: '10', to: '0' }] as const) {
+    process.nodes[0].config.activation = { ...activation, fieldCondition };
+    assert.ok(validateAutomation(process, ['new', 'done']).some(issue => issue.nodeId === process.nodes[0].id));
+  }
 });
 
 test('условия не выполнены: выход Иначе или ожидание; принятый триггер не запрашивается повторно', () => {
@@ -149,6 +215,27 @@ import { completeTask, reconcileAutomations } from '../../../../lib/automation/l
 import { REVIEW_FUNNEL, REVIEW_OWNER, RESULT_FIELD, SUITABLE_FIELD } from '../../../../lib/automation/candidate-review.ts';
 import { fieldDependencies, readField } from '../../../../lib/hrm/custom-fields.ts';
 import { publishAutomation } from '../../../../lib/automation/storage.ts';
+
+test('опубликованный триггер запускается только когда пользовательское поле изменилось на «Нет»', () => {
+  let state = migrateLegacy(() => null);
+  const process = setup();
+  process.nodes[0].config.activation = { event: 'field-changed', field: SUITABLE_FIELD, fieldCondition: { op: 'equal', value: 'false' } };
+  const funnel = state.funnels.find(item => item.id === REVIEW_FUNNEL)!;
+  funnel.automations = [];
+  publishAutomation(state, funnel.id, process, null);
+  let before = structuredClone(state);
+  const { leadId } = createCandidateLead(state, funnel.id, { name: 'Проверка оператора', phone: '+79991234567', telegram: '', email: '', city: '', source: '' }, true);
+  reconcileAutomations(before, state);
+  const runCount = () => Object.values(state.runs!).filter(run => run.automationId === process.id).length;
+  assert.equal(runCount(), 0);
+  for (const [field, value, expected] of [[RESULT_FIELD, 'Проверка', 0], [SUITABLE_FIELD, true, 0], [SUITABLE_FIELD, false, 1], [SUITABLE_FIELD, false, 1]] as const) {
+    state = JSON.parse(JSON.stringify(state));
+    before = structuredClone(state);
+    setField(state, leadId, field, value);
+    reconcileAutomations(before, state);
+    assert.equal(runCount(), expected);
+  }
+});
 
 for (const fieldMode of ['filled', 'changed'] as const) test(`рабочие данные: ${fieldMode}, ожидание условий, задача и уведомление после перезагрузки без дублей`, () => {
   let state = migrateLegacy(() => null);

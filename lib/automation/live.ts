@@ -3,7 +3,7 @@ import { initializeCustomDefaults, processFields, readField, formatFieldValue, p
 import { importProjection, setField } from '../hrm/commands.ts';
 import { projectLead } from '../hrm/selectors.ts';
 import { applyLeadAction } from '../../components/design-lab/lead-model.ts';
-import { entryNodes, executionKind, type Automation, type SimulationEvent, type TestLead } from './model.ts';
+import { entryNodes, executionKind, type Automation, type ProcessField, type SimulationEvent, type TestLead } from './model.ts';
 import { resumePending, startSimulation, stepSimulation, updateSimulationField, updateSimulationStage, type RuntimeEffect, type Simulation } from './runtime.ts';
 import { addCandidateToFunnel } from '../hrm/transfer.ts';
 import { validateAutomation } from './validate.ts';
@@ -42,13 +42,13 @@ export function domainChanges(before: HrmState, after: HrmState, origin: Pick<Si
   }
   return result;
 }
-function matches(process: Automation, event: SimulationEvent, lead: LeadRecord): boolean {
+function matches(process: Automation, event: SimulationEvent, lead: LeadRecord, fields: ProcessField[]): boolean {
   if (process.sourceStageId && process.sourceStageId !== lead.stageId) return false;
   const root = entryNodes(process)[0];
   if (!root) return false;
   const config = root.config;
   if (root.kind === 'lead') {
-    if (config.activation) return eventMatchesActivation(config.activation, event);
+    if (config.activation) return eventMatchesActivation(config.activation, event, fields);
     if (config.groups?.some(group => group.condition?.children.length)) return conditionEntryMatches(config.groups, event);
     return event.kind === 'lead-created';
   }
@@ -142,9 +142,10 @@ export function reconcileAutomations(before: HrmState, state: HrmState, detectCh
     if (change) {
       const lead = state.leads[change.leadId];
       const funnel = state.funnels.find(item => item.id === lead.funnelId);
+      const eventFields = funnel?.automations?.length ? processFields(state, lead.funnelId) : [];
       if (lead.active && !funnel?.archived) for (const saved of funnel?.automations ?? []) {
         const process = saved.published;
-        if (!process || !matches(process, change.event, lead)) continue;
+        if (!process || !matches(process, change.event, lead, eventFields)) continue;
         const triggerKey = JSON.stringify([lead.id, process.id, change.event.kind, change.event.field, change.event.fromStageId, change.event.toStageId, change.event.newValue]);
         if (change.event.source === 'automation' && handledTriggers.has(triggerKey)) {
           const source = state.runs[change.event.sourceRunId ?? ''];
@@ -163,7 +164,7 @@ export function reconcileAutomations(before: HrmState, state: HrmState, detectCh
         handledTriggers.add(triggerKey);
         const id = crypto.randomUUID();
         try {
-          const run = startSimulation(process, leadContext(state, lead), change.event, funnel!.stages.map(stage => stage.id), { stages: funnel!.stages, fields: processFields(state, lead.funnelId), required: funnel!.bindings.filter(binding => binding.enabled && binding.required).map(binding => ({ field: state.definitions[binding.fieldId]?.source === 'custom' ? binding.fieldId : state.definitions[binding.fieldId]?.key ?? binding.fieldId, fromStageId: binding.fromStageId })) });
+          const run = startSimulation(process, leadContext(state, lead), change.event, funnel!.stages.map(stage => stage.id), { stages: funnel!.stages, fields: eventFields, required: funnel!.bindings.filter(binding => binding.enabled && binding.required).map(binding => ({ field: state.definitions[binding.fieldId]?.source === 'custom' ? binding.fieldId : state.definitions[binding.fieldId]?.key ?? binding.fieldId, fromStageId: binding.fromStageId })) });
           run.log.push({ step: 1, nodeId: entryNodes(process)[0].id, message: `Запуск «${process.name}» · лид №${lead.id} · участие ${lead.id} · ${change.event.kind}`, time: Date.now(), lead: structuredClone(run.lead) });
           state.runs[id] = { id, leadId: lead.id, funnelId: lead.funnelId, automationId: process.id, createdAt: change.event.at, simulation: packRun(run) };
         } catch (error) {

@@ -6,9 +6,10 @@ import {
   ReactFlow, applyNodeChanges, getBezierPath, useNodeConnections, useStore, type Connection, type Edge, type EdgeProps,
   type Node, type NodeProps, type ReactFlowInstance,
 } from '@xyflow/react';
-import { AccordionBlock, alertController, BlockVariant, Button, Chips, Label, Color, Counter, CounterVariant, IconButton, Input, ListItem, Modal, Size, Text, TextColor, TextShade, TextVariant, TextWeight, Type } from '@games-alabuga/ui-kit-dev-redesign';
-import { Trash2, Waypoints } from 'lucide-react';
-import { finalStageId, graphErrors, graphWarnings, stageTitleError, startStageId, toggleStageRole, type EditorDraft, type StageRole } from '@/lib/hrm/funnel-editor';
+import { alertController, Button, Chips, Label, Color, Counter, CounterVariant, IconButton, Input, ListItem, Modal, Separator, Size, Text, TextColor, TextShade, TextVariant, TextWeight, Tooltip, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { ChevronDown, TriangleAlert, Trash2, Waypoints } from 'lucide-react';
+import { Collapsible } from 'radix-ui';
+import { finalStageId, graphErrors, unreachableStages, stageTitleError, startStageId, toggleStageRole, type EditorDraft, type StageRole } from '@/lib/hrm/funnel-editor';
 import type { ProcessEdge, ProcessGraph, StageDefinition } from '@/lib/hrm/model';
 import {
   advanceFocusFitPlan,
@@ -134,6 +135,24 @@ function TransitionArcEdge({ id, source, target, sourceX, sourceY, targetX, targ
 export const funnelStageNodeTypes = { stage: StageNodeView };
 export const funnelStageEdgeTypes = { 'transition-arc': TransitionArcEdge };
 
+function UnreachableStagesHint() {
+  const [open, setOpen] = useState(false);
+  return <Tooltip open={open} onOpenChange={setOpen}>
+    <Tooltip.Trigger
+      onPointerEnter={() => setOpen(true)}
+      onPointerLeave={() => setOpen(false)}
+      onFocus={() => setOpen(true)}
+      onBlur={() => setOpen(false)}
+      onClick={event => event.preventDefault()}
+    >
+      <span className="fe-graph-warning-hint" role="img" tabIndex={0} aria-label="Почему этапы недостижимы">
+        <TriangleAlert size={16} strokeWidth={1.75} aria-hidden="true" />
+      </span>
+    </Tooltip.Trigger>
+    <Tooltip.Content title="До этих этапов нет пути от старта." side="right" />
+  </Tooltip>;
+}
+
 function showGraphError(message: string) {
   alertController.show({ message, type: 'error', duration: 5000, closable: true });
 }
@@ -152,7 +171,6 @@ export function FunnelGraph({ draft, leadCounts, onChange, onAddStage, onDeleteS
   const [showMap, setShowMap] = useState(false);
   const [zoom, setZoom] = useState(draft.graph.viewport.zoom);
   const [focus, setFocus] = useState<FocusRequest | null>(null);
-  const [hiddenWarningKey, setHiddenWarningKey] = useState<string | null>(null);
   const focusPlan = useRef<FocusFitPlan>({ deferred: null, consumedNonce: null });
   const focusToken = useRef(0);
   const latest = useRef({ draft, onChange });
@@ -260,34 +278,40 @@ export function FunnelGraph({ draft, leadCounts, onChange, onAddStage, onDeleteS
   }
   const hasStageLinks = selectedNode && draft.graph.edges.some(edge => edge.source === selectedNode.id || edge.target === selectedNode.id);
   const stageOptions = draft.graph.nodes.map(node => ({ value: node.id, label: draft.stages.find(stage => stage.id === node.stageId)?.title ?? node.id }));
-  const warnings = graphWarnings(draft);
-  const warningKey = warnings.join('\n');
-  const warningsHidden = hiddenWarningKey === warningKey;
+  const warnings = unreachableStages(draft);
   const labelToggle = showLabels ? 'Скрыть названия связей' : 'Показать названия связей';
   return <div className="fe-graph" role="tabpanel" aria-label="Бизнес-процесс">
     <div className="bp-editor-layout">
       <EditorPanel side="left" title="Этапы" footer={
-        <Button size={Size.Sm} type={Type.Fill} color={Color.Brand} onClick={addStage}>Добавить</Button>
+        <div className="fe-stage-footer">
+          {warnings.length > 0 && (
+            <Collapsible.Root className="fe-graph-warning">
+              <Separator aria-hidden="true" />
+              <div className="fe-graph-warning-header">
+                <Collapsible.Trigger type="button" className="fe-graph-warning-title">
+                  <ChevronDown size={16} strokeWidth={1.75} aria-hidden="true" />
+                  <Text variant={TextVariant.B2} weight={TextWeight.Medium} color={TextColor.Basic} shade={TextShade.Primary}>
+                    Недостижимые этапы
+                  </Text>
+                  <Counter className="lab-preset-counter" size={Size.Sm} count={warnings.length} variant={CounterVariant.Neutral} />
+                </Collapsible.Trigger>
+                <UnreachableStagesHint />
+              </div>
+              <Collapsible.Content className="fe-graph-warning-list">
+                {warnings.map(({ nodeId, title }) => (
+                  <ListItem key={nodeId} size={Size.Xs} className="fe-graph-warning-item"
+                    selected={selection?.kind === 'node' && selection.id === nodeId}
+                    onClick={() => selectStage(nodeId)}>
+                    <Text variant={TextVariant.B2} color={TextColor.Basic} shade={TextShade.Complementary} overflow="truncate">{title}</Text>
+                  </ListItem>
+                ))}
+              </Collapsible.Content>
+            </Collapsible.Root>
+          )}
+          <Button size={Size.Sm} type={Type.Fill} color={Color.Brand} onClick={addStage}>Добавить</Button>
+        </div>
       }>
         <div className="fe-stage-sidebar">
-          {warnings.length > 0 && (warningsHidden ? (
-            <Button size={Size.Xs} type={Type.Ghost} color={Color.Secondary} onClick={() => setHiddenWarningKey(null)}>
-              Показать предупреждения ({warnings.length})
-            </Button>
-          ) : (
-            <AccordionBlock
-              className="fe-graph-warnings"
-              size={Size.Xs}
-              variant={BlockVariant.Secondary}
-              defaultOpen
-              title="Граф требует внимания"
-              description={`Замечаний: ${warnings.length}`}
-              titleProps={{ variant: TextVariant.B2, weight: TextWeight.Medium, color: TextColor.Warning }}
-              headSlot={<Button size={Size.Xs} type={Type.Ghost} color={Color.Secondary} onClick={() => setHiddenWarningKey(warningKey)}>Скрыть</Button>}
-            >
-              {warnings.map((warning, index) => <Text key={`${index}:${warning}`} variant={TextVariant.B2} color={TextColor.Warning}>{warning}</Text>)}
-            </AccordionBlock>
-          ))}
           <div className="bp-editor-list" ref={stageList}>
             {draft.graph.nodes.map(node => {
               const stage = draft.stages.find(item => item.id === node.stageId);
@@ -305,7 +329,7 @@ export function FunnelGraph({ draft, leadCounts, onChange, onAddStage, onDeleteS
                 leading={<span className="lab-kanban-stage-icon" style={{ background: stageAccents.get(node.stageId) }} aria-hidden="true" />}
                 suffix={<span className="fe-stage-list-suffix">
                   {role && <Label className="fe-stage-list-role" size={Size.Xs} type={Type.Flat} color={role.color}>{role.title}</Label>}
-                  <Counter size={Size.Sm} variant={CounterVariant.Neutral} count={count} title={`Лидов: ${count}`} />
+                  <Counter className="lab-preset-counter" size={Size.Sm} variant={CounterVariant.Neutral} count={count} title={`Лидов: ${count}`} />
                 </span>}
                 onClick={() => selectStage(node.id)}
               />;

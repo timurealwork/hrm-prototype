@@ -1,7 +1,6 @@
-import type { ConditionOperator } from '@/app/proto/lidy/crud-lidov/conditions';
-import type { FilterField } from '@/app/proto/lidy/crud-lidov/filter-model';
+import type { ComparisonField, ConditionOperator } from '@/lib/hrm/field-comparison';
 
-export function filterValuePrompt(field: FilterField, operator: ConditionOperator): string {
+export function filterValuePrompt(field: ComparisonField, operator: ConditionOperator): string {
   if (operator === 'in' || operator === 'notin') return field.type === 'employee' ? 'Выберите сотрудников' : 'Выберите значения';
   switch (field.type) {
     case 'boolean': return 'Выберите ответ';

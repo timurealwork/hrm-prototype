@@ -1,0 +1,10 @@
+.alabuga-lab .lab-editor-save-status {
+  display: flex;
+  align-items: center;
+  gap: var(--generic-spacing-3);
+  white-space: nowrap;
+}
+.alabuga-lab .lab-editor-save-status svg { color: var(--text-positive-heavy); }
+@media (max-width: 600px) {
+  .alabuga-lab .lab-editor-save-status { display: none; }
+}

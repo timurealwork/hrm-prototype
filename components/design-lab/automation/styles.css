@@ -34,13 +34,6 @@
   z-index: 5;
   max-width: calc(100% - 2 * var(--spacing-5));
 }
-.alabuga-lab .bp-save-status {
-  display: flex;
-  align-items: center;
-  gap: var(--generic-spacing-3);
-  white-space: nowrap;
-}
-.alabuga-lab .bp-save-status svg { color: var(--text-positive-heavy); }
 .alabuga-lab .bp-stack {
   display: flex;
   flex-direction: column;
@@ -207,7 +200,6 @@
 }
 
 @media (max-width: 600px) {
-  .alabuga-lab .bp-save-status { display: none; }
   .alabuga-lab .bp-header { gap: var(--generic-spacing-2); }
   .alabuga-lab .bp-header-save { gap: var(--generic-spacing-2); }
 }

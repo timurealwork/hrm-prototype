@@ -1,4 +1,5 @@
-import { actionOptions, blockCatalog, createNode, entryNodes, newLeadGroup, type Automation, type AutomationNode, type BlockKind, type ConditionGroup, type LeadGroup, type NodeActivation, type SimulationEvent } from './model.ts';
+import { actionOptions, blockCatalog, createNode, entryNodes, fields, newLeadGroup, type Automation, type AutomationNode, type BlockKind, type ConditionGroup, type LeadGroup, type NodeActivation, type ProcessField, type SimulationEvent } from './model.ts';
+import { matchesFieldActivation } from './field-activation.ts';
 
 export const activationOptions = [
   { value: 'lead-created', label: 'Создан лид' },
@@ -21,7 +22,7 @@ export function createPreset(kind: BlockKind, position: AutomationNode['position
     inputs: !entryNodes(process).length ? [] : undefined,
     config: {
       standard: true, groupMode: 'first', groups: [group], onNoMatch: 'else', fallbackEnabled: false,
-      ...(isEvent ? { activation: { event: kind as NodeActivation['event'], ...(kind === 'field-changed' ? { fieldMode: 'filled' as const } : {}) } } : {}),
+      ...(isEvent ? { activation: { event: kind as NodeActivation['event'], ...(kind === 'field-changed' ? { fieldCondition: { op: '' as const } } : {}) } } : {}),
     },
   };
 }
@@ -50,7 +51,12 @@ export function conditionEntryMatches(groups: LeadGroup[] | undefined, event: Si
   return false;
 }
 
-export function eventMatchesActivation(activation: NodeActivation, event: SimulationEvent): boolean {
+export function eventMatchesActivation(activation: NodeActivation, event: SimulationEvent, processFields: readonly ProcessField[] = fields): boolean {
+  if (activation.event === 'field-changed' && activation.fieldCondition) {
+    if (event.kind !== 'field-changed' || event.field !== activation.field || event.field === 'stage') return false;
+    const field = processFields.find(item => item.value === activation.field);
+    return !!field && matchesFieldActivation(activation, event, field);
+  }
   if (activation.event === 'field-changed' && activation.fieldMode === 'filled')
     return event.kind === 'lead-created' || event.kind === 'field-changed' && event.field === activation.field;
   return activation.event === event.kind

@@ -12,6 +12,7 @@ import { editorDraft, editorEntryStageId, editorFingerprint, graphErrors, saveEd
 import type { FunnelConfig, StageDefinition } from '@/lib/hrm/model';
 import { LAB_FUNNELS } from './navigation';
 import { Choice } from './kit-field';
+import { EditorSaveStatus } from './editor-save-status';
 import { FunnelGraph } from './funnel-graph';
 import { FunnelStageBoard } from './funnel-stage-board';
 import { FunnelTunnels } from './funnel-tunnels';
@@ -21,17 +22,17 @@ function draftContentFingerprint(draft: EditorDraft) {
   return JSON.stringify({ ...draft, graph: { ...draft.graph, viewport: undefined } });
 }
 
-export function FunnelEditor({ id, embedded = false, onDirtyChange, toolbarHost, view = 'stages', onSettings }: { id: string; embedded?: boolean; onDirtyChange?: (dirty: boolean) => void; toolbarHost?: HTMLElement | null; view?: 'stages' | 'graph' | 'tunnels'; onSettings?: () => void }) {
+export function FunnelEditor({ id, embedded = false, toolbarHost, view = 'stages', onSettings }: { id: string; embedded?: boolean; toolbarHost?: HTMLElement | null; view?: 'stages' | 'graph' | 'tunnels'; onSettings?: () => void }) {
   const { state } = useHrm();
   const funnel = funnelCatalog(state).find(item => item.id === id);
   if (!funnel) return <div className="fe-stack">
     <Text as="p" role="alert" variant={TextVariant.B2} color={TextColor.Warning}>Воронка не найдена</Text>
     <Button asChild size={Size.Sm} type={Type.Flat} color={Color.Secondary}><Link href={LAB_FUNNELS}>К списку воронок</Link></Button>
   </div>;
-  return <Editor key={id} funnel={funnel} embedded={embedded} onDirtyChange={onDirtyChange} toolbarHost={toolbarHost} mode={view} onSettings={onSettings} />;
+  return <Editor key={id} funnel={funnel} embedded={embedded} toolbarHost={toolbarHost} mode={view} onSettings={onSettings} />;
 }
 
-function Editor({ funnel, embedded, onDirtyChange, toolbarHost, mode, onSettings }: { funnel: FunnelConfig; embedded: boolean; onDirtyChange?: (dirty: boolean) => void; toolbarHost?: HTMLElement | null; mode: 'stages' | 'graph' | 'tunnels'; onSettings?: () => void }) {
+function Editor({ funnel, embedded, toolbarHost, mode, onSettings }: { funnel: FunnelConfig; embedded: boolean; toolbarHost?: HTMLElement | null; mode: 'stages' | 'graph' | 'tunnels'; onSettings?: () => void }) {
   const router = useRouter();
   const { state, transact, getState } = useHrm();
   const [baseDraft, setBaseDraft] = useState<EditorDraft>(() => editorDraft(funnel));
@@ -42,17 +43,8 @@ function Editor({ funnel, embedded, onDirtyChange, toolbarHost, mode, onSettings
   const editingError = draft.stages.some(stage => stageTitleError(stage, draft.stages));
   const [deleting, setDeleting] = useState<string | null>(null);
   const [target, setTarget] = useState('');
-  const [leaving, setLeaving] = useState(false);
-  const [leaveHref, setLeaveHref] = useState(LAB_FUNNELS);
   const [pendingLink, setPendingLink] = useState(false);
   const dirty = draftContentFingerprint(draft) !== baseline;
-  useEffect(() => { onDirtyChange?.(dirty || pendingLink); }, [dirty, pendingLink, onDirtyChange]);
-  useEffect(() => {
-    if (!dirty) return;
-    function unload(event: BeforeUnloadEvent) { event.preventDefault(); }
-    window.addEventListener('beforeunload', unload);
-    return () => window.removeEventListener('beforeunload', unload);
-  }, [dirty]);
   useEffect(() => {
     if (mode !== 'graph') setPendingLink(false);
     else setEditing(null);
@@ -124,13 +116,13 @@ function Editor({ funnel, embedded, onDirtyChange, toolbarHost, mode, onSettings
   const deletingLeadCount = deleting ? leadCounts[deleting] ?? 0 : 0;
   const chooseDestination = draft.stages.length > 1 && deletingLeadCount > 0;
   const toolbar = <div className="fe-toolbar" aria-label="Действия редактора">
-    <Text className={dirty ? 'fe-save-status' : 'sr-only'} variant="c2" aria-live="polite">{dirty ? 'Не сохранено' : 'Сохранено'}</Text>
+    <EditorSaveStatus dirty={dirty} />
     {onSettings && <Button iconOnly={Pencil} className="fb-funnel-edit" size={Size.Sm} type={Type.Flat} color={Color.Secondary} aria-label="Настройки воронки" title="Настройки воронки" onClick={onSettings} />}
     <Button size={Size.Sm} disabled={!dirty || pendingLink || !!editingError} onClick={save}>Сохранить</Button>
   </div>;
   return <div className="fe-editor" data-embedded={embedded || undefined} data-mode={mode}>
     {!embedded && <div className="fe-toolbar fe-standalone-header">
-      <Button type={Type.Flat} size={Size.Sm} iconLeft={ArrowLeft} aria-label="Назад к воронкам" onClick={() => { if (dirty) { setLeaveHref(LAB_FUNNELS); setLeaving(true); } else router.push(LAB_FUNNELS); }}>Назад</Button>
+      <Button type={Type.Flat} size={Size.Sm} iconLeft={ArrowLeft} aria-label="Назад к воронкам" onClick={() => router.push(LAB_FUNNELS)}>Назад</Button>
       <Text as="h1" variant="h4" weight="bold">{funnel.title}</Text>
     </div>}
     {embedded ? toolbarHost && createPortal(toolbar, toolbarHost) : toolbar}
@@ -152,6 +144,5 @@ function Editor({ funnel, embedded, onDirtyChange, toolbarHost, mode, onSettings
       {draft.stages.length === 1 && <Text>Лиды и настройки полей сохранятся в воронке и будут привязаны к первому добавленному этапу.</Text>}
       {chooseDestination && <Choice label="Перенести в этап" value={target} options={draft.stages.filter(stage => stage.id !== deleting).map(stage => ({ value: stage.id, label: stage.title }))} onChange={setTarget} />}</div>
     </Modal>}
-    {leaving && <Modal open size={Size.Md} title="Выйти без сохранения?" onOpenChange={open => { if (!open) setLeaving(false); }} bottomSlot={<div className="fe-row"><Button type={Type.Flat} onClick={() => setLeaving(false)}>Остаться</Button><Button asChild color={Color.Danger}><Link href={leaveHref}>Выйти без сохранения</Link></Button></div>}><Text>Несохранённые изменения редактора будут потеряны.</Text></Modal>}
   </div>;
 }

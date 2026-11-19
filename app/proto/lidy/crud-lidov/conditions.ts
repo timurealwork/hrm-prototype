@@ -1,9 +1,10 @@
 import type { Lead } from './data';
+import type { ConditionOperator, FieldComparison } from '../../../../lib/hrm/field-comparison.ts';
+export type { ConditionOperator } from '../../../../lib/hrm/field-comparison.ts';
 import { employmentFields, getEmploymentValue, type EmploymentData } from './employment.ts';
 
 export type SourceOperator = 'in' | 'notin' | 'filled' | 'empty';
-export type ConditionOperator = SourceOperator | 'contains' | 'notcontains' | 'equal' | 'not' | 'greater' | 'less' | 'between';
-export type Condition = { field: string; op: ConditionOperator; value?: string; values?: string[]; from?: string; to?: string };
+export type Condition = FieldComparison & { field: string };
 export type SourceCondition = Condition & { field: 'source'; op: SourceOperator; values: string[] };
 type OperatorOption = [string, string];
 const presence: OperatorOption[] = [['filled', 'Заполнено'], ['empty', 'Не заполнено']];

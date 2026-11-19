@@ -1,6 +1,5 @@
 .alabuga-lab .fe-editor { display: flex; flex-direction: column; gap: 0; padding: 0; flex: 1; min-height: 0; overflow: hidden; background: var(--background-basic-generic); }
 .alabuga-lab .fe-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--generic-spacing-4); }
-.alabuga-lab .fe-save-status { white-space: nowrap; }
 .alabuga-lab .fe-standalone-header { padding: var(--generic-spacing-5) var(--generic-spacing-7); }
 .alabuga-lab .fe-editor[data-mode="graph"] { overflow: hidden; }
 .alabuga-lab .fe-graph { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
@@ -58,8 +57,17 @@
 .alabuga-lab .fe-editor [data-color="danger"] { background: var(--background-danger-light-default); }
 
 .alabuga-lab .fe-stage-sidebar { display: flex; flex-direction: column; gap: var(--generic-spacing-5); min-inline-size: 0; }
+.alabuga-lab .fe-stage-footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--generic-spacing-3);
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+.alabuga-lab .fe-stage-footer > button { align-self: flex-end; }
 .alabuga-lab .fe-graph .bp-editor-panel-footer { justify-content: flex-end; }
 .alabuga-lab .fe-graph .fe-delete-stage:hover { background-color: var(--background-danger-light-hover); color: var(--text-danger-heavy); }
+.alabuga-lab .fe-stage-sidebar .bp-editor-choice { min-height: 40px; }
 .alabuga-lab .fe-stage-list-suffix { display: inline-flex; align-items: center; gap: var(--generic-spacing-2); }
 .alabuga-lab .fe-stage-list-role { inline-size: var(--generic-spacing-20); justify-content: center; }
 .alabuga-lab .fe-stage-roles { gap: var(--generic-spacing-2); }
@@ -70,7 +78,61 @@
   border-radius: var(--br-component-md);
 }
 .alabuga-lab .fe-stage-role-chip[aria-pressed="true"] .fe-stage-role-chip-label { box-shadow: inset 0 0 0 1px currentColor; }
-.alabuga-lab .fe-graph-warnings { min-inline-size: 0; }
+.alabuga-lab .fe-graph-warning {
+  --warning-chevron-size: 16px;
+  --warning-title-gap: var(--generic-spacing-3);
+  border-radius: var(--br-md-radius);
+  background: var(--background-basic-generic);
+}
+.alabuga-lab .fe-graph-warning-header {
+  display: flex;
+  align-items: center;
+  min-block-size: 40px;
+  gap: var(--generic-spacing-3);
+}
+.alabuga-lab .fe-graph-warning-title {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 40px;
+  gap: var(--warning-title-gap);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+}
+.alabuga-lab .fe-graph-warning-title > svg {
+  flex-shrink: 0;
+  color: var(--text-basic-secondary);
+}
+.alabuga-lab .fe-graph-warning-title[data-state="open"] > svg { rotate: 180deg; }
+.alabuga-lab .fe-graph-warning-list { max-block-size: 30vh; overflow-y: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  .alabuga-lab .fe-graph-warning-title > svg { transition: rotate 180ms ease; }
+  .alabuga-lab .fe-graph-warning-list[data-state="open"] { animation: fe-warning-expand 180ms ease-out; }
+  .alabuga-lab .fe-graph-warning-list[data-state="closed"]:not([hidden]) { animation: fe-warning-collapse 180ms ease-in; }
+}
+@keyframes fe-warning-expand {
+  from { height: 0; opacity: 0; overflow: hidden; }
+  to { height: var(--radix-collapsible-content-height); opacity: 1; overflow: hidden; }
+}
+@keyframes fe-warning-collapse {
+  from { height: var(--radix-collapsible-content-height); opacity: 1; overflow: hidden; }
+  to { height: 0; opacity: 0; overflow: hidden; }
+}
+.alabuga-lab .fe-graph-warning-item { padding-inline-start: calc(var(--warning-chevron-size) + var(--warning-title-gap)); }
+.alabuga-lab .fe-graph-warning-hint {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  inline-size: 20px;
+  block-size: 20px;
+  color: var(--line-warning-medium);
+  background: transparent;
+}
+.alabuga-lab .fe-graph-warning-hint:is(:hover, :focus-visible) { color: var(--text-warning-heavy); }
 .alabuga-lab .fe-inspector { display: flex; flex-direction: column; gap: var(--generic-spacing-5); min-inline-size: 0; }
 .alabuga-lab .fe-inspector-fields { display: flex; flex-direction: column; align-items: stretch; gap: var(--generic-spacing-3); min-inline-size: 0; }
 .alabuga-lab .fe-edge-settings { min-block-size: 100%; }

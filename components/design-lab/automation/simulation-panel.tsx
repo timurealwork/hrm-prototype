@@ -11,7 +11,8 @@ import {
 } from '@/lib/automation/model';
 import { joinProgress, type Simulation } from '@/lib/automation/runtime';
 import { describeFieldValue } from '@/lib/automation/field-wait';
-import type { StageDefinition } from '@/lib/hrm/model';
+import { useHrm } from '@/components/hrm/hrm-prototype-provider';
+import type { FieldDefinition, StageDefinition } from '@/lib/hrm/model';
 import { Choice } from '../kit-field';
 import { DateTimeField, FieldValueEditor } from '../field-value-editor';
 
@@ -36,6 +37,13 @@ function emptyLead(stageId: string): TestLead {
   };
 }
 
+function inputDefinition(field: ProcessField): FieldDefinition {
+  return { ...(field.definition ?? {
+    id: field.value, key: field.value, label: field.label, type: field.type === 'stage' ? 'text' : field.type,
+    scope: 'lead', source: 'system', section: '',
+  }), required: false };
+}
+
 export function SimulationPanel({
   initialEvent,
   fields,
@@ -55,7 +63,7 @@ export function SimulationPanel({
   onFocus,
   onClose,
 }: {
-  initialEvent?: Pick<SimulationEvent, 'kind' | 'field'>;
+  initialEvent?: Pick<SimulationEvent, 'kind' | 'field'> & { compareChange?: boolean };
   fields: ProcessField[];
   liveFields: boolean;
   showEventControls: boolean;
@@ -73,6 +81,7 @@ export function SimulationPanel({
   onFocus: (id: string) => void;
   onClose: () => void;
 }) {
+  const { state } = useHrm();
   const fallbackStageId = stages[0]?.id ?? '';
   const [selectedId, setSelectedId] = useState(leads[0]?.id ?? '');
   const [input, setInput] = useState<TestLead>(() =>
@@ -85,10 +94,13 @@ export function SimulationPanel({
   });
   const [showInput, setShowInput] = useState(false);
   const [fieldDraft, setFieldDraft] = useState<{ field: string; value: Value } | null>(null);
+  const [nextValue, setNextValue] = useState<{ value: Value } | null>(null);
   const active = run && ['running', 'waiting'].includes(run.status);
   const hasLeads = leads.length > 0;
   const stageTitle = (id: string) => stages.find((stage) => stage.id === id)?.title ?? 'Удалённый этап';
   const editableFields = fields.filter((field) => field.value !== 'stage');
+  const eventField = initialEvent?.compareChange && event.kind === 'field-changed'
+    ? editableFields.find(field => field.value === event.field) : undefined;
   const selectedField = editableFields.find((field) => field.value === fieldDraft?.field);
   const formatValue = (field: ProcessField, lead: TestLead) =>
     field.value === 'stage'
@@ -111,6 +123,15 @@ export function SimulationPanel({
     ],
     [],
   );
+
+  function startTest() {
+    setFieldDraft(null);
+    if (!eventField) return onStart(input, event);
+    const oldValue = input.fields[eventField.value];
+    const newValue = nextValue ? nextValue.value : oldValue;
+    onStart({ ...input, fields: { ...input.fields, [eventField.value]: newValue } }, { ...event, oldValue, newValue });
+  }
+
   return (
     <section className="bp-simulation" aria-label="Симуляция процесса">
       <div className="bp-row bp-section-title">
@@ -138,6 +159,7 @@ export function SimulationPanel({
             if (!next) return;
             setSelectedId(id);
             setInput(structuredClone(next));
+            setNextValue(null);
           }}
         />
         {showEventControls && (
@@ -151,7 +173,7 @@ export function SimulationPanel({
                 ['lead-created', 'field-changed', 'stage-changed'].includes(option.value) ||
                 option.value === initialEvent?.kind,
             )}
-            onChange={(kind) => setEvent({ ...event, kind: kind as EventKind })}
+            onChange={(kind) => { setNextValue(null); setEvent({ ...event, kind: kind as EventKind }); }}
           />
         )}
         {showEventControls && ['field-changed', 'field-filled'].includes(event.kind) && (
@@ -159,9 +181,17 @@ export function SimulationPanel({
             size={Size.Sm}
             label="Поле события"
             value={event.field}
-            options={fields}
+            options={initialEvent?.compareChange ? editableFields : fields}
             disabled={!!active}
-            onChange={(field) => setEvent({ ...event, field })}
+            onChange={(field) => { setNextValue(null); setEvent({ ...event, field }); }}
+          />
+        )}
+        {showEventControls && eventField && (
+          <FieldValueEditor key={eventField.value} size={Size.Sm} label="Новое значение" state={state}
+            definition={inputDefinition(eventField)}
+            value={nextValue ? nextValue.value : input.fields[eventField.value]}
+            disabled={!!active}
+            onChange={value => setNextValue({ value })}
           />
         )}
         {showEventControls && (
@@ -176,10 +206,7 @@ export function SimulationPanel({
         <Button
           size={Size.Sm}
           disabled={!hasLeads}
-          onClick={() => {
-            setFieldDraft(null);
-            onStart(input, event);
-          }}
+          onClick={startTest}
         >
           {run ? 'Перезапустить' : 'Запустить'}
         </Button>
@@ -206,17 +233,8 @@ export function SimulationPanel({
               key={field.value}
               size={Size.Sm}
               label={field.label}
-              definition={
-                field.definition ?? {
-                  id: field.value,
-                  key: field.value,
-                  label: field.label,
-                  type: field.type === 'stage' ? 'text' : field.type,
-                  source: 'system',
-                  scope: 'lead',
-                  section: '',
-                }
-              }
+              definition={inputDefinition(field)}
+              state={state}
               value={input.fields[field.value] ?? null}
               disabled={!!active || !hasLeads}
               onChange={(value) =>
@@ -274,17 +292,8 @@ export function SimulationPanel({
                 <FieldValueEditor
                   size={Size.Sm}
                   label={selectedField.label}
-                  definition={
-                    selectedField.definition ?? {
-                      id: selectedField.value,
-                      key: selectedField.value,
-                      label: selectedField.label,
-                      type: selectedField.type === 'stage' ? 'text' : selectedField.type,
-                      scope: 'lead',
-                      source: 'system',
-                      section: '',
-                    }
-                  }
+                  definition={inputDefinition(selectedField)}
+                  state={state}
                   value={fieldDraft.value}
                   onChange={(value) => setFieldDraft({ field: fieldDraft.field, value })}
                 />
