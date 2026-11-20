@@ -28,8 +28,6 @@ import {
   useTheme,
   type AccountMenuProps,
 } from '@games-alabuga/ui-kit-dev-redesign';
-import { useProtoDevice } from '@/components/develop/proto-device';
-import { HrmDeviceProvider } from '@/components/hrm/hooks/use-mobile';
 import { allPrograms, useHrmProgram } from '@/components/hrm/hr-program';
 import { HrRoleProvider, useHrRole, type HrRole } from '@/components/hrm/hr-role';
 import { HRM_USER } from '@/components/hrm/hrm-user';
@@ -180,16 +178,13 @@ export function AppShellKit({
     { id: LAB_LEADS, icon: UsersIcon, label: 'Лиды' },
     { id: LAB_FUNNELS, icon: FunnelIcon, label: 'Воронки' },
   ];
-  const { device } = useProtoDevice();
-  const phone = device === 'mobile';
   const accountMenuProps = useHrmAccountMenuProps();
   const notifications = useNotifications();
 
   return (
-    <div data-layout={insideFunnel ? 'insidePage' : undefined} className={cn(phone ? 'relative h-[700px] overflow-hidden' : 'h-[100svh]', 'hrm-motion', className)}>
-      <HrmDeviceProvider value={phone ? { isMobile: true, container: null } : { container: null }}>
-        <HrRoleProvider>
-          <InsidePageBackContext.Provider value={setInsideBack}>
+    <div data-layout={insideFunnel ? 'insidePage' : undefined} className={cn('h-[100svh] hrm-motion', className)}>
+      <HrRoleProvider>
+        <InsidePageBackContext.Provider value={setInsideBack}>
           <AppLayout
             container={container}
             size={size}
@@ -216,8 +211,7 @@ export function AppShellKit({
                 showNotification
                 notificationCount={notifications.count}
                 onNotificationClick={notifications.show}
-                showMenuButton={!builder}
-                menuItems={builder ? undefined : navigation.map(({ id, label }) => ({ key: id, label, onClick: () => router.push(id) }))}
+                showMenuButton={false}
                 accountMenuProps={accountMenuProps}
               />
             }
@@ -236,11 +230,10 @@ export function AppShellKit({
               <ProtoPage>{children}</ProtoPage>
             </div>
           </AppLayout>
-          </InsidePageBackContext.Provider>
-          <Toaster position={phone ? 'top-center' : 'bottom-right'} />
-          {notifications.content}
-        </HrRoleProvider>
-      </HrmDeviceProvider>
+        </InsidePageBackContext.Provider>
+        <Toaster position="bottom-right" />
+        {notifications.content}
+      </HrRoleProvider>
     </div>
   );
 }

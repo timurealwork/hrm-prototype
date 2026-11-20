@@ -5,7 +5,7 @@ import { makeEmployment } from '../../app/proto/lidy/crud-lidov/employment.ts';
 import { idForKey } from './field-registry.ts';
 import { activeLead, projectLead } from './selectors.ts';
 import { snapshotLead } from './commands.ts';
-import { normalizePhone, normalizeTelegram } from './contacts.ts';
+import { normalizeEmail, normalizePhone, normalizeTelegram } from './contacts.ts';
 import { findMatches, matchEvidence, pairId } from './matches.ts';
 import { ensureProgramFunnels } from './seed.ts';
 import { HRM_PROGRAMS } from './programs.ts';
@@ -65,7 +65,7 @@ export function validateDraft(draft: Draft) {
   if (!draft.name.trim()) return 'Укажите имя кандидата.';
   if (draft.phone.trim() && !normalizePhone(draft.phone)) return 'Введите телефон полностью.';
   if (draft.telegram.trim() && !normalizeTelegram(draft.telegram)) return 'Проверьте Telegram: от 5 до 32 букв, цифр и символов подчёркивания.';
-  if (draft.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email)) return 'Проверьте email.';
+  if (draft.email.trim() && !normalizeEmail(draft.email)) return 'Проверьте email.';
   return null;
 }
 export function unsafeLeadReason(s: HrmState, lead: LeadRecord) {
@@ -131,7 +131,7 @@ export function createCandidateLead(s: HrmState, funnelId: string, draft: Draft,
   const error = validateDraft(draft); if (error) throw new Error(error);
   const funnel = transferCatalog(s).find(item => item.id === funnelId);
   if (funnel && !funnel.startStageId) throw new Error('Добавьте этап в воронку перед созданием лида.');
-  const matches = findMatches(s, draft.phone, draft.telegram);
+  const matches = findMatches(s, draft);
   if (matches.length && !allowSeparate) throw new Error('Найдены совпадения. Используйте существующего кандидата или подтвердите отдельное создание.');
   const candidateId = s.nextId++, candidate: Candidate = { id: candidateId, values: {} };
   for (const key of draftKeys) candidate.values[idForKey(key)] = { value: draft[key].trim(), origin: 'Создание HR' };

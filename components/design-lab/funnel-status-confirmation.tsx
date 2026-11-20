@@ -26,7 +26,7 @@ export function FunnelStatusConfirmation({ id, status, onCancel, onConfirm }: {
     catch (cause) { setError((cause as Error).message); }
   }
 
-  return <Modal open size={Size.Md} {...{ ariaLabel: heading }}
+  return <Modal open size={Size.Sm} {...{ ariaLabel: heading }}
     title={<Text variant="h4" weight="bold">{heading}</Text>}
     onOpenChange={open => { if (!open) onCancel(); }}
     bottomSlot={<div className="lab-create-actions">

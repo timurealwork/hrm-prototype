@@ -6,7 +6,7 @@ import { owners } from '@/app/proto/lidy/crud-lidov/data';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { applyLeadAction, archiveReasons, archiveStatus, type ActionInput, type LeadAction } from './lead-model';
 import { Choice } from './kit-field';
-import { ResponsiblePicker } from './responsible-picker';
+import { FilterSelect } from './filter-select';
 
 const titles = { owner: 'Назначить ответственного', stage: 'Изменить статус', restore: 'Восстановить из архива' };
 export function ActionDialog({ kind, ids, statusOptions, initialValue, onClose, onDone }: {
@@ -40,18 +40,19 @@ export function ActionDialog({ kind, ids, statusOptions, initialValue, onClose, 
       return record?.previous || state.funnels.find(funnel => funnel.id === record?.funnelId)?.stages[0]?.title;
     }).filter(Boolean))];
     const title = previousStages.length === 1 ? `Вернуть на этап «${previousStages[0]}»?` : 'Вернуть на прежние этапы?';
-    return <Modal open type={ModalType.dialog} size={Size.Md} {...{ ariaLabel: title }}
+    return <Modal open type={ModalType.dialog} size={Size.Sm} {...{ ariaLabel: title }}
       title={<Text variant="h4" weight="bold">{title}</Text>}
       subtitle={error ? <Alert className="lab-inline-alert" type={Color.Danger} title={error} role="alert" /> : previousStages.length > 1 ? previousStages.join(', ') : undefined}
       onOpenChange={open => { if (!open) onClose(); }}
       bottomSlot={<div className="lab-create-actions"><Button size={Size.Sm} type={Type.Flat} color={Color.Secondary} onClick={onClose}>Отмена</Button><Button size={Size.Sm} type={Type.Fill} color={Color.Brand} onClick={save}>Восстановить</Button></div>} />;
   }
-  return <Modal open size={Size.Md} {...{ ariaLabel: titles[kind] }} title={<Text variant="h4" weight="bold">{titles[kind]}</Text>} onOpenChange={open => { if (!open) onClose(); }} bottomSlot={<div className="lab-create-actions"><Button size={Size.Sm} type={Type.Flat} color={Color.Secondary} onClick={onClose}>Отмена</Button><Button size={Size.Sm} type={Type.Fill} color={Color.Brand} onClick={save}>Применить</Button></div>}>
+  return <Modal open size={Size.Sm} {...{ ariaLabel: titles[kind] }} title={<Text variant="h4" weight="bold">{titles[kind]}</Text>} onOpenChange={open => { if (!open) onClose(); }} bottomSlot={<div className="lab-create-actions"><Button size={Size.Sm} type={Type.Flat} color={Color.Secondary} onClick={onClose}>Отмена</Button><Button size={Size.Sm} type={Type.Fill} color={Color.Brand} onClick={save}>Применить</Button></div>}>
     <div className="lab-stack">
       {ids.length > 1 && <Text>Выбрано лидов: {ids.length}</Text>}
       {error && !commentError && <Alert className="lab-inline-alert" type={Color.Danger} title={error} role="alert" />}
-      {kind === 'owner' && <ResponsiblePicker label="Ответственный" value={value === '__choose' ? undefined : value === '__unassigned' ? '' : value}
-        options={[...owners, ...Object.values(state.leads).map(l => l.owner)]} onChange={owner => { setValue(owner || '__unassigned'); setError(''); }} />}
+      {kind === 'owner' && <FilterSelect size={Size.Sm} label="Ответственный" placeholder="Выберите ответственного" value={value === '__choose' ? null : value}
+        options={[{ value: '__unassigned', label: 'Не назначен' }, ...[...new Set([...owners, ...Object.values(state.leads).map(lead => lead.owner)].filter(Boolean))].map(name => ({ value: name, label: name }))]}
+        onChange={owner => { setValue(owner); setError(''); }} />}
       {kind === 'stage' && <Choice label="Статус" value={value} options={statusOptions} onChange={value => { setValue(value); setError(''); }} />}
       {archiving && <Choice label="Причина архива" value={reason} options={archiveReasons} onChange={value => { setReason(value); setError(''); }} />}
       {archiving && <TextArea label="Комментарий" value={comment} error={!!commentError} hintError={commentError || undefined} maxLength={512} onChange={e => { setComment(e.target.value); setError(''); }} />}

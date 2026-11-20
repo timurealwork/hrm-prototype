@@ -1,164 +1,186 @@
 'use client';
-import { Fragment, useRef, useState } from 'react';
-import { Alert, Button, CheckBox, Color, Input, Modal, ModalType, Text, Type, Size, ListItem, Separator } from '@games-alabuga/ui-kit-dev-redesign';
-import { ChevronDown, ChevronRight, ChevronUp, GripVertical, ListFilter, Pencil, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
+
+import { Fragment, useState } from 'react';
+import { Button, CheckBox, Color, Input, ListItem, Modal, ModalType, Separator, Size, TabsOverflow, Text, Type, type TabsOverflowItem } from '@games-alabuga/ui-kit-dev-redesign';
+import { ChevronRight, Trash2 } from 'lucide-react';
 import { conditionError, createFilterCondition, findFilterField, type FilterField } from '@/app/proto/lidy/crud-lidov/filter-model';
 import { comparisonOperatorOptions } from '@/lib/hrm/field-comparison';
 import type { Condition, ConditionOperator } from '@/app/proto/lidy/crud-lidov/conditions';
-import { presetError, type Preset, type Workspace } from './lead-model';
+import { allLeadsTab, fallbackActivePresetId, getPresetTabs, presetError, type Preset, type Workspace } from './lead-model';
 import { Choice } from './kit-field';
 import { ComparisonValueInput } from './comparison-value-input';
+import { ColumnSettings, type ColumnOption } from './column-settings';
+import { SettingsOrderList } from './settings-order-list';
 
-type Section = 'home' | 'create' | 'saved' | 'display';
-const sectionTitles = { home: 'Пресеты фильтров', create: 'Новый пресет', saved: 'Сохранённые пресеты', display: 'Настроить отображение' };
-const newPreset = (fields: FilterField[]): Preset => ({ id: crypto.randomUUID(), name: '', conditions: [fields.length ? createFilterCondition(fields[0]) : { field: '', op: 'contains', value: '' }], includeArchive: false });
+type PresetTab = 'filter' | 'columns';
+const presetTabs: TabsOverflowItem<PresetTab>[] = [{ value: 'filter', label: 'Фильтр' }, { value: 'columns', label: 'Столбцы' }];
+type SettingsView = { kind: 'list' } | { kind: 'base'; columns: string[] } | { kind: 'preset'; draft: Preset; editing: boolean; tab: PresetTab };
 
-export function FiltersPanel({ presets, hiddenPresetIds = [], initialEditId, active, fields, onUpdate, onClose }: {
-  presets: Preset[]; hiddenPresetIds?: string[]; initialEditId?: string; active: string | null; fields: FilterField[];
-  onUpdate: (patch: Partial<Workspace>) => void; onClose: () => void;
+function editPreset(preset: Preset, options: ColumnOption[]): SettingsView {
+  const draft = structuredClone(preset);
+  if (draft.columns) {
+    draft.columns = draft.columns.filter(id => options.some(option => option.id === id));
+    if (!draft.columns.length) delete draft.columns;
+  }
+  return { kind: 'preset', draft, editing: true, tab: 'filter' };
+}
+
+export function FiltersPanel({ presets, hiddenPresetIds = [], allTabIndex, initialEditId, active, fields, baseColumns, columnOptions, onUpdate, onClose }: {
+  presets: Preset[];
+  hiddenPresetIds?: string[];
+  allTabIndex?: number;
+  initialEditId?: string;
+  active: string | null;
+  fields: FilterField[];
+  baseColumns: string[];
+  columnOptions: ColumnOption[];
+  onUpdate: (patch: Partial<Workspace>) => void;
+  onClose: () => void;
 }) {
-  const [section, setSection] = useState<Section>(initialEditId ? 'saved' : 'home');
-  const [initial, setInitial] = useState(() => presets.find(p => p.id === initialEditId) ?? newPreset(fields));
-  const [draft, setDraft] = useState(() => structuredClone(initial));
-  const [editing, setEditing] = useState(!!initialEditId);
-  const [error, setError] = useState('');
+  const [view, setView] = useState<SettingsView>(() => {
+    const preset = presets.find(item => item.id === initialEditId);
+    return preset ? editPreset(preset, columnOptions) : { kind: 'list' };
+  });
   const [deleting, setDeleting] = useState<Preset | null>(null);
-  const [order, setOrder] = useState(() => presets.map(p => p.id));
-  const [hidden, setHidden] = useState(() => [...hiddenPresetIds]);
-  const dragged = useRef<string | null>(null);
-  const [dragging, setDragging] = useState<string | null>(null);
-  const [dropTarget, setDropTarget] = useState<{ id: string; edge: 'before' | 'after' } | null>(null);
-  const [announcement, setAnnouncement] = useState('');
-  const isForm = section === 'create' || section === 'saved' && editing;
-  const dirty = section === 'display'
-    && (JSON.stringify(order) !== JSON.stringify(presets.map(p => p.id)) || JSON.stringify(hidden) !== JSON.stringify(hiddenPresetIds));
-  const validation = presetError(draft, fields);
-  const patchCondition = (index: number, patch: Partial<Condition>) => setDraft(previous => ({ ...previous, conditions: previous.conditions.map((c, i) => i === index ? { ...c, ...patch } : c) }));
-  function navigate(next: Section) {
-    if (next === section) return;
-    setSection(next); setEditing(false); setError('');
-    const fresh = newPreset(fields); setInitial(fresh); setDraft(structuredClone(fresh));
-    setOrder(presets.map(p => p.id)); setHidden([...hiddenPresetIds]);
+  const [error, setError] = useState('');
+  const draft = view.kind === 'preset' ? view.draft : undefined;
+  const validation = draft && presetError(draft, fields);
+  const byId = new Map(presets.map(preset => [preset.id, preset]));
+  const items = getPresetTabs(presets, allTabIndex);
+
+  function backToList() {
+    setError('');
+    setView({ kind: 'list' });
   }
-  function save() {
-    const duplicate = draft.name.trim().toLocaleLowerCase('ru-RU') === 'все' || presets.some(p => p.id !== draft.id && p.name.trim().toLocaleLowerCase('ru-RU') === draft.name.trim().toLocaleLowerCase('ru-RU'));
-    if (validation || duplicate) { setError(validation || 'Фильтр с таким названием уже существует.'); return; }
-    const saved = { ...draft, name: draft.name.trim(), includeArchive: false };
-    onUpdate({ presets: presets.some(p => p.id === saved.id) ? presets.map(p => p.id === saved.id ? saved : p) : [...presets, saved], active: saved.id,
-      hiddenPresetIds: hiddenPresetIds.filter(id => id !== saved.id) });
-    setInitial(saved); setDraft(saved); setEditing(false); setSection('saved'); setError('');
+
+  function createPreset() {
+    const condition: Condition = fields.length ? createFilterCondition(fields[0]) : { field: '', op: 'contains', value: '' };
+    setView({ kind: 'preset', editing: false, tab: 'filter', draft: { id: crypto.randomUUID(), name: '', conditions: [condition], includeArchive: false } });
   }
-  function move(id: string, target: string, edge = order.indexOf(id) < order.indexOf(target) ? 'after' : 'before') {
-    if (id === target) return;
-    setOrder(previous => {
-      const next = previous.filter(key => key !== id);
-      next.splice(next.indexOf(target) + Number(edge === 'after'), 0, id);
-      return next;
+
+  function patchCondition(index: number, patch: Partial<Condition>) {
+    setView(previous => previous.kind === 'preset' ? {
+      ...previous, draft: { ...previous.draft, conditions: previous.draft.conditions.map((condition, i) => i === index ? { ...condition, ...patch } : condition) },
+    } : previous);
+  }
+
+  function savePreset() {
+    if (view.kind !== 'preset' || validation || view.draft.columns?.length === 0) return;
+    const saved = { ...view.draft, name: view.draft.name.trim() };
+    const name = saved.name.toLocaleLowerCase('ru-RU');
+    const duplicate = name === 'все' || presets.some(preset => preset.id !== saved.id && preset.name.trim().toLocaleLowerCase('ru-RU') === name);
+    if (duplicate) {
+      setError('Фильтр с таким названием уже существует.');
+      setView({ ...view, tab: 'filter' });
+      return;
+    }
+    onUpdate({
+      presets: view.editing ? presets.map(preset => preset.id === saved.id ? saved : preset) : [...presets, saved],
+      active: hiddenPresetIds.includes(saved.id) ? active : saved.id,
     });
-    setAnnouncement(`${presets.find(preset => preset.id === id)?.name}: позиция ${order.indexOf(target) + 1}`);
+    backToList();
   }
-  function endDrag() {
-    dragged.current = null;
-    setDragging(null);
-    setDropTarget(null);
+
+  function setPresetVisible(id: string, visible: boolean) {
+    const hidden = visible ? hiddenPresetIds.filter(key => key !== id) : [...hiddenPresetIds, id];
+    const hidingActiveTab = !visible && (active ?? allLeadsTab) === id;
+    onUpdate({
+      hiddenPresetIds: hidden,
+      ...(hidingActiveTab ? { active: fallbackActivePresetId(presets, hidden) } : {}),
+    });
   }
-  const close = onClose;
-  const footer = section !== 'home' && <div className="lab-column-actions">
-    <Button size={Size.Sm} type={Type.Flat} color={Color.Secondary} onClick={editing ? () => { setDraft(structuredClone(initial)); setError(''); setEditing(false); } : () => navigate('home')}>Назад</Button>
-    {isForm && <Button size={Size.Sm} disabled={!!validation} onClick={save}>{editing ? 'Сохранить фильтр' : 'Создать пресет'}</Button>}
-    {section === 'display' && <Button size={Size.Sm} disabled={!dirty} onClick={() => {
-      onUpdate({ presets: order.flatMap(id => presets.filter(p => p.id === id)), hiddenPresetIds: hidden,
-        active: active && hidden.includes(active) ? null : active });
-    }}>Сохранить</Button>}
+
+  function deletePreset() {
+    if (!deleting) return;
+    const { id } = deleting;
+    const remaining = presets.filter(preset => preset.id !== id);
+    const hidden = hiddenPresetIds.filter(key => key !== id);
+    onUpdate({
+      presets: remaining,
+      allTabIndex: items.filter(item => item.id !== id).findIndex(item => item.id === allLeadsTab),
+      hiddenPresetIds: hidden,
+      active: active === id ? fallbackActivePresetId(remaining, hidden) : active,
+    });
+    setDeleting(null);
+  }
+
+  const title = view.kind === 'list' ? 'Настройка таблицы' : view.kind === 'base' ? 'Колонки вкладки «Все»' : view.editing ? 'Редактировать пресет' : 'Новый пресет';
+  const tabs = view.kind === 'preset' ? <TabsOverflow role="group" aria-label="Разделы пресета" size={Size.Sm}
+    items={presetTabs} value={view.tab} onValueChange={tab => setView({ ...view, tab })} /> : undefined;
+  const footer = <div className="lab-create-actions">
+    {view.kind === 'list' ? <Button size={Size.Sm} type={Type.Fill} color={Color.Brand} onClick={createPreset}>Добавить пресет</Button> : <>
+      <Button size={Size.Sm} type={Type.Flat} color={Color.Secondary} onClick={backToList}>Назад</Button>
+      {view.kind === 'base' ? <Button size={Size.Sm} disabled={!view.columns.length} onClick={() => { onUpdate({ columns: view.columns }); backToList(); }}>Сохранить</Button>
+        : <Button size={Size.Sm} disabled={!!validation || view.draft.columns?.length === 0} onClick={savePreset}>{view.editing ? 'Сохранить' : 'Создать пресет'}</Button>}
+    </>}
   </div>;
+
   return <>
-    <Modal open type={ModalType.iceBox} size={Size.Sm} title={sectionTitles[section]} {...{ ariaLabel: "Пресеты фильтров" }}
-      onOpenChange={open => { if (!open) close(); }} actionSlot={footer}>
-      <div className="lab-stack">
-      {section === 'home' ? <nav className="lab-column-settings" aria-label="Разделы пресетов">
-        <ListItem size={Size.Sm} wrapText={false} iconLeft={Plus} iconRight={ChevronRight} onClick={() => navigate('create')}>Создать пресет</ListItem>
-        <ListItem size={Size.Sm} wrapText={false} iconLeft={ListFilter} iconRight={ChevronRight} onClick={() => navigate('saved')}>Сохранённые пресеты</ListItem>
-        <ListItem size={Size.Sm} wrapText={false} iconLeft={SlidersHorizontal} iconRight={ChevronRight} onClick={() => navigate('display')}>Настроить отображение</ListItem>
-      </nav> : isForm ? <>
-        <div className="lab-filter-form">
-        <Input size={Size.Xs} label="Название пресета" value={draft.name} maxLength={100} autoFocus
-          error={!!error} hintError={error || undefined} onChange={e => { setDraft({ ...draft, name: e.target.value }); setError(''); }} />
-        <div className="lab-filter-conditions">
-        <Text>Условия</Text>
-        {draft.conditions.map((condition, index) => {
-          const field = findFilterField(fields, condition.field);
-          const failure = conditionError(condition, field);
-          return <Fragment key={index}><div className="lab-filter-condition">
-            <div className="lab-filter-condition-header">
-              <Choice popoverWidth="condition" size={Size.Xs} label="Поле" value={condition.field} options={fields.map(f => ({ value: f.id, label: f.label }))} onChange={id => {
-                const selected = findFilterField(fields, id); if (selected) patchCondition(index, createFilterCondition(selected));
-              }} />
-              <Choice popoverWidth="condition" size={Size.Xs} label="Сравнение" value={condition.op} options={comparisonOperatorOptions(field)} onChange={op => patchCondition(index, { op: op as ConditionOperator, value: '', values: [], from: '', to: '' })} />
-              <Button size={Size.Sm} type={Type.Ghost} color={Color.Inverse} iconOnly={Trash2} disabled={draft.conditions.length === 1} aria-label={`Удалить условие ${index + 1}`} onClick={() => setDraft({ ...draft, conditions: draft.conditions.filter((_, i) => i !== index) })} />
-            </div>
-            {field && <ComparisonValueInput size={Size.Xs} condition={condition} field={field} failure={failure || undefined} ariaLabel={`Значение ${index + 1}`} onChange={patch => patchCondition(index, patch)} />}
-            {!field && failure && <Text role="status">{failure}</Text>}
-          </div><Separator role="separator" /></Fragment>;
-        })}
-        <div><Button size={Size.Xs} type={Type.Flat} color={Color.Brand} disabled={!fields.length} onClick={() => setDraft({ ...draft, conditions: [...draft.conditions, createFilterCondition(fields[0])] })}>Добавить условие</Button></div>
+    <Modal open type={ModalType.iceBox} size={Size.Sm} title={title} aria-label={title} aria-hidden={!!deleting || undefined} closeOnEscape={!deleting}
+      onOpenChange={open => { if (!open) onClose(); }} headBottomSlot={tabs} actionSlot={footer}>
+      {view.kind === 'list' && <div className="lab-table-settings-section">
+        <SettingsOrderList label="Сохранённые пресеты" items={items} onReorder={ids => onUpdate({ presets: ids.flatMap(id => byId.get(id) ?? []), allTabIndex: ids.indexOf(allLeadsTab) })}
+          renderItem={({ id, label }, grip) => {
+            const preset = byId.get(id);
+            return <>
+              <div className="lab-preset-item">
+                <ListItem className="lab-preset-link" size={Size.Sm} wrapText={false} iconRight={ChevronRight}
+                  leading={<span className="lab-preset-leading-space" aria-hidden="true" />}
+                  onClick={() => setView(preset ? editPreset(preset, columnOptions) : { kind: 'base', columns: baseColumns })}>
+                  <span title={label}>{label}</span>
+                </ListItem>
+                <div className="lab-preset-leading">
+                  {grip}
+                  <CheckBox size={Size.Xs} aria-label={`Показывать вкладку «${label}»`} checked={!hiddenPresetIds.includes(id)}
+                    onChange={event => setPresetVisible(id, event.currentTarget.checked)} />
+                </div>
+              </div>
+              {preset ? <Button className="lab-preset-delete" iconOnly={Trash2} size={Size.Xs} type={Type.Ghost} color={Color.Danger} aria-label={`Удалить: ${label}`}
+                onClick={() => setDeleting(preset)} /> : <span className="lab-preset-delete" aria-hidden="true" />}
+            </>;
+          }}
+        />
+      </div>}
+      {view.kind === 'base' && <ColumnSettings options={columnOptions} value={view.columns} onChange={columns => setView({ kind: 'base', columns })} />}
+      {view.kind === 'preset' && <>
+        <div className="lab-filter-form" hidden={view.tab !== 'filter'}>
+          <Input size={Size.Sm} label="Название пресета" value={view.draft.name} maxLength={100} autoFocus
+            error={!!error} hintError={error || undefined} onChange={event => { setView({ ...view, draft: { ...view.draft, name: event.target.value } }); setError(''); }} />
+          <div className="lab-filter-conditions">
+            <Text>Условия</Text>
+            {view.draft.conditions.map((condition, index) => {
+              const field = findFilterField(fields, condition.field);
+              const failure = conditionError(condition, field);
+              return <Fragment key={index}><div className="lab-filter-condition">
+                <div className="lab-filter-condition-header">
+                  <Choice popoverWidth="condition" size={Size.Sm} label="Поле" value={condition.field} options={fields.map(f => ({ value: f.id, label: f.label }))} onChange={id => {
+                    const selected = findFilterField(fields, id); if (selected) patchCondition(index, createFilterCondition(selected));
+                  }} />
+                  <Choice popoverWidth="condition" size={Size.Sm} label="Сравнение" value={condition.op} options={comparisonOperatorOptions(field)} onChange={op => patchCondition(index, { op: op as ConditionOperator, value: '', values: [], from: '', to: '' })} />
+                </div>
+                {field && <ComparisonValueInput size={Size.Sm} condition={condition} field={field} failure={failure || undefined} ariaLabel={`Значение ${index + 1}`} onChange={patch => patchCondition(index, patch)} />}
+                {!field && failure && <Text role="status">{failure}</Text>}
+                <Button className="self-start" size={Size.Xs} type={Type.Ghost} color={Color.Inverse} iconOnly={Trash2} disabled={view.draft.conditions.length === 1} aria-label={`Удалить условие ${index + 1}`} onClick={() => setView({ ...view, draft: { ...view.draft, conditions: view.draft.conditions.filter((_, i) => i !== index) } })} />
+              </div><Separator role="separator" /></Fragment>;
+            })}
+            <Button className="w-full" size={Size.Sm} type={Type.Flat} color={Color.Secondary} disabled={!fields.length} onClick={() => setView({ ...view, draft: { ...view.draft, conditions: [...view.draft.conditions, createFilterCondition(fields[0])] } })}>Добавить условие</Button>
+          </div>
         </div>
-        </div>
-      </> : section === 'saved' ? <>
-        {!presets.length && <Text role="status">Сохранённых фильтров пока нет.</Text>}
-        <div className="lab-column-settings" role="list" aria-label="Сохранённые фильтры для редактирования">
-          {presets.map(preset => <ListItem key={preset.id} asChild size={Size.Sm} wrapText={false}><div role="listitem" className="lab-filter-manage-row">
-            <span>{preset.name}</span>
-            <Button size={Size.Sm} type={Type.Ghost} color={Color.Inverse} iconOnly={Pencil} aria-label={`Редактировать: ${preset.name}`} onClick={() => {
-              setInitial(preset); setDraft(structuredClone(preset)); setEditing(true); setError('');
-            }} />
-            <Button size={Size.Sm} type={Type.Ghost} color={Color.Inverse} iconOnly={Trash2} aria-label={`Удалить: ${preset.name}`} onClick={() => setDeleting(preset)} />
-          </div></ListItem>)}
-        </div>
-      </> : <>
-        <div className="lab-column-settings" role="list" aria-label="Порядок табов фильтров">
-          {order.map((id, index) => {
-            const preset = presets.find(p => p.id === id);
-            if (!preset) return null;
-            return <ListItem key={id} asChild size={Size.Sm} wrapText={false}>
-            <div role="listitem" className="lab-column-option" data-preset-id={id}
-              draggable data-dragging={dragging === id || undefined}
-              data-drop-edge={dropTarget?.id === id ? dropTarget.edge : undefined}
-              onDragStart={event => {
-                dragged.current = id; setDragging(id);
-                event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', id);
-              }}
-              onDragEnd={endDrag}
-              onDragOver={event => {
-                if (!dragged.current) return;
-                event.preventDefault(); event.dataTransfer.dropEffect = 'move';
-                if (dragged.current === id) { setDropTarget(null); return; }
-                const bounds = event.currentTarget.getBoundingClientRect();
-                setDropTarget({ id, edge: event.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after' });
-              }}
-              onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropTarget(null); }}
-              onDrop={event => {
-                event.preventDefault();
-                if (dragged.current && dropTarget?.id === id) move(dragged.current, id, dropTarget.edge);
-                endDrag();
-              }}>
-              <span className="lab-column-grip" aria-hidden="true"><GripVertical size={16} /></span>
-              <CheckBox size={Size.Sm} title={preset.name} aria-label={preset.name} checked={!hidden.includes(id)}
-                onChange={() => setHidden(previous => previous.includes(id) ? previous.filter(key => key !== id) : [...previous, id])} />
-              {index > 0 ? <Button className="lab-column-chevron" size={Size.Sm} type={Type.Ghost} color={Color.Inverse} iconOnly={ChevronUp}
-                aria-label={`Выше: ${preset.name}`} onClick={() => move(id, order[index - 1])} /> : <span />}
-              {index < order.length - 1 ? <Button className="lab-column-chevron" size={Size.Sm} type={Type.Ghost} color={Color.Inverse} iconOnly={ChevronDown}
-                aria-label={`Ниже: ${preset.name}`} onClick={() => move(id, order[index + 1])} /> : <span />}
-            </div>
-            </ListItem>;
-          })}
-        </div>
-        <Text className="sr-only" role="status" aria-live="polite">{announcement}</Text>
+        <section hidden={view.tab !== 'columns'} aria-label="Столбцы">
+          <div className="lab-table-settings-section">
+            {view.draft.columns && <div className="lab-table-settings-toolbar">
+              <Button size={Size.Xs} type={Type.Flat} color={Color.Secondary}
+                onClick={() => setView({ ...view, draft: { ...view.draft, columns: undefined } })}>Как во вкладке «Все»</Button>
+            </div>}
+            <ColumnSettings options={columnOptions} value={view.draft.columns ?? baseColumns}
+              onChange={columns => setView({ ...view, draft: { ...view.draft, columns } })} />
+          </div>
+        </section>
       </>}
-      </div>
     </Modal>
-    <Modal open={!!deleting} size={Size.Md} title="Удалить фильтр?" onOpenChange={open => { if (!open) setDeleting(null); }} bottomSlot={<div className="lab-create-actions"><Button size={Size.Sm} type={Type.Flat} color={Color.Secondary} onClick={() => setDeleting(null)}>Отмена</Button><Button size={Size.Sm} color={Color.Danger} onClick={() => {
-      if (deleting) onUpdate({ presets: presets.filter(p => p.id !== deleting.id), hiddenPresetIds: hiddenPresetIds.filter(id => id !== deleting.id), active: active === deleting.id ? null : active });
-      setDeleting(null);
-    }}>Удалить фильтр</Button></div>}><Text>Фильтр «{deleting?.name}» будет удалён. Лиды сохранятся.</Text></Modal>
+    {deleting && <Modal open size={Size.Sm} title="Удалить фильтр?" aria-label="Удалить фильтр?" onOpenChange={open => { if (!open) setDeleting(null); }} bottomSlot={<div className="lab-create-actions">
+      <Button autoFocus size={Size.Sm} type={Type.Flat} color={Color.Secondary} onClick={() => setDeleting(null)}>Отмена</Button>
+      <Button size={Size.Sm} type={Type.Fill} color={Color.Danger} onClick={deletePreset}>Удалить фильтр</Button>
+    </div>}><Text>Фильтр «{deleting.name}» будет удалён. Лиды сохранятся.</Text></Modal>}
   </>;
 }

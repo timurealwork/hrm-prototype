@@ -10,7 +10,7 @@ export function useNotifications() {
   const [open, setOpen] = useState(false); const [lead, setLead] = useState<number | null>(null);
   const entries = Object.values(state.notifications ?? {}).filter(item => item.recipient === HRM_USER.fullName).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return { count: entries.filter(item => !item.read).length, show: () => setOpen(true), content: <>
-    {open && <Modal open title="Уведомления" size={entries.length ? undefined : Size.Sm} onOpenChange={setOpen}>
+    {open && <Modal open title="Уведомления" size={entries.length ? Size.Sm : Size.Xs} onOpenChange={setOpen}>
       {entries.length === 0 ? <Text as="p" variant={TextVariant.B2}>Уведомлений пока нет</Text> : (
         <div className="lab-stack">
           <Text>Получатель: {HRM_USER.fullName}</Text>

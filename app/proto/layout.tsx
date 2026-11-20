@@ -13,7 +13,6 @@ const hrmDs = Roboto_Flex({ subsets: ['latin', 'cyrillic'], display: 'swap' });
 /**
  * Прототипы Develop: `/proto/<эпик>/<фича>/<роль>/…`.
  * UI: Alabuga kit (`ProtoUiKitProvider`) + наследие `.hrm` / `hrm/ui` до перевода экранов.
- * Устройство — Десктоп 1512 / Телефон 375.
  */
 export const metadata = { title: 'Прототип — HRM' };
 

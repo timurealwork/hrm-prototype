@@ -55,7 +55,7 @@ export function FunnelDetailsDialog({ funnel, initialProject, onClose, onSaved }
   if (confirming && funnel) return <FunnelStatusConfirmation id={funnel.id} status={status}
     onCancel={() => setConfirming(false)} onConfirm={save} />;
 
-  return <Modal open size={Size.Md} className="lab-funnel-details-dialog" {...{ ariaLabel: heading }}
+  return <Modal open size={Size.Sm} {...{ ariaLabel: heading }}
     title={<Text variant="h4" weight="bold">{heading}</Text>}
     onOpenChange={open => { if (!open) onClose(); }}
     bottomSlot={<div className="lab-create-actions">

@@ -8,7 +8,7 @@ import { dateTimeFilterInput, dateTimeFilterValue } from './filter-temporal.ts';
 import { withOperator } from './conditions.ts';
 import type { Condition } from './conditions.ts';
 import type { Lead } from './data.ts';
-import { initialWorkspace, visibleLeads } from '../../../../components/design-lab/lead-model.ts';
+import { allLeadsTab, fallbackActivePresetId, getPresetTabs, initialWorkspace, resolveLeadColumnIds, visibleLeads } from '../../../../components/design-lab/lead-model.ts';
 import { readWorkspaces } from '../../../../components/design-lab/workspace-storage.ts';
 
 test('сохранённый пользовательский пресет остаётся активным после загрузки', () => {
@@ -33,6 +33,55 @@ test('сохранённый пользовательский пресет ос�
   assert.deepEqual(restored.presets, workspace.presets);
   assert.equal(restored.active, 'one-lead');
   assert.deepEqual(visibleLeads(state, leads, restored, fields).map(lead => lead.id), [first.id]);
+});
+
+test('у пресетов отдельный порядок колонок, старые пресеты наследуют колонки воронки', () => {
+  const available = ['name', 'phone', 'city', 'source'];
+  const preset = { name: 'Контакты', conditions: [], includeArchive: false };
+  const restored = readWorkspaces(JSON.stringify({
+    mass: {
+      ...initialWorkspace(), columns: ['name', 'city'], active: 'contacts',
+      presets: [
+        { ...preset, id: 'contacts', columns: ['phone', 'firstName', 'lastName', 'removed'] },
+        { ...preset, id: 'source', columns: ['source', 'name'] },
+        { ...preset, id: 'old' },
+        { ...preset, id: 'removed', columns: ['removed'] },
+        { ...preset, id: 'invalid', columns: ['phone', 42] },
+      ],
+    },
+  })).mass;
+
+  assert.equal(restored.active, 'contacts');
+  assert.deepEqual(restored.presets[0].columns, ['phone', 'name', 'removed']);
+  assert.deepEqual(restored.presets.map(item => resolveLeadColumnIds(available, restored.columns, item.columns)), [
+    ['phone', 'name'], ['source', 'name'], ['name', 'city'], ['name', 'city'], ['name', 'city'],
+  ]);
+});
+
+test('скрытый или удалённый активный пресет при загрузке возвращает вкладку «Все»', () => {
+  const workspace = {
+    ...initialWorkspace(), columns: ['stage'], active: 'hidden', hiddenPresetIds: ['hidden'],
+    presets: [{ id: 'hidden', name: 'Скрытый', conditions: [], includeArchive: false }],
+  };
+  const restored = readWorkspaces(JSON.stringify({ hidden: workspace, removed: { ...workspace, active: 'removed' } }));
+  assert.equal(restored.hidden.active, null);
+  assert.equal(restored.removed.active, null);
+  assert.deepEqual(resolveLeadColumnIds(['city', 'name'], restored.hidden.columns), ['name', 'city']);
+  assert.equal(readWorkspaces(JSON.stringify(restored)).hidden.presets.length, 1);
+});
+
+test('«Все» сохраняет порядок и видимость отдельно для каждой воронки', () => {
+  const presets = [{ id: 'first', name: 'Первый', conditions: [], includeArchive: false }, { id: 'second', name: 'Второй', conditions: [], includeArchive: false }];
+  const workspace = { ...initialWorkspace(), presets };
+  const restored = readWorkspaces(JSON.stringify({
+    mass: { ...workspace, allTabIndex: 1, hiddenPresetIds: [allLeadsTab, 'first'], active: 'first' },
+    office: workspace,
+  }));
+  assert.deepEqual(getPresetTabs(restored.mass.presets, restored.mass.allTabIndex).map(tab => tab.id), ['first', allLeadsTab, 'second']);
+  assert.deepEqual(getPresetTabs(restored.office.presets, restored.office.allTabIndex).map(tab => tab.id), [allLeadsTab, 'first', 'second']);
+  assert.equal(restored.mass.active, 'second');
+  assert.equal(fallbackActivePresetId(presets, [allLeadsTab, 'first', 'second']), null);
+  assert.equal(restored.office.active, null);
 });
 
 test('каталог независимо от строк и этапов: stable ID, scope, disabled, retired и изоляция', () => {

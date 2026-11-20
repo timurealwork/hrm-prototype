@@ -2,10 +2,10 @@
 
 import { useState } from 'react';
 import {
-  Alert, Button, ButtonDrop, Card, Color, Counter, CounterVariant, IconButton, Label, type ButtonDropItem,
+  Alert, Button, ButtonDrop, Card, Color, Counter, CounterVariant, IconButton, type ButtonDropItem,
   Size, Text, TextColor, TextShade, TextVariant, Type,
 } from '@games-alabuga/ui-kit-dev-redesign';
-import { Plus } from 'lucide-react';
+import { Flag, MapPin, Plus } from 'lucide-react';
 import type { Lead } from '@/app/proto/lidy/crud-lidov/data';
 import type { StageDefinition } from '@/lib/hrm/model';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
@@ -17,9 +17,9 @@ import { KanbanColumn, stageAccent } from './kanban-column';
 import './lead-kanban.css';
 
 const priorities = [
-  { label: 'Высокий', tags: ['приоритет', 'высокий', 'высокий приоритет'] },
-  { label: 'Средний', tags: ['средний', 'средний приоритет'] },
-  { label: 'Низкий', tags: ['низкий', 'низкий приоритет'] },
+  { label: 'Высокий', tone: 'high', tags: ['приоритет', 'высокий', 'высокий приоритет'] },
+  { label: 'Средний', tone: 'medium', tags: ['средний', 'средний приоритет'] },
+  { label: 'Низкий', tone: 'low', tags: ['низкий', 'низкий приоритет'] },
 ];
 
 function LeadCard({ lead, actions, dragged, onDrag, onOpen, onOwnerSaved }: {
@@ -44,14 +44,14 @@ function LeadCard({ lead, actions, dragged, onDrag, onOpen, onOwnerSaved }: {
         contentClassName="data-[state=closed]:animate-none" />
     </Card.Header>
     <Card.Content className="lab-lead-card-main">
-      <div className="lab-lead-card-labels">
-        <Label type={Type.Flat} size={Size.Xs} color={Color.Warning} title={`${priority.label} приоритет`}>
-          {priority.label}
-        </Label>
-      </div>
-      <div className="lab-lead-card-description">
-        <Text as="p" variant={TextVariant.B2} color={TextColor.Basic} shade={TextShade.Complementary}>{lead.city || 'Город не указан'}</Text>
-      </div>
+      <span className="lab-lead-card-meta" data-priority={priority.tone}>
+        <Flag size={16} aria-hidden="true" />
+        <Text variant={TextVariant.B2} color={TextColor.Basic} shade={TextShade.Complementary}><span className="sr-only">Приоритет: </span>{priority.label}</Text>
+      </span>
+      <span className="lab-lead-card-meta">
+        <MapPin size={16} aria-hidden="true" />
+        <Text variant={TextVariant.B2} color={TextColor.Basic} shade={TextShade.Complementary}>{lead.city || 'Город не указан'}</Text>
+      </span>
     </Card.Content>
     <Card.Footer className="lab-lead-card-footer">
       <div className="lab-lead-card-owner-slot"><LeadOwnerCell lead={lead} onSaved={onOwnerSaved} size={Size.Xs} /></div>

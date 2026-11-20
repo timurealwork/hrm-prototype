@@ -4,6 +4,8 @@ import { createSeed } from '../../../../lib/hrm/seed.ts';
 import { idForKey } from '../../../../lib/hrm/field-registry.ts';
 import { projectLead } from '../../../../lib/hrm/selectors.ts';
 import { contactReadOnlyReason, saveLeadContact } from '../../../../lib/hrm/lead-contacts.ts';
+import { allMatches, findMatches, setMatchDecision } from '../../../../lib/hrm/matches.ts';
+import { createCandidateLead } from '../../../../lib/hrm/transfer.ts';
 
 function editable() {
   const state = createSeed();
@@ -46,4 +48,24 @@ test('редактор контактов не меняет архивного �
   const { state, record } = editable();
   record.active = false; record.archived = true;
   assert.throws(() => saveLeadContact(state, record.id, 'max', 'https://max.ru/u/profile', ''), /только для просмотра/);
+});
+
+test('email достаточен для создания лида и выявляет совпадения независимо от регистра', () => {
+  const state = createSeed();
+  const draft = { name: 'Кандидат по почте', phone: '', telegram: '', email: 'Candidate@example.ru', city: '', source: '' };
+  const first = createCandidateLead(state, 'mass', draft);
+  const duplicate = { ...draft, name: 'Второй кандидат', email: ' candidate@EXAMPLE.RU ' };
+
+  assert.equal(projectLead(state, state.leads[first.leadId]).email, draft.email);
+  assert.deepEqual(findMatches(state, duplicate).map(({ candidate, reasons }) => [candidate.id, reasons]), [[first.candidateId, ['Email']]]);
+  assert.throws(() => createCandidateLead(state, 'mass', duplicate), /Найдены совпадения/);
+  assert.throws(() => createCandidateLead(state, 'mass', { ...draft, email: 'invalid' }), /Проверьте email/);
+
+  const second = createCandidateLead(state, 'mass', duplicate, true);
+  const pair = () => allMatches(state).find(match => match.a === first.candidateId && match.b === second.candidateId);
+  assert.deepEqual(pair()?.reasons, ['Email']);
+  setMatchDecision(state, first.candidateId, second.candidateId, 'Не дубликат');
+  assert.equal(pair()?.changed, false);
+  for (const id of [first.candidateId, second.candidateId]) state.candidates[id].values[idForKey('email')].value = 'other@example.ru';
+  assert.equal(pair()?.changed, true);
 });

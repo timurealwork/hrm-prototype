@@ -53,7 +53,7 @@ export function FunnelAutomationsDialog({ funnelId, onClose }: { funnelId: strin
     }
   }
   return <>
-    <Modal open title="Автоматизации воронки" subtitle={funnel?.title} onOpenChange={isOpen => { if (!isOpen) onClose(); }}>
+    <Modal open size={Size.Sm} title="Автоматизации воронки" subtitle={funnel?.title} onOpenChange={isOpen => { if (!isOpen) onClose(); }}>
       <div className="fb-automations-list">
         <Table aria-label="Автоматизации выбранной воронки" data={rows} columns={columns} getRowId={process => process.id}
           showToolbar striped stickyHeader enableColumnFilters={false} enableGlobalFilter={false}
@@ -68,7 +68,7 @@ export function FunnelAutomationsDialog({ funnelId, onClose }: { funnelId: strin
     {form && (
       <Modal
         open
-        size={Size.Sm}
+        size={Size.Xs}
         title={form.expected ? 'Переименовать автоматизацию' : 'Создать автоматизацию'}
         subtitle={funnel?.title}
         onOpenChange={open => { if (!open) closeForm(); }}

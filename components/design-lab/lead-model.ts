@@ -9,7 +9,8 @@ import { eventFromLeadChange } from '../../app/proto/lidy/istoriya-lida/model.ts
 import { leadActivityTime, matchesActivity, type ActivityFilter } from '../../lib/hrm/activity.ts';
 import { normalizePhone, normalizeTelegram } from '../../lib/hrm/contacts.ts';
 
-export type Preset = { id: string; name: string; conditions: Condition[]; includeArchive: boolean };
+export type Preset = { id: string; name: string; conditions: Condition[]; includeArchive: boolean; columns?: string[] };
+export const allLeadsTab = '__all_leads__';
 export const nameColumnLabels = { name: 'ФИО' };
 export const isLegacyNameColumn = (id: string) => ['lastName', 'firstName', 'middleName'].includes(id);
 export function leadNameParts(name: string) {
@@ -19,11 +20,32 @@ export function leadNameParts(name: string) {
 export function migrateNameColumns(columns: string[]) {
   return [...new Set(columns.map(id => isLegacyNameColumn(id) ? 'name' : id))];
 }
-export type Workspace = { presets: Preset[]; hiddenPresetIds?: string[]; stagePresetsInitialized?: true; stagePresetChipsHidden?: true; active: string | null; stage: string; activity: ActivityFilter; columns: string[]; query: string; owner: string; sorting: { id: string; desc: boolean }[] };
+export type Workspace = { presets: Preset[]; hiddenPresetIds?: string[]; allTabIndex?: number; stagePresetsInitialized?: true; stagePresetChipsHidden?: true; active: string | null; stage: string; activity: ActivityFilter; columns: string[]; query: string; owner: string; sorting: { id: string; desc: boolean }[] };
+const defaultColumns = ['name', 'owner', 'phone', 'source', 'city', 'lastActivity'];
 export const initialWorkspace = (): Workspace => ({
   presets: [], active: null, stage: '', activity: { mode: 'all' },
-  columns: ['name', 'owner', 'phone', 'source', 'city', 'lastActivity'], query: '', owner: '', sorting: [],
+  columns: [...defaultColumns], query: '', owner: '', sorting: [],
 });
+
+export function getPresetTabs(presets: Preset[], allTabIndex = 0) {
+  const tabs: { id: string; label: string; preset?: Preset }[] = presets.map(preset => ({ id: preset.id, label: preset.name, preset }));
+  tabs.splice(allTabIndex, 0, { id: allLeadsTab, label: 'Все' });
+  return tabs;
+}
+
+export function fallbackActivePresetId(presets: Preset[], hiddenPresetIds: string[] = []) {
+  if (!hiddenPresetIds.includes(allLeadsTab)) return null;
+  return presets.find(preset => !hiddenPresetIds.includes(preset.id))?.id ?? null;
+}
+
+export function resolveLeadColumnIds(available: readonly string[], base: string[], preset?: string[]) {
+  for (const columns of [preset, base, defaultColumns, available]) {
+    const resolved = [...new Set(columns)].filter(id => available.includes(id));
+    if (resolved.length) return resolved;
+  }
+  return [];
+}
+
 const isStagePreset = (id: string) => id.startsWith('initial-preset:');
 function hideStagePresetChips(workspace: Workspace): Workspace {
   if (workspace.stagePresetChipsHidden) return workspace;

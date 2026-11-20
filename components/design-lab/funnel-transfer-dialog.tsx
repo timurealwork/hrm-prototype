@@ -32,7 +32,7 @@ export function FunnelTransferDialog({ source, onClose, onTransferred }: {
     }
   }
 
-  return <Modal open size={Size.Md} {...{ ariaLabel: heading }} title={<Text variant="h4" weight="bold">{heading}</Text>}
+  return <Modal open size={Size.Sm} {...{ ariaLabel: heading }} title={<Text variant="h4" weight="bold">{heading}</Text>}
     onOpenChange={open => { if (!open) onClose(); }}
     bottomSlot={<div className="lab-create-actions">
       <Button size={Size.Sm} type={Type.Flat} color={Color.Secondary} onClick={onClose}>Отмена</Button>

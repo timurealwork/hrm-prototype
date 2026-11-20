@@ -14,7 +14,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--generic-spacing-3);
+  gap: 12px;
 }
 .alabuga-lab [data-ui-modal] [role='dialog'] > .border-t > :only-child {
   width: 100%;

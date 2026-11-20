@@ -1,7 +1,8 @@
-/* White canvas and borderless surfaces; typography and accents use kit tokens. */
+/* Kanban canvas, typography and accents use kit tokens. */
 .alabuga-lab .lab-workspace.lab-workspace-kanban {
   gap: 0;
   overflow: hidden;
+  border: 1px solid var(--line-basic-generic);
   border-radius: var(--br-2xl-radius, 14px);
   background: var(--background-basic-generic);
 }
@@ -61,7 +62,7 @@
 .alabuga-lab .lab-kanban-column-cards:hover { scrollbar-color: var(--line-basic-generic) transparent; }
 .alabuga-lab .lab-lead-card {
   flex-shrink: 0;
-  gap: 0;
+  gap: var(--generic-spacing-5);
   padding: var(--generic-spacing-5);
   border: 0;
   border-radius: var(--br-4xl-radius);
@@ -76,18 +77,26 @@
   justify-content: space-between;
   gap: var(--generic-spacing-3);
   min-height: var(--component-xs-height);
-  padding: 0 0 var(--generic-spacing-3);
+  padding: 0;
 }
-.alabuga-lab .lab-lead-card-labels { display: flex; flex-wrap: wrap; align-items: center; gap: var(--generic-spacing-2); min-width: 0; }
 .alabuga-lab .lab-lead-card-main {
   display: flex;
-  flex-direction: column;
-  gap: var(--generic-spacing-5);
-  min-height: 112px;
-  padding: var(--generic-spacing-5);
-  border-radius: var(--radius-scale-3xl);
-  background: var(--background-basic-generic-medium);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--generic-spacing-2) var(--generic-spacing-6);
+  padding: 0;
 }
+.alabuga-lab .lab-lead-card-meta {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+  gap: var(--generic-spacing-2);
+  color: var(--text-basic-complementary);
+  overflow-wrap: anywhere;
+}
+.alabuga-lab .lab-lead-card-meta > svg { flex-shrink: 0; }
+.alabuga-lab .lab-lead-card-meta[data-priority='high'] > svg { color: var(--text-danger-heavy); }
+.alabuga-lab .lab-lead-card-meta[data-priority='medium'] > svg { color: var(--text-warning-heavy); }
 .alabuga-lab .lab-lead-card-name {
   justify-content: flex-start;
   width: 100%;
@@ -105,13 +114,13 @@
 }
 .alabuga-lab .lab-lead-card-name:hover { background: transparent; color: var(--text-basic-complementary); }
 .alabuga-lab .lab-lead-card-name > span { white-space: normal; text-align: start; }
-.alabuga-lab .lab-lead-card-description { display: flex; flex-direction: column; gap: var(--generic-spacing-1); }
 .alabuga-lab .lab-lead-card-footer {
   flex-wrap: nowrap;
   justify-content: space-between;
   gap: var(--generic-spacing-3);
-  padding: var(--generic-spacing-5) 0 var(--generic-spacing-2);
+  padding: var(--generic-spacing-3) 0 0;
   border: 0;
+  border-block-start: 1px solid var(--line-basic-generic);
 }
 .alabuga-lab .lab-kanban-empty { padding: var(--generic-spacing-7); text-align: center; }
 @media (prefers-reduced-motion: reduce) {

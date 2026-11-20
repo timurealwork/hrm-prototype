@@ -469,6 +469,6 @@ function PortEditor({ node, process, direction, onChange }: { node: AutomationNo
         </Card.Content>
       </Card>;
     })}
-    {removing && <Modal open size={Size.Sm} title="Удалить подключённый порт?" subtitle={list.find(port => port.id === removing)?.title || portLabel(direction, list.findIndex(port => port.id === removing))} onOpenChange={open => { if (!open) setRemoving(null); }} bottomSlot={<div className="bp-modal-footer"><Button size={Size.Sm} type={Type.Flat} onClick={() => setRemoving(null)}>Отмена</Button><Button size={Size.Sm} type={Type.Fill} color={Color.Danger} onClick={() => remove(removing)}>Удалить порт и связи</Button></div>}><Text>Будут удалены связи: {connected(removing).length}. Проверьте схему перед публикацией.</Text></Modal>}
+    {removing && <Modal open size={Size.Xs} title="Удалить подключённый порт?" subtitle={list.find(port => port.id === removing)?.title || portLabel(direction, list.findIndex(port => port.id === removing))} onOpenChange={open => { if (!open) setRemoving(null); }} bottomSlot={<div className="bp-modal-footer"><Button size={Size.Sm} type={Type.Flat} onClick={() => setRemoving(null)}>Отмена</Button><Button size={Size.Sm} type={Type.Fill} color={Color.Danger} onClick={() => remove(removing)}>Удалить порт и связи</Button></div>}><Text>Будут удалены связи: {connected(removing).length}. Проверьте схему перед публикацией.</Text></Modal>}
   </div>;
 }

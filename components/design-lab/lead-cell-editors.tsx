@@ -7,21 +7,31 @@ import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { owners, type Lead } from '@/app/proto/lidy/crud-lidov/data';
 import { applyLeadAction } from './lead-model';
 import { ResponsiblePicker, ResponsibleProfile } from './responsible-picker';
+import { FilterSelect } from './filter-select';
 import { StageLabel, stageColor } from './stage-label';
 
 type CellProps = { lead: Lead; onSaved: (message: string, undo?: UndoAction) => void };
 
-export function LeadOwnerCell({ lead, onSaved, size = Size.Sm }: CellProps & { size?: Size }) {
+export function LeadOwnerCell({ lead, onSaved, size = Size.Sm, asSelect = false }: CellProps & { size?: Size; asSelect?: boolean }) {
   const { state, transact, getState } = useHrm();
+  const [error, setError] = useState('');
   if (lead.archived || lead.technical || state.leads[lead.id]?.closureReason === 'transferred') return <ResponsibleProfile name={lead.owner} />;
-  return <ResponsiblePicker cell size={size} value={lead.owner} options={[...owners, ...Object.values(state.leads).map(record => record.owner)]}
-    ariaLabel={`Изменить ответственного: ${lead.name}. Сейчас: ${lead.owner || 'Не назначен'}`} onChange={owner => {
-      if (owner === lead.owner) return null;
-      try {
-        const undo = undoableTransaction(getState, transact, s => { const result = applyLeadAction(s, { kind: 'owner', ids: [lead.id], value: owner, comment: '' }); if (!result.done.length) throw new Error(result.failures.join(' ')); });
-        onSaved('Ответственный обновлён.', undo); return null;
-      } catch (cause) { return (cause as Error).message; }
-    }} />;
+  const options = [...owners, ...Object.values(state.leads).map(record => record.owner)];
+  const ariaLabel = `Изменить ответственного: ${lead.name}. Сейчас: ${lead.owner || 'Не назначен'}`;
+  function saveOwner(owner: string) {
+    if (owner === lead.owner) return null;
+    try {
+      const undo = undoableTransaction(getState, transact, s => { const result = applyLeadAction(s, { kind: 'owner', ids: [lead.id], value: owner, comment: '' }); if (!result.done.length) throw new Error(result.failures.join(' ')); });
+      onSaved('Ответственный обновлён.', undo); return null;
+    } catch (cause) { return (cause as Error).message; }
+  }
+
+  if (asSelect) return <div onClick={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}>
+    <FilterSelect size={size} value={lead.owner || '__unassigned'} ariaLabel={ariaLabel} error={!!error} hintError={error || undefined}
+      options={[{ value: '__unassigned', label: 'Не назначен' }, ...[...new Set(options.filter(Boolean))].map(name => ({ value: name, label: name }))]}
+      onChange={owner => setError(saveOwner(owner === '__unassigned' ? '' : owner) ?? '')} />
+  </div>;
+  return <ResponsiblePicker cell size={size} value={lead.owner} options={options} ariaLabel={ariaLabel} onChange={saveOwner} />;
 }
 
 export function LeadStageCell({ lead, onResult, onOffer }: { lead: Lead; onResult: (message: string, error?: boolean, undo?: UndoAction) => void; onOffer: () => void }) {

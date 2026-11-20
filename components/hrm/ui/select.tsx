@@ -2,7 +2,6 @@
 
 import * as React from "react"
 import { cn } from "@/lib/cn"
-import { useHrmPortalContainer } from "@/components/hrm/hooks/use-mobile"
 import { Select as SelectPrimitive } from "radix-ui"
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
 
@@ -65,10 +64,8 @@ function SelectContent({
   portalContainer,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content> & { portalContainer?: HTMLElement }) {
-  const shellContainer = useHrmPortalContainer()
   return (
-    // HRM (T-39): портал — в контейнер оболочки (HrmDeviceProvider), чтобы оверлей был внутри темы; без провайдера — body, как в shadcn.
-    <SelectPrimitive.Portal container={portalContainer ?? shellContainer}>
+    <SelectPrimitive.Portal container={portalContainer}>
       <SelectPrimitive.Content
         data-slot="select-content"
         data-align-trigger={position === "item-aligned"}

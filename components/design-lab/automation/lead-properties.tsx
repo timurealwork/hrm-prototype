@@ -332,7 +332,7 @@ export function LeadProperties({ node, process, stages, fields, funnelId, onChan
     {renameId && (
       <Modal
         open
-        size={Size.Sm}
+        size={Size.Xs}
         title="Переименовать группу"
         subtitle={renameTarget?.title || undefined}
         onOpenChange={open => { if (!open) { setRenameId(null); setRenameValue(''); } }}
@@ -349,7 +349,7 @@ export function LeadProperties({ node, process, stages, fields, funnelId, onChan
     {confirm && (
       <Modal
         open
-        size={Size.Sm}
+        size={Size.Xs}
         title={confirm.kind === 'group' ? 'Удалить группу?' : 'Переключить на ожидание?'}
         subtitle={confirm.kind === 'group' ? (confirmGroup?.title || undefined) : 'Если ни одна группа не подошла'}
         onOpenChange={open => { if (!open) setConfirm(null); }}

@@ -131,7 +131,7 @@ function Editor({ funnel, embedded, toolbarHost, mode, onSettings }: { funnel: F
       onAdd={(index, source) => editStage(add(index, source))} onEdit={editStage} onMove={move}
       onColor={(id, color) => change(syncStages(draft, draft.stages.map(stage => stage.id === id ? { ...stage, color } : stage)))}
       onDelete={requestStageDeletion} /> : mode === 'tunnels' ? <FunnelTunnels funnel={funnel} draft={draft} onChange={change} /> : <FunnelGraph draft={draft} leadCounts={graphLeadCounts} onChange={change} onAddStage={() => add(draft.stages.length).id} onDeleteStage={requestStageDeletion} onPendingChange={setPendingLink} />}
-    {deleting && <Modal open size={Size.Md} title="Удалить этап?" onOpenChange={open => { if (!open) setDeleting(null); }} bottomSlot={<div className="fe-modal-footer">
+    {deleting && <Modal open size={Size.Sm} title="Удалить этап?" onOpenChange={open => { if (!open) setDeleting(null); }} bottomSlot={<div className="fe-modal-footer">
       <Button size={Size.Sm} type={Type.Flat} onClick={() => setDeleting(null)}>Отмена</Button>
       <Button size={Size.Sm} color={Color.Danger} disabled={chooseDestination && !target} onClick={() => {
         const next = syncStages(draft, draft.stages.filter(stage => stage.id !== deleting));

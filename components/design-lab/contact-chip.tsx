@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Chips, Size, Tooltip, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, Color, Size, Tooltip, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { Copy } from 'lucide-react';
 
 export function ContactChip({ value, label, showCopyIcon = false, size = Size.Sm }: { value: string; label: string; showCopyIcon?: boolean; size?: Size }) {
@@ -15,9 +15,9 @@ export function ContactChip({ value, label, showCopyIcon = false, size = Size.Sm
   }
   return <Tooltip open={!!message} onOpenChange={open => { if (!open) setMessage(''); }}>
     <Tooltip.Trigger>
-      <Chips className="lab-contact-chip" size={size} type={Type.Fill} scaling={false} iconRight={showCopyIcon ? Copy : undefined}
+      <Button className="lab-contact-copy-button" size={size} type={Type.Flat} color={Color.Brand} scaling={false} iconRight={showCopyIcon ? Copy : undefined}
         aria-label={`Копировать ${label}: ${value}`} onDoubleClick={event => event.stopPropagation()}
-        onClick={event => { event.stopPropagation(); void copy(); }}>{value}</Chips>
+        onClick={event => { event.stopPropagation(); void copy(); }}>{value}</Button>
     </Tooltip.Trigger>
     <Tooltip.Content title={message} maxWidth={160} />
   </Tooltip>;

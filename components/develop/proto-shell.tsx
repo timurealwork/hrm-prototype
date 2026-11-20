@@ -2,8 +2,6 @@
 
 import { useEffect, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
-import { ProtoDeviceProvider, useProtoDevice } from '@/components/develop/proto-device';
-import { cn } from '@/lib/cn';
 
 /** Имя вкладки — из заголовка экрана. До гидрации остаётся title макета. */
 function ProtoTitle() {
@@ -25,30 +23,9 @@ function ProtoTitle() {
   return null;
 }
 
-function Shell({ children }: { children: ReactNode }) {
-  const { device, width } = useProtoDevice();
-  const mobile = device === 'mobile';
-
-  return <div className={cn('min-h-dvh bg-background text-foreground', mobile && 'bg-muted/50')}>
-    <ProtoTitle />
-    {mobile ? (
-      <div className="flex justify-center px-3 py-4 sm:px-6 sm:py-6">
-        <div
-          className="min-h-[700px] overflow-x-hidden overflow-y-auto rounded-[1.75rem] border bg-background shadow-xl"
-          style={{ width, maxWidth: '100%' }}
-        >
-          <main className="min-w-0">{children}</main>
-        </div>
-      </div>
-    ) : (
-      <main className="min-w-0">{children}</main>
-    )}
-  </div>;
-}
-
-/** Оболочка `/proto`: десктоп на всю ширину или рамка телефона 375. */
 export function ProtoShell({ children }: { children: ReactNode }) {
-  return <ProtoDeviceProvider>
-    <Shell>{children}</Shell>
-  </ProtoDeviceProvider>;
+  return <div className="min-h-dvh bg-background text-foreground">
+    <ProtoTitle />
+    <main className="min-w-0">{children}</main>
+  </div>;
 }

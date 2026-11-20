@@ -425,7 +425,7 @@ export function FunnelGraph({ draft, leadCounts, onChange, onAddStage, onDeleteS
         </EditorPanel>
       )}
     </div>
-    {deleting && <Modal open size={Size.Md} title={deleting === 'edge' ? 'Удалить связь?' : 'Сбросить связи этапа?'} onOpenChange={open => { if (!open) setDeleting(null); }} bottomSlot={<div className="fe-modal-footer"><Button size={Size.Sm} type={Type.Flat} onClick={() => setDeleting(null)}>Отмена</Button><Button size={Size.Sm} color={Color.Danger} onClick={() => {
+    {deleting && <Modal open size={Size.Sm} title={deleting === 'edge' ? 'Удалить связь?' : 'Сбросить связи этапа?'} onOpenChange={open => { if (!open) setDeleting(null); }} bottomSlot={<div className="fe-modal-footer"><Button size={Size.Sm} type={Type.Flat} onClick={() => setDeleting(null)}>Отмена</Button><Button size={Size.Sm} color={Color.Danger} onClick={() => {
       update({ ...draft.graph, edges: draft.graph.edges.filter(edge => deleting === 'edge' ? edge.id !== selectedEdge?.id : edge.source !== selectedNode?.id && edge.target !== selectedNode?.id) });
       if (deleting === 'edge') setSelection(null);
       setDeleting(null);

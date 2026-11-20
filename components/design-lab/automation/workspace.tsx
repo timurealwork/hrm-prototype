@@ -759,14 +759,14 @@ function Workspace({ funnel, processId, active, toolbarHost }: { funnel: FunnelC
         </div>
       )}
       {showJson && (
-        <Modal open size={Size.Md} title="Структура процесса" onOpenChange={(open) => setShowJson(open)}>
+        <Modal open size={Size.Sm} title="Структура процесса" onOpenChange={(open) => setShowJson(open)}>
           <TextArea size={Size.Sm} label="JSON текущей схемы" readOnly rows={22} value={JSON.stringify(process, null, 2)} />
         </Modal>
       )}
       {pendingDelete && deleteCopy && (
         <Modal
           open
-          size={Size.Sm}
+          size={Size.Xs}
           title={deleteCopy.title}
           subtitle={deleteCopy.subtitle}
           onOpenChange={(open) => {
@@ -786,7 +786,7 @@ function Workspace({ funnel, processId, active, toolbarHost }: { funnel: FunnelC
           <Text>{deleteCopy.body}</Text>
         </Modal>
       )}
-      {showProcesses && <Modal open size={Size.Md} title="Процессы воронки" onOpenChange={setShowProcesses}>
+      {showProcesses && <Modal open size={Size.Sm} title="Процессы воронки" onOpenChange={setShowProcesses}>
         <div className="bp-stack">
           <Input size={Size.Sm} label="Название процесса" value={process.name} maxLength={100} onChange={event => change({ ...process, name: event.target.value })} />
           <Text variant="b3" className="bp-rule-hint">Название сохраняется вместе со схемой.</Text>
@@ -807,7 +807,7 @@ function Workspace({ funnel, processId, active, toolbarHost }: { funnel: FunnelC
           </Button>
         </div>
       </Modal>}
-      {showRuns && <Modal open title="Журнал запусков" onOpenChange={setShowRuns}>
+      {showRuns && <Modal open size={Size.Sm} title="Журнал запусков" onOpenChange={setShowRuns}>
         <div className="bp-stack">
           <Button type={Type.Flat} onClick={() => { exitLiveRun(); setShowRuns(false); }}>Редактирование схемы</Button>
           {Object.values(state.runs ?? {}).filter(item => item.funnelId === funnel.id && item.automationId === process.id).reverse().map(item => <Button key={item.id} type={Type.Flat} onClick={() => openLiveRun(item.id)}>Лид №{item.leadId} · {runStatuses[item.simulation.status]} · {new Date(item.createdAt).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' })}</Button>)}

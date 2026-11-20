@@ -156,7 +156,7 @@ export function FunnelTunnels({ funnel, draft, onChange }: { funnel: FunnelConfi
         options={targets.filter(item => !rowIds.includes(item.id)).map(item => ({ value: item.id, label: `${HRM_PROGRAMS.find(program => program.id === item.programId)?.title} / ${item.title}` }))}
         onValueChange={id => { if (id) setShown([...shown, id]); }} /></div>
     </div></div>
-    {transfer && <Modal open title="Передать лида по туннелю" onOpenChange={open => { if (!open) setTransfer(null); }} bottomSlot={<div className="lab-create-actions"><Button type={Type.Flat} color={Color.Secondary} onClick={() => setTransfer(null)}>Отмена</Button><Button disabled={!leadId} onClick={() => {
+    {transfer && <Modal open size={Size.Sm} title="Передать лида по туннелю" onOpenChange={open => { if (!open) setTransfer(null); }} bottomSlot={<div className="lab-create-actions"><Button type={Type.Flat} color={Color.Secondary} onClick={() => setTransfer(null)}>Отмена</Button><Button disabled={!leadId} onClick={() => {
       try { transact(next => {
         const saved = next.funnels.find(item => item.id === funnel.id)?.graph?.tunnels?.find(item => item.id === transfer.id);
         if (JSON.stringify(saved) !== JSON.stringify(transfer)) throw new Error('Туннель изменён. Откройте его заново.');

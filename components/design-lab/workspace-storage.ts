@@ -1,10 +1,11 @@
 import type { Workspace } from './lead-model.ts';
-import { isLegacyNameColumn, migrateNameColumns } from './lead-model.ts';
+import { fallbackActivePresetId, isLegacyNameColumn, migrateNameColumns } from './lead-model.ts';
 
 export const WORKSPACE_KEY = 'hrm:design-lab:workspaces:v1';
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every(v => typeof v === 'string');
 const operators = new Set(['in', 'notin', 'filled', 'empty', 'contains', 'notcontains', 'equal', 'not', 'greater', 'less', 'between']);
+const migrateColumns = (columns: string[]) => migrateNameColumns(columns).filter(column => column !== 'stage');
 
 /** Reject malformed local preferences without touching the shared candidate store. */
 export function readWorkspaces(raw: string | null): Record<string, Workspace> {
@@ -12,7 +13,7 @@ export function readWorkspaces(raw: string | null): Record<string, Workspace> {
     const parsed: unknown = JSON.parse(raw ?? '{}');
     if (!object(parsed)) return {};
     return Object.fromEntries(Object.entries(parsed).filter(([, w]) => {
-      if (!object(w) || typeof w.query !== 'string' || typeof w.owner !== 'string' || typeof w.stage !== 'string' || !(w.active === null || typeof w.active === 'string') || !strings(w.columns) || !w.columns.length) return false;
+      if (!object(w) || typeof w.query !== 'string' || typeof w.owner !== 'string' || typeof w.stage !== 'string' || !(w.active === null || typeof w.active === 'string') || !strings(w.columns)) return false;
       if (w.stagePresetsInitialized !== undefined && w.stagePresetsInitialized !== true) return false;
       if (w.stagePresetChipsHidden !== undefined && w.stagePresetChipsHidden !== true) return false;
       if (w.hiddenPresetIds !== undefined && !strings(w.hiddenPresetIds)) return false;
@@ -22,7 +23,15 @@ export function readWorkspaces(raw: string | null): Record<string, Workspace> {
       return Array.isArray(w.presets) && w.presets.every(p => object(p) && typeof p.id === 'string' && typeof p.name === 'string' && typeof p.includeArchive === 'boolean' && Array.isArray(p.conditions) && p.conditions.every(c => object(c) && typeof c.field === 'string' && typeof c.op === 'string' && operators.has(c.op) && ['value', 'from', 'to'].every(k => c[k] === undefined || typeof c[k] === 'string') && (c.values === undefined || strings(c.values))));
     }).map(([id, value]) => {
       const workspace = value as Workspace;
-      return [id, { ...workspace, columns: migrateNameColumns(workspace.columns).filter(column => column !== 'stage'), sorting: workspace.sorting.map(sort => isLegacyNameColumn(sort.id) ? { ...sort, id: 'name' } : sort).filter((sort, index, sorts) => sorts.findIndex(item => item.id === sort.id) === index) }];
+      const presets = workspace.presets.map(({ columns, ...preset }) => {
+        const migrated = strings(columns) ? migrateColumns(columns) : [];
+        return migrated.length ? { ...preset, columns: migrated } : preset;
+      });
+      const index = workspace.allTabIndex;
+      const allTabIndex = typeof index === 'number' && Number.isInteger(index) ? Math.max(0, Math.min(index, presets.length)) : undefined;
+      const active = workspace.active && (!presets.some(preset => preset.id === workspace.active) || workspace.hiddenPresetIds?.includes(workspace.active))
+        ? fallbackActivePresetId(presets, workspace.hiddenPresetIds) : workspace.active;
+      return [id, { ...workspace, presets, allTabIndex, active, columns: migrateColumns(workspace.columns), sorting: workspace.sorting.map(sort => isLegacyNameColumn(sort.id) ? { ...sort, id: 'name' } : sort).filter((sort, index, sorts) => sorts.findIndex(item => item.id === sort.id) === index) }];
     })) as Record<string, Workspace>;
   } catch { return {}; }
 }

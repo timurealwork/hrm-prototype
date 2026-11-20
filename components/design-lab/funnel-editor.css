@@ -142,4 +142,4 @@
 .alabuga-lab .fe-flow-arc-hit { stroke: transparent; stroke-width: var(--generic-spacing-7); fill: none; }
 .alabuga-lab .fe-flow-arc:hover, .alabuga-lab .fe-flow-arc[data-selected="true"], .alabuga-lab .react-flow__edge:focus-visible .fe-flow-arc { color: var(--xy-edge-stroke-selected); }
 .alabuga-lab .fe-flow-edge-label { position: absolute; pointer-events: none; padding: var(--generic-spacing-2) var(--generic-spacing-3); background: var(--xy-edge-label-background-color, var(--background-basic-generic)); color: var(--xy-edge-label-color, var(--text-basic-primary)); border-radius: var(--radius-scale-3xl); font-size: calc(var(--typography-body-b3-font-size) * 1px); }
-.fe-modal-footer { display: flex; width: 100%; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--generic-spacing-3); }
+.fe-modal-footer { display: flex; width: 100%; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
