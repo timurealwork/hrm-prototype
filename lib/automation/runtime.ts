@@ -18,7 +18,8 @@ import {
   type Value,
 } from './model.ts';
 import { validateAutomation } from './validate.ts';
-import type { StageDefinition } from '../hrm/model.ts';
+import type { ProcessGraph, StageDefinition } from '../hrm/model.ts';
+import { createStageGraph, stageRouteError, type StageModel } from '../hrm/stage-transitions.ts';
 import { present } from '../hrm/custom-fields.ts';
 import { describeFieldValue, fieldWaitDescription, fieldWaitReady, sameFieldValue } from './field-wait.ts';
 import { eventMatchesActivation } from './standard-node.ts';
@@ -42,6 +43,7 @@ type SimulationContext = {
   transferred?: boolean;
   transferPath?: string[];
   stages?: StageDefinition[];
+  stageGraph?: ProcessGraph;
   fields?: ProcessField[];
   required?: { field: string; fromStageId: string }[];
 };
@@ -112,6 +114,7 @@ export function startSimulation(
   const simulationContext = {
     stages: process.example?.stages,
     fields: process.example?.fields,
+    stageGraph: process.example ? createStageGraph(process.example.stages) : undefined,
     ...context,
   };
   const issues = validateAutomation(process, stageIds, simulationContext.fields);
@@ -222,7 +225,11 @@ function transition(run: Simulation, targetId: string) {
   if (!run.stageIds.includes(sourceId) || !run.stageIds.includes(targetId))
     throw new Error('Исходный или целевой этап отсутствует в текущей воронке.');
   const target = stageTitle(run, targetId);
-  if (targetId === sourceId) throw new Error(`Лид уже находится на этапе «${target}».`);
+  if (run.context.stages && run.context.stageGraph) {
+    const error = stageRouteError({ stages: run.context.stages, graph: run.context.stageGraph }, sourceId, targetId);
+    if (error) throw new Error(error);
+  }
+  if (targetId === sourceId) return `Лид уже находится на этапе «${target}».`;
   const sourceOrder = run.context.stages?.find((stage) => stage.id === sourceId)?.order;
   const targetOrder = run.context.stages?.find((stage) => stage.id === targetId)?.order;
   if (sourceOrder !== undefined && targetOrder !== undefined && targetOrder > sourceOrder) {
@@ -262,23 +269,22 @@ function checkFields(run: Simulation, node: AutomationNode, token: Token): boole
 }
 function applyAction(run: Simulation, node: AutomationNode, token?: Token) {
   const config = node.config;
+  if (config.action === 'stage-transition' || (config.action === 'set-field' && config.field === 'stage')) {
+    const target = (config.action === 'stage-transition' ? config.stageId : config.value) ?? '';
+    const source = run.lead.stageId;
+    const message = transition(run, target);
+    if (source !== target) (run.effects ??= []).push({ id: `effect-${++run.sequence}`, nodeId: node.id, config: structuredClone(config) });
+    return message;
+  }
   const effect = { id: `effect-${++run.sequence}`, nodeId: node.id, config: structuredClone(config) };
   (run.effects ??= []).push(effect);
   switch (config.action) {
     case 'set-field':
-      if (config.field === 'stage') changeStage(run, config.value!);
-      else changeField(run, config.field!, config.typedValue !== undefined ? config.typedValue : config.field === 'age' ? Number(config.value) : (config.value ?? ''));
-      return config.field === 'stage'
-        ? 'Поле «Этап» изменено.'
-        : `Поле «${fieldTitle(run, config.field!)}» = ${String(config.typedValue ?? config.value ?? '')}`;
+      changeField(run, config.field!, config.typedValue !== undefined ? config.typedValue : config.field === 'age' ? Number(config.value) : (config.value ?? ''));
+      return `Поле «${fieldTitle(run, config.field!)}» = ${String(config.typedValue ?? config.value ?? '')}`;
     case 'assign-owner':
       changeField(run, 'owner', config.owner!);
       return `Ответственный — ${config.owner}`;
-    case 'stage-transition':
-      { const from = stageTitle(run, run.lead.stageId);
-      changeStage(run, config.stageId!);
-      return `Автоматизация перевела лид: «${from}» → «${stageTitle(run, config.stageId!)}».`;
-      }
     case 'task':
       run.lead.tasks.push(config.subject || config.message!);
       if (config.waitForTask && token) run.pending.push({ id: effect.id, nodeId: node.id, token: structuredClone(token), kind: 'task', message: `Ожидание завершения задачи «${config.subject || config.message}»` });
@@ -290,9 +296,14 @@ function applyAction(run: Simulation, node: AutomationNode, token?: Token) {
       throw new Error('Неизвестное действие.');
   }
 }
-export function stepSimulation(previous: Simulation): Simulation {
+export function stepSimulation(previous: Simulation, stageModel?: StageModel): Simulation {
   if (previous.status !== 'running') return previous;
   const run = structuredClone(previous);
+  if (stageModel) {
+    run.stageIds = stageModel.stages.map(stage => stage.id);
+    run.context.stages = stageModel.stages;
+    run.context.stageGraph = stageModel.graph;
+  }
   const token = run.queue.shift();
   if (!token) {
     status(run);
@@ -407,10 +418,7 @@ export function stepSimulation(previous: Simulation): Simulation {
         for (let index = token.automationStep ?? 0; index < actions.length; index++) {
           const action = actions[index];
           try {
-            if (stateBased && action.action === 'stage-transition') (run.effects ??= []).push({ id: `effect-${++run.sequence}`, nodeId: node.id, config: structuredClone(action) });
-            const result = stateBased && action.action === 'stage-transition'
-              ? transition(run, action.stageId!)
-              : applyAction(run, { ...node, kind: 'action', config: action }, { ...token, automationStep: index + 1 });
+            const result = applyAction(run, { ...node, kind: 'action', config: action }, { ...token, automationStep: index + 1 });
             record(run, node.id, `Действие ${index + 1}. ${result}`);
             if (action.action === 'task' && action.waitForTask) {
               status(run);

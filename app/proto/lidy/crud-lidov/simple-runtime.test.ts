@@ -227,7 +227,7 @@ test('живая смена этапа будит условие этапа; и�
   assert.equal(runs(state).length, 1);
   assert.equal(runs(state)[0].simulation.status, 'waiting');
   before = structuredClone(state);
-  const moved = applyLeadAction(state, { kind: 'stage', ids: [leadId], value: 'Качественные', comment: '' });
+  const moved = applyLeadAction(state, { kind: 'stage', ids: [leadId], value: target, comment: '' });
   assert.deepEqual(moved.failures, []);
   reconcileAutomations(before, state);
   assert.equal(runs(state).length, 1);

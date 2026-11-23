@@ -12,7 +12,8 @@ import {
 import { joinProgress, type Simulation } from '@/lib/automation/runtime';
 import { describeFieldValue } from '@/lib/automation/field-wait';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
-import type { FieldDefinition, StageDefinition } from '@/lib/hrm/model';
+import type { FieldDefinition, ProcessGraph, StageDefinition } from '@/lib/hrm/model';
+import { outgoingStages } from '@/lib/hrm/stage-transitions';
 import { Choice } from '../kit-field';
 import { DateTimeField, FieldValueEditor } from '../field-value-editor';
 
@@ -51,6 +52,7 @@ export function SimulationPanel({
   showEventControls,
   leads,
   stages,
+  stageGraph,
   run,
   onStart,
   onFieldChange,
@@ -69,6 +71,7 @@ export function SimulationPanel({
   showEventControls: boolean;
   leads: TestLead[];
   stages: StageDefinition[];
+  stageGraph?: ProcessGraph;
   run: Simulation | null;
   onStart: (lead: TestLead, event: SimulationEvent) => void;
   onFieldChange: (field: string, value: Value) => void;
@@ -96,6 +99,7 @@ export function SimulationPanel({
   const [fieldDraft, setFieldDraft] = useState<{ field: string; value: Value } | null>(null);
   const [nextValue, setNextValue] = useState<{ value: Value } | null>(null);
   const active = run && ['running', 'waiting'].includes(run.status);
+  const testDestinations = run ? outgoingStages({ stages, graph: stageGraph }, run.lead.stageId) : [];
   const hasLeads = leads.length > 0;
   const stageTitle = (id: string) => stages.find((stage) => stage.id === id)?.title ?? 'Удалённый этап';
   const editableFields = fields.filter((field) => field.value !== 'stage');
@@ -269,7 +273,8 @@ export function SimulationPanel({
               size={Size.Sm}
               label="Изменить текущий этап в тесте"
               value={run.lead.stageId}
-              options={stages.map((stage) => ({ value: stage.id, label: stage.title }))}
+              options={[{ value: run.lead.stageId, label: stageTitle(run.lead.stageId) }, ...testDestinations.map(stage => ({ value: stage.id, label: stage.title }))]}
+              disabled={!testDestinations.length}
               onChange={onStageChange}
             />
           )}

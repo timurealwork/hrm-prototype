@@ -1,10 +1,11 @@
-import type { HrmState, StageDefinition } from '../../lib/hrm/model.ts';
+import type { FunnelConfig, HrmState, StageDefinition } from '../../lib/hrm/model.ts';
 import type { Lead } from '../../app/proto/lidy/crud-lidov/data.ts';
 import type { Condition } from '../../app/proto/lidy/crud-lidov/conditions.ts';
 import { conditionError, findFilterField, matchFilterCondition, type FilterField } from '../../app/proto/lidy/crud-lidov/filter-model.ts';
 import { projectLead } from '../../lib/hrm/selectors.ts';
 import { addEvent, importProjection } from '../../lib/hrm/commands.ts';
-import { prepareLeadStageChange } from '../../app/proto/lidy/crud-lidov/lead-actions.ts';
+import { prepareLeadStageChange, restoreLeadStage } from '../../app/proto/lidy/crud-lidov/lead-actions.ts';
+import { outgoingStages } from '../../lib/hrm/stage-transitions.ts';
 import { eventFromLeadChange } from '../../app/proto/lidy/istoriya-lida/model.ts';
 import { leadActivityTime, matchesActivity, type ActivityFilter } from '../../lib/hrm/activity.ts';
 import { normalizePhone, normalizeTelegram } from '../../lib/hrm/contacts.ts';
@@ -20,11 +21,11 @@ export function leadNameParts(name: string) {
 export function migrateNameColumns(columns: string[]) {
   return [...new Set(columns.map(id => isLegacyNameColumn(id) ? 'name' : id))];
 }
-export type Workspace = { presets: Preset[]; hiddenPresetIds?: string[]; allTabIndex?: number; stagePresetsInitialized?: true; stagePresetChipsHidden?: true; active: string | null; stage: string; activity: ActivityFilter; columns: string[]; query: string; owner: string; sorting: { id: string; desc: boolean }[] };
-const defaultColumns = ['name', 'owner', 'phone', 'source', 'city', 'lastActivity'];
+export type Workspace = { presets: Preset[]; hiddenPresetIds?: string[]; allTabIndex?: number; stagePresetsInitialized?: true; stagePresetChipsHidden?: true; stageColumnInitialized?: true; active: string | null; stage: string; activity: ActivityFilter; columns: string[]; query: string; owner: string; sorting: { id: string; desc: boolean }[] };
+const defaultColumns = ['name', 'stage', 'owner', 'phone', 'source', 'city', 'lastActivity'];
 export const initialWorkspace = (): Workspace => ({
   presets: [], active: null, stage: '', activity: { mode: 'all' },
-  columns: [...defaultColumns], query: '', owner: '', sorting: [],
+  stageColumnInitialized: true, columns: [...defaultColumns], query: '', owner: '', sorting: [],
 });
 
 export function getPresetTabs(presets: Preset[], allTabIndex = 0) {
@@ -135,7 +136,7 @@ export function orderKanbanCards<T extends { id: number }>(items: T[], state: Hr
 export function moveKanbanLead(state: HrmState, funnelId: string, stageId: string, id: number, position: KanbanPosition) {
   const lead = state.leads[id];
   const stage = state.funnels.find(funnel => funnel.id === funnelId)?.stages.find(item => item.id === stageId);
-  if (!lead || lead.funnelId !== funnelId || lead.archived || lead.technical || !stage || stage.archiveStage) {
+  if (!lead?.active || lead.funnelId !== funnelId || lead.archived || lead.technical || !stage || stage.archiveStage) {
     throw new Error('Перемещение лида недоступно.');
   }
 
@@ -147,7 +148,7 @@ export function moveKanbanLead(state: HrmState, funnelId: string, stageId: strin
 
   if (lead.stageId !== stageId) {
     const sourceKey = kanbanColumnKey(funnelId, lead.stageId);
-    const result = applyLeadAction(state, { kind: 'stage', ids: [id], value: stage.title, comment: '' });
+    const result = applyLeadAction(state, { kind: 'stage', ids: [id], value: stage.id, comment: '' });
     if (result.failures.length) throw new Error(result.failures.join(' '));
     if (lead.stageId !== stageId) throw new Error('Перемещение лида недоступно.');
     const savedOrder = state.kanbanOrder;
@@ -160,7 +161,25 @@ export function moveKanbanLead(state: HrmState, funnelId: string, stageId: strin
 }
 
 export const archiveStatus = '__archive_status__';
+export const archiveActionLabel = 'Перенести в архив';
 export const archiveReasons = ['Отказ кандидата', 'Не подходит по требованиям', 'Не выходит на связь', 'Другое'];
+export function archiveStatusLabel(funnel?: FunnelConfig) {
+  const stage = funnel?.stages.find(item => item.archiveStage);
+  return stage ? `Архивный · ${stage.title}` : 'Архивный';
+}
+export function leadStatusOptions(state: HrmState, funnel: FunnelConfig, ids: number[]) {
+  const sources = new Set(ids.flatMap(id => {
+    const lead = state.leads[id];
+    return lead?.active && !lead.archived && !lead.technical && !lead.closureReason && lead.funnelId === funnel.id ? [lead.stageId] : [];
+  }));
+  if (!sources.size) return [];
+  const destinations = new Map([...sources].flatMap(source => outgoingStages(funnel, source).map(stage => [stage.id, stage] as const)));
+  return [
+    ...[...destinations.values()].sort((a, b) => a.order - b.order).map(stage => ({ value: stage.id, label: stage.title })),
+    { value: archiveStatus, label: archiveStatusLabel(funnel) },
+  ];
+}
+
 export type ActionInput = { kind: LeadAction; ids: number[]; value: string; comment: string };
 /** One shared-store transaction; invalid rows are reported without blocking valid rows. */
 export function applyLeadAction(state: HrmState, input: ActionInput) {
@@ -176,17 +195,19 @@ export function applyLeadAction(state: HrmState, input: ActionInput) {
     const blocked = !record ? 'Лид не найден.' : record.technical ? 'Технический архив доступен только для просмотра.' : record.closureReason === 'transferred' ? 'Участие завершено переводом.' : input.kind !== 'restore' && record.archived ? 'Сначала восстановите лида из архива.' : input.kind === 'restore' && !record.archived ? 'Лид уже в работе.' : null;
     if (blocked || !before) { failures.push(`${before?.name ?? id}: ${blocked}`); continue; }
     let after = { ...before };
+    let stageChange: Parameters<typeof importProjection>[2];
     if (input.kind === 'stage' || input.kind === 'restore') {
-      const funnel = state.funnels.find(f => f.id === record.funnelId)!;
-      if (!funnel.stages.length) { failures.push(`${before.name}: Сначала добавьте этап в воронку.`); continue; }
-      const restoreStage = funnel.stages.find(stage => stage.title === before.previous) ?? funnel.stages[0];
-      const result = prepareLeadStageChange(state, before, input.kind === 'restore' ? restoreStage.title : input.value);
+      const restore = input.kind === 'restore';
+      const stageId = restore ? restoreLeadStage(state, id)?.id : input.value;
+      if (!stageId) { failures.push(`${before.name}: Сначала добавьте рабочий этап в воронку.`); continue; }
+      const result = prepareLeadStageChange(state, before, stageId, restore);
       if (result.error) { failures.push(`${before.name}: ${result.error}`); continue; }
       after = result.lead;
+      stageChange = { id: stageId, restore };
     } else if (input.kind === 'owner') after.owner = input.value;
     else after = { ...before, archived: true, stage: 'Архив', previous: before.stage, reason: input.value + (input.comment.trim() ? ' · ' + input.comment.trim() : '') };
     // Changes and event go through the same domain functions as the original screen.
-    importProjection(state, after as unknown as Record<string, unknown>);
+    importProjection(state, after as unknown as Record<string, unknown>, stageChange);
     const event = eventFromLeadChange(before, after, input.kind === 'archive' ? 'exclude' : input.kind, input.comment.trim());
     if (event) addEvent(state, event, id);
     done.push(id);

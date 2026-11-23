@@ -5,15 +5,19 @@ import type { HrmState, LeadRecord, FieldValue } from './model.ts';
 import { idForKey } from './field-registry.ts';
 import { visibleFields } from './selectors.ts';
 import { validateDefinition, validateFieldValue } from './custom-fields.ts';
+import { stageRouteError } from './stage-transitions.ts';
 export function assertInvariants(state: HrmState) {
   const active = new Set<number>();
   for (const lead of Object.values(state.leads)) { if (!state.candidates[lead.candidateId]) throw new Error('Кандидат лида не найден.'); if (lead.active) { if (lead.archived || lead.technical || active.has(lead.candidateId) || state.candidates[lead.candidateId].mergedInto) throw new Error('У кандидата может быть только один активный лид.'); active.add(lead.candidateId); } }
 }
 export const isFilled = (value: unknown) => typeof value === 'string' ? !!value.trim() : Array.isArray(value) ? value.length > 0 : value !== undefined && value !== null;
-export function transitionError(state: HrmState, lead: LeadRecord, nextTitle: string) {
-  const funnel = state.funnels.find(f => f.id === lead.funnelId)!;
-  const from = funnel.stages.find(s => s.id === lead.stageId); const to = funnel.stages.find(s => s.title === nextTitle);
-  if (!to) return 'Выберите допустимый этап.';
+export function transitionError(state: HrmState, lead: LeadRecord, nextStageId: string) {
+  const funnel = state.funnels.find(f => f.id === lead.funnelId);
+  if (!funnel) return 'Воронка не найдена.';
+  const routeError = stageRouteError(funnel, lead.stageId, nextStageId);
+  if (routeError) return routeError;
+  const from = funnel.stages.find(stage => stage.id === lead.stageId);
+  const to = funnel.stages.find(stage => stage.id === nextStageId)!;
   if (to.order <= (from?.order ?? 0)) return null;
   const missing = visibleFields(state, lead).filter(f => f.required && !isFilled(f.value));
   return missing.length ? 'Заполните обязательные поля: ' + missing.map(f => f.definition.label).join(', ') : null;
@@ -35,7 +39,7 @@ export function setField(state: HrmState, leadId: number, fieldId: string, value
   replaceValue(owner, fieldId, { value, origin: 'Изменено HR' });
   state.events.unshift({ id: crypto.randomUUID(), personId: lead.candidateId, ...(def.scope === 'lead' ? { attemptId: 'participation-' + lead.id, process: state.funnels.find(f => f.id === lead.funnelId)!.title } : {}), type: 'fields', categories: ['fields'], date: new Date().toISOString(), author: 'Анна Смирнова', title: 'Изменены данные', changes: [{ field: def.label, before: String(before ?? ''), after: String(value ?? '') }] });
 }
-export function importProjection(state: HrmState, after: Record<string, unknown>) {
+export function importProjection(state: HrmState, after: Record<string, unknown>, stageChange?: { id: string; restore?: boolean }) {
   let record = state.leads[Number(after.id)];
   if (!record) {
     const f = state.funnels.find(f => f.title === after.process); if (!f) throw new Error('Воронка не найдена.');
@@ -44,12 +48,25 @@ export function importProjection(state: HrmState, after: Record<string, unknown>
     record = { id, candidateId: id, funnelId: f.id, stageId: f.startStageId, owner: String(after.owner ?? ''), created: String(after.created ?? new Date().toISOString()), active: true, archived: false, technical: false, previous: '', reason: '', values: {} }; state.leads[id] = record;
     if (isEmploymentFunnel(f)) for (const [key, value] of Object.entries(makeEmployment(after as unknown as Lead))) if (key !== 'stage') record.values[idForKey(key)] = { value };
   }
-  const f = state.funnels.find(f => f.id === record.funnelId)!; const oldStage = f.stages.find(s => s.id === record.stageId)?.title;
+  const f = state.funnels.find(f => f.id === record.funnelId)!;
+  const oldStage = f.stages.find(s => s.id === record.stageId)?.title;
   if (record.closureReason === 'transferred') throw new Error('Переведённое участие доступно только для просмотра. Для нового захода используйте перенос из активного процесса.');
   if (record.technical) throw new Error('Архивная карточка объединения доступна только для просмотра.');
-  if (after.stage && after.stage !== 'Архив' && after.stage !== oldStage) { const error = transitionError(state, record, String(after.stage)); if (error) throw new Error(error); record.stageId = f.stages.find(s => s.title === after.stage)!.id; }
+  const titleChanged = after.archived !== true && typeof after.stage === 'string' && after.stage && after.stage !== oldStage;
+  const target = stageChange ? f.stages.find(stage => stage.id === stageChange.id) :
+    titleChanged ? f.stages.find(stage => stage.title === after.stage) : undefined;
+  const restoring = record.archived && after.archived === false;
+  if (stageChange || titleChanged) {
+    if (!target || target.archiveStage) throw new Error('Выберите допустимый этап.');
+    if (record.archived && !restoring) throw new Error('Сначала восстановите лида из архива.');
+    if (!(restoring && stageChange?.restore)) {
+      const error = transitionError(state, restoring ? { ...record, snapshot: undefined } : record, target.id);
+      if (error) throw new Error(error);
+    }
+  }
   if (!record.active && after.archived === false) { if (Object.values(state.leads).some(l => l.candidateId === record.candidateId && l.active)) throw new Error('У кандидата уже есть активный лид. Используйте передачу.'); if (record.technical) throw new Error('Архивная карточка объединения доступна только для просмотра.'); delete record.snapshot; }
   if (after.archived === true && record.active) record.snapshot = snapshotLead(state, record);
+  if (target) record.stageId = target.id;
   for (const key of ['owner', 'previous', 'reason', 'created', 'lastActivity'] as const) if (key in after) Object.assign(record, { [key]: after[key] });
   if ('archived' in after) { record.archived = !!after.archived; record.active = !record.archived; }
   if ('technical' in after) record.technical = !!after.technical;
@@ -63,8 +80,14 @@ export function importProjection(state: HrmState, after: Record<string, unknown>
 export function importEmployment(state: HrmState, id: number, employment: Record<string, unknown>) {
   const record = state.leads[id]; if (!record || !isEmploymentFunnel(state.funnels.find(f => f.id === record.funnelId))) return;
   if (record.closureReason === 'transferred') throw new Error('Переведённое участие доступно только для просмотра.');
+  const funnel = state.funnels.find(f => f.id === record.funnelId)!;
+  const stage = funnel.stages.find(item => item.title === employment.stage);
+  if (stage && stage.id !== record.stageId) {
+    const error = transitionError(state, record, stage.id);
+    if (error) throw new Error(error);
+  }
   for (const [key, value] of Object.entries(employment)) { if (['stage', 'excluded'].includes(key)) continue; const fieldId = idForKey(key); if (JSON.stringify(record.values[fieldId]?.value) !== JSON.stringify(value)) replaceValue(record, fieldId, { value }); }
-  const f = state.funnels.find(f => f.id === record.funnelId)!; const stage = f.stages.find(s => s.title === employment.stage); if (stage) record.stageId = stage.id;
+  if (stage) record.stageId = stage.id;
   record.archived = !!employment.excluded; record.active = !record.archived;
 }
 export function addEvent(state: HrmState, event: HrmState['events'][number], leadId?: number) { const l = state.leads[leadId ?? event.personId]; state.events.unshift({ ...event, personId: l?.candidateId ?? event.personId }); }

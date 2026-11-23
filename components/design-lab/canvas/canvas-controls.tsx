@@ -3,13 +3,24 @@
 import type { ReactNode } from 'react';
 import { Background, BackgroundVariant, MiniMap } from '@xyflow/react';
 import { Color, IconButton, Size, Text, TextVariant, Type } from '@games-alabuga/ui-kit-dev-redesign';
-import { Focus, Map, Minus, Plus } from 'lucide-react';
+import { Focus, Map, Minus, Plus, Redo2, Undo2 } from 'lucide-react';
 import './canvas-surface.css';
 
 export const CANVAS_MIN_ZOOM = 0.1;
 export const CANVAS_MAX_ZOOM = 2.5;
 
 const zoomLimitEpsilon = 1e-6;
+
+export type CanvasHistoryActions = { canUndo: boolean; canRedo: boolean; onUndo: () => void; onRedo: () => void };
+
+export function CanvasHistoryControls({ canUndo, canRedo, onUndo, onRedo }: CanvasHistoryActions) {
+  return <div className="bp-floating-tools" role="group" aria-label="История изменений">
+    <div className="bp-history-tools lab-canvas-tools">
+      <IconButton size={Size.Sm} type={Type.Flat} color={Color.Secondary} icon={Undo2} aria-label="Отменить изменение" title="Отменить изменение" disabled={!canUndo} onClick={onUndo} />
+      <IconButton size={Size.Sm} type={Type.Flat} color={Color.Secondary} icon={Redo2} aria-label="Повторить изменение" title="Повторить изменение" disabled={!canRedo} onClick={onRedo} />
+    </div>
+  </div>;
+}
 
 export function CanvasGrid() {
   return (

@@ -12,7 +12,17 @@ import { conditionEntryMatches, eventMatchesActivation } from './standard-node.t
 
 export const runStatuses = { running: 'Выполняется', waiting: 'Ожидает', completed: 'Завершён', error: 'Ошибка', stopped: 'Остановлен' };
 export function unpackRun(record: ProcessRun): Simulation { return { ...structuredClone(record.simulation), fired: new Set(record.simulation.fired) }; }
-export function packRun(run: Simulation): ProcessRun['simulation'] { return { ...structuredClone(run), fired: [...run.fired] }; }
+export function packRun(run: Simulation): ProcessRun['simulation'] {
+  // Running processes read the latest routes from the funnel before each step.
+  const { stageGraph: _, ...context } = run.context;
+  return { ...structuredClone({ ...run, context }), fired: [...run.fired] };
+}
+function requiredFields(state: HrmState, funnel: HrmState['funnels'][number]) {
+  return funnel.bindings.filter(binding => binding.enabled && binding.required).map(({ fieldId, fromStageId }) => {
+    const definition = state.definitions[fieldId];
+    return { field: definition?.source === 'custom' ? fieldId : definition?.key ?? fieldId, fromStageId };
+  });
+}
 function leadContext(state: HrmState, lead: LeadRecord): TestLead {
   return { id: String(lead.id), name: String(readField(state, lead, 'name') ?? ''), stageId: lead.stageId,
     fields: Object.fromEntries(processFields(state, lead.funnelId).map(field => [field.value, readField(state, lead, field.value)])), tasks: [], notifications: [] };
@@ -81,7 +91,7 @@ function applyEffect(state: HrmState, record: ProcessRun, effect: RuntimeEffect)
     if (!process || process.id === record.automationId) throw new Error('Целевой процесс не опубликован или совпадает с текущим.');
     const transferPath = record.simulation.context.transferPath ?? [record.automationId];
     if (transferPath.includes(process.id)) throw new Error('Обнаружен цикл передачи между процессами.');
-    const run = startSimulation(process, leadContext(state, lead), { kind: 'lead-created', field: '', at: now, source: 'automation', sourceRunId: record.id, sourceNodeId: effect.nodeId }, funnel.stages.map(stage => stage.id), { transferred: true, transferPath: [...transferPath, process.id], stages: funnel.stages, fields: processFields(state, lead.funnelId), required: funnel.bindings.filter(binding => binding.enabled && binding.required).map(binding => ({ field: state.definitions[binding.fieldId]?.source === 'custom' ? binding.fieldId : state.definitions[binding.fieldId]?.key ?? binding.fieldId, fromStageId: binding.fromStageId })) });
+    const run = startSimulation(process, leadContext(state, lead), { kind: 'lead-created', field: '', at: now, source: 'automation', sourceRunId: record.id, sourceNodeId: effect.nodeId }, funnel.stages.map(stage => stage.id), { transferred: true, transferPath: [...transferPath, process.id], stages: funnel.stages, fields: processFields(state, lead.funnelId), required: requiredFields(state, funnel) });
     state.runs![id] = { id, leadId: lead.id, funnelId: lead.funnelId, automationId: process.id, createdAt: now, simulation: packRun(run) };
     return;
   }
@@ -92,10 +102,8 @@ function applyEffect(state: HrmState, record: ProcessRun, effect: RuntimeEffect)
       break;
     }
     case 'stage-transition': {
-      if (lead.stageId === config.stageId) break;
-      const stage = state.funnels.find(item => item.id === lead.funnelId)?.stages.find(item => item.id === config.stageId);
-      if (!stage) throw new Error('Целевой этап отсутствует.');
-      const result = applyLeadAction(state, { kind: 'stage', ids: [lead.id], value: stage.title, comment: '' });
+      if (!config.stageId) throw new Error('Целевой этап отсутствует.');
+      const result = applyLeadAction(state, { kind: 'stage', ids: [lead.id], value: config.stageId, comment: '' });
       if (result.failures.length) throw new Error(result.failures.join(' '));
       break;
     }
@@ -164,7 +172,7 @@ export function reconcileAutomations(before: HrmState, state: HrmState, detectCh
         handledTriggers.add(triggerKey);
         const id = crypto.randomUUID();
         try {
-          const run = startSimulation(process, leadContext(state, lead), change.event, funnel!.stages.map(stage => stage.id), { stages: funnel!.stages, fields: eventFields, required: funnel!.bindings.filter(binding => binding.enabled && binding.required).map(binding => ({ field: state.definitions[binding.fieldId]?.source === 'custom' ? binding.fieldId : state.definitions[binding.fieldId]?.key ?? binding.fieldId, fromStageId: binding.fromStageId })) });
+          const run = startSimulation(process, leadContext(state, lead), change.event, funnel!.stages.map(stage => stage.id), { stages: funnel!.stages, fields: eventFields, required: requiredFields(state, funnel!) });
           run.log.push({ step: 1, nodeId: entryNodes(process)[0].id, message: `Запуск «${process.name}» · лид №${lead.id} · участие ${lead.id} · ${change.event.kind}`, time: Date.now(), lead: structuredClone(run.lead) });
           state.runs[id] = { id, leadId: lead.id, funnelId: lead.funnelId, automationId: process.id, createdAt: change.event.at, simulation: packRun(run) };
         } catch (error) {
@@ -182,10 +190,14 @@ export function reconcileAutomations(before: HrmState, state: HrmState, detectCh
       const lead = state.leads[record.leadId];
       try {
         if (!lead?.active || lead.technical) { run.status = 'stopped'; run.queue = []; run.pending = []; run.log.push({ step: run.log.length + 1, nodeId: run.activeNodeId ?? '', message: 'Участие закрыто. Выполнение остановлено.', time: Date.now(), lead: run.lead }); record.simulation = packRun(run); continue; }
+        const funnel = state.funnels.find(item => item.id === lead.funnelId)!;
         const currentFields = processFields(state, lead.funnelId);
         run.context.fields = currentFields;
-        run.context.stages = state.funnels.find(item => item.id === lead.funnelId)!.stages;
-        const issues = validateAutomation(run.process, state.funnels.find(item => item.id === lead.funnelId)!.stages.map(stage => stage.id), currentFields);
+        run.context.stages = funnel.stages;
+        run.context.stageGraph = funnel.graph;
+        run.context.required = requiredFields(state, funnel);
+        run.stageIds = funnel.stages.map(stage => stage.id);
+        const issues = validateAutomation(run.process, run.stageIds, currentFields);
         if (issues.length) throw new Error(issues.map(issue => issue.message).join(' '));
         for (const pending of run.pending) {
           const node = run.process.nodes.find(node => node.id === pending.nodeId);

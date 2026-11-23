@@ -2,11 +2,29 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createSeed } from '../../../../lib/hrm/seed.ts';
 import { duplicateFunnel } from '../../../../lib/hrm/funnels.ts';
-import { editorDraft, editorFingerprint, finalStageId, graphErrors, unreachableStages, saveEditor, startStageId, syncStages, toggleStageRole } from '../../../../lib/hrm/funnel-editor.ts';
+import { editorDraft, editorFingerprint, finalStageId, graphErrors, insertStageIntoTransition, unreachableStages, saveEditor, startStageId, syncStages, toggleStageRole } from '../../../../lib/hrm/funnel-editor.ts';
+
+test('вставка этапа разделяет только выбранную связь и сохраняет направление и подпись', () => {
+  const draft = editorDraft(createSeed().funnels[0]);
+  const source = draft.graph.nodes[1];
+  const target = draft.graph.nodes[0];
+  const original = { id: 'back', source: source.id, target: target.id, title: 'Возврат' };
+  const opposite = { id: 'forward', source: target.id, target: source.id, title: 'Далее' };
+  draft.graph.edges = [opposite, original];
+  const stage = { id: 'inserted', order: 0, title: 'Новый этап' };
+  const next = insertStageIntoTransition(draft, original.id, stage, 'second', { x: 4, y: 3 })!;
+  assert.deepEqual(next.stages.slice(0, 3).map(item => item.id), [target.stageId, stage.id, source.stageId]);
+  assert.deepEqual(next.graph.nodes[1], { id: stage.id, stageId: stage.id, kind: 'stage', x: 4, y: 3 });
+  assert.deepEqual(next.graph.edges, [opposite, { ...original, target: stage.id },
+    { id: 'second', source: stage.id, target: target.id, title: '' }]);
+  assert.deepEqual(graphErrors(next.graph), []);
+  assert.deepEqual(draft.graph.edges, [opposite, original]);
+});
 
 test('старые воронки получают последовательный граф, перестановка и переименование сохраняют связи и координаты', () => {
   const state = createSeed();
   const funnel = state.funnels[0];
+  delete funnel.graph;
   const draft = editorDraft(funnel);
   assert.equal(draft.graph.edges.length, draft.stages.length - 1);
   draft.graph.nodes[0].x = -42;

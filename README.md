@@ -29,6 +29,7 @@
 Для обмена между пользователями и исполнения на закрытом клиенте нужен сервер.
 
 Документация Alabuga 0.0.324 находится в `docs/design-system/alabuga-ui-kit`.
+Компоненты дизайн-системы HRM: [ColorPicker](docs/design-system/color-picker.md).
 Правила оформления кнопок: `docs/ui-rules.md`.
 Отчёт об аудите, реализации и проверках: `docs/process-mvp-report.md`.
 

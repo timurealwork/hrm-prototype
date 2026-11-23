@@ -5,6 +5,7 @@ import { migrateLegacy, STORAGE_KEY } from '../../../../lib/hrm/migrate.ts';
 import type { HrmState } from '../../../../lib/hrm/model.ts';
 import { createSeed } from '../../../../lib/hrm/seed.ts';
 import { packWorkspace } from '../../../../lib/hrm/storage.ts';
+import { editorDraft, editorFingerprint, saveEditor, syncStages } from '../../../../lib/hrm/funnel-editor.ts';
 
 const funnelId = 'mass';
 const cards = (state: HrmState, stageId: string) => Object.values(state.leads)
@@ -35,8 +36,10 @@ test('перенос в другой этап сохраняет позицию 
   const [destination, source] = funnel.stages;
   const [lead] = cards(state, source.id);
   const original = cardOrder(state, destination.id);
-  const emptyStage = { id: 'empty-stage', title: 'Пустой этап', order: -1 };
-  funnel.stages.push(emptyStage);
+  const emptyStage = { id: 'empty-stage', title: 'Пустой этап', order: funnel.stages.length };
+  const draft = syncStages(editorDraft(funnel), [...funnel.stages, emptyStage]);
+  draft.graph.edges.push({ id: 'to-empty', source: destination.id, target: emptyStage.id, title: '' });
+  saveEditor(state, funnelId, draft, editorFingerprint(funnel));
 
   assert.throws(() => moveKanbanLead(state, funnelId, destination.id, lead.id, { leadId: lead.id, edge: 'before' }));
   assert.equal(lead.stageId, source.id);
@@ -47,4 +50,7 @@ test('перенос в другой этап сохраняет позицию 
   moveKanbanLead(state, funnelId, emptyStage.id, lead.id, null);
   assert.deepEqual(cardOrder(state, destination.id), original);
   assert.deepEqual(cardOrder(state, emptyStage.id), [lead.id]);
+  const unchanged = structuredClone(state);
+  assert.throws(() => moveKanbanLead(state, funnelId, destination.id, lead.id, null), /нет прямого перехода/);
+  assert.deepEqual(state, unchanged);
 });

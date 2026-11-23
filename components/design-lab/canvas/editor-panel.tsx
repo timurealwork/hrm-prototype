@@ -5,8 +5,8 @@ import { X } from 'lucide-react';
 import './editor-panel.css';
 
 /** Both sides of the canvas share the kit surface, spacing and scroll layout. */
-export function EditorPanel({ side, title, leading, actions, footer, onClose, showCloseButton = false, children }: {
-  side: 'left' | 'right'; title: string; leading?: ReactNode; actions?: ReactNode; footer?: ReactNode; onClose?: () => void;
+export function EditorPanel({ side, title, heading, leading, actions, footer, onClose, showCloseButton = false, children }: {
+  side: 'left' | 'right'; title: string; heading?: ReactNode; leading?: ReactNode; actions?: ReactNode; footer?: ReactNode; onClose?: () => void;
   /** Close control is available for future panel modes, but hidden by default. */
   showCloseButton?: boolean; children: ReactNode;
 }) {
@@ -14,7 +14,7 @@ export function EditorPanel({ side, title, leading, actions, footer, onClose, sh
     <Card.Header className="bp-editor-panel-header">
       {leading}
       <Card.HeaderText className="bp-editor-panel-heading">
-        <Card.Title as="h2" className="bp-panel-title" variant="b1" weight={TextWeight.Medium}>{title}</Card.Title>
+        {heading ?? <Card.Title as="h2" className="bp-panel-title" variant="b1" weight={TextWeight.Medium}>{title}</Card.Title>}
       </Card.HeaderText>
       {(actions || (showCloseButton && onClose)) && (
         <Card.Actions className="bp-editor-panel-actions">

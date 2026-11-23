@@ -178,7 +178,7 @@ test('этап: создание и сохранение прежнего эта
   assert.equal(Object.values(state.runs!).length, 1);
   assert.deepEqual(domainChanges(state, structuredClone(state)), []);
   transaction(state, next => {
-    const result = applyLeadAction(next, { kind: 'stage', ids: [leadId], value: 'Качественные', comment: '' }); assert.deepEqual(result.failures, []);
+    const result = applyLeadAction(next, { kind: 'stage', ids: [leadId], value: `${REVIEW_FUNNEL}:1`, comment: '' }); assert.deepEqual(result.failures, []);
   });
   const run = Object.values(state.runs!).find(run => run.automationId === 'candidate-review-approved')!;
   assert.equal(run.simulation.event.source, 'manual');
@@ -199,6 +199,7 @@ test('автоматическая смена этапа хранит причи
 test('взаимный цикл смены этапов останавливается с диагностикой и не откатывает лид', () => {
   const { state, leadId } = review();
   const funnel = state.funnels.find(funnel => funnel.id === REVIEW_FUNNEL)!;
+  funnel.graph!.edges.push({ id: 'cycle-return', source: `${REVIEW_FUNNEL}:1`, target: `${REVIEW_FUNNEL}:0`, title: '' });
   for (const [index, target] of [[0, 1], [1, 0]]) {
     const trigger = createNode('stage-changed', { x: 0, y: 0 }); trigger.config.stageId = `${REVIEW_FUNNEL}:${index}`;
     const action = createNode('stage-transition', { x: 0, y: 200 }); action.config.stageId = `${REVIEW_FUNNEL}:${target}`;

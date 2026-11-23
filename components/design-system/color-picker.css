@@ -1,0 +1,125 @@
+:is(.ds-color-picker, .ds-color-picker-custom) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--generic-spacing-4);
+  min-inline-size: 0;
+}
+.ds-color-picker .ds-color-picker-header {
+  display: flex;
+  align-items: center;
+  gap: var(--generic-spacing-3);
+}
+.ds-color-picker .ds-color-picker-swatches {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--generic-spacing-3);
+  min-inline-size: 0;
+  block-size: var(--component-xs-height);
+  overflow-x: auto;
+  scrollbar-width: none;
+  user-select: none;
+}
+.ds-color-picker .ds-color-picker-swatches .ds-color-picker-preset { cursor: grab; }
+.ds-color-picker .ds-color-picker-swatches[data-dragging],
+.ds-color-picker .ds-color-picker-swatches[data-dragging] .ds-color-picker-preset { cursor: grabbing; }
+.ds-color-picker .ds-color-picker-preset {
+  flex: 0 0 27px;
+  min-inline-size: 27px;
+  block-size: 27px;
+  min-block-size: 27px;
+  padding: 0;
+  border-radius: 5px;
+}
+.ds-color-picker .ds-color-picker-preset[data-automatic] {
+  background: url('/icons/color-picker-automatic.png') center / cover no-repeat;
+}
+.ds-color-picker .ds-color-picker-preset[aria-pressed="true"] {
+  flex-basis: 31px;
+  min-inline-size: 31px;
+  block-size: 31px;
+  border: 2px solid var(--line-brand-medium);
+  border-radius: 5.741px;
+}
+.ds-color-picker .ds-color-picker-preset:focus-visible { outline: 2px solid var(--line-brand-heavy); outline-offset: -2px; }
+.ds-color-picker .ds-color-picker-toggle { flex: 0 0 106px; justify-content: center; margin-inline-start: auto; }
+.ds-color-picker .ds-color-picker-plane {
+  position: relative;
+  block-size: 164px;
+  overflow: clip;
+  border: 1px solid #e2e8f0;
+  border-radius: 5px;
+  background-image: linear-gradient(0deg, #000, transparent), linear-gradient(90deg, #fff, transparent);
+  cursor: crosshair;
+  touch-action: none;
+}
+.ds-color-picker .ds-color-picker-cursor {
+  position: absolute;
+  inline-size: 16px;
+  block-size: 16px;
+  translate: -50% -50%;
+  border: 2px solid white;
+  border-radius: var(--br-circle-radius);
+  box-shadow: 0 0 0 1px rgb(15 23 42 / 80%);
+  pointer-events: none;
+}
+.ds-color-picker .ds-color-picker-hue-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-block-size: 44px;
+  gap: var(--generic-spacing-5);
+}
+.ds-color-picker .ds-color-picker-eyedropper { flex: 0 0 32px; width: 32px; height: 32px; border-radius: var(--br-component-sm); }
+.ds-color-picker .ds-color-picker-hue {
+  appearance: none;
+  flex: 1;
+  block-size: 20px;
+  margin: 0;
+  border: 1px solid #e2e8f0;
+  border-radius: var(--br-circle-radius);
+  background: linear-gradient(90deg, red, yellow, lime, cyan, blue, magenta, red);
+  cursor: pointer;
+}
+.ds-color-picker .ds-color-picker-hue::-webkit-slider-thumb {
+  appearance: none;
+  inline-size: 16px;
+  block-size: 16px;
+  border-radius: var(--br-circle-radius);
+  background: white;
+  box-shadow: 0 0 3px 1px rgb(15 23 42 / 60%);
+}
+.ds-color-picker .ds-color-picker-hue::-moz-range-thumb {
+  inline-size: 16px;
+  block-size: 16px;
+  border: 0;
+  border-radius: var(--br-circle-radius);
+  background: white;
+  box-shadow: 0 0 3px 1px rgb(15 23 42 / 60%);
+}
+.ds-color-picker .ds-color-picker-code {
+  display: flex;
+  align-items: center;
+  gap: var(--generic-spacing-1);
+  min-inline-size: 0;
+  padding: var(--generic-spacing-3);
+}
+.ds-color-picker .ds-color-picker-input { flex: 1; min-inline-size: 0; }
+.ds-color-picker .ds-color-picker-input > label { padding-inline: calc(var(--size-input-xs-padding-x) - 1px); }
+.ds-color-picker .ds-color-picker-format {
+  flex: 0 0 80px;
+  inline-size: 80px;
+  padding-inline: var(--size-input-xs-padding-x);
+  border: 0;
+  border-radius: var(--br-component-sm);
+}
+.ds-color-picker .ds-color-picker-format svg { inline-size: 16px; block-size: 16px; }
+.ds-color-picker .ds-color-picker-copy { flex: 0 0 40px; width: 40px; height: 40px; border-radius: var(--br-component-md); }
+
+.ds-color-picker-copy-feedback {
+  /* The kit sets a fixed width inline on Tooltip.Content. */
+  width: max-content !important;
+  max-width: min(calc(100vw - 16px), var(--radix-popover-content-available-width, 100vw)) !important;
+}
+.ds-color-picker-copy-feedback > div { min-block-size: 0; padding: var(--generic-spacing-2) var(--generic-spacing-3); }
+.ds-color-picker-copy-feedback .whitespace-nowrap { white-space: normal; }

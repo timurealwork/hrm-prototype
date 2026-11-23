@@ -20,6 +20,15 @@
   position: absolute;
   inset: 0;
 }
+.alabuga-lab .bp-floating-tools {
+  position: absolute;
+  inset: var(--spacing-5) var(--spacing-5) auto auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--generic-spacing-3);
+  z-index: 5;
+  max-width: calc(100% - 2 * var(--spacing-5));
+}
 
 /* Shared panel geometry: 320px surface, 16px padding, 14px radius, 32px header, 12px sections, 8px controls. */
 .alabuga-lab .bp-editor-panel {

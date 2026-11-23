@@ -1,4 +1,5 @@
 import type { FunnelConfig, HrmState, ProcessGraph, StageDefinition } from './model.ts';
+import { createStageGraph, outgoingStages } from './stage-transitions.ts';
 import { funnelCatalog } from './funnels.ts';
 import { ensureProgramFunnels } from './seed.ts';
 import { isEmploymentFunnel } from './funnel-kind.ts';
@@ -30,11 +31,7 @@ export const stageColors = [
 export const editorFingerprint = (funnel: FunnelConfig) => JSON.stringify([funnel.stages, funnel.graph, funnel.startStageId, funnel.manualStartStage, funnel.finalStageId]);
 export function editorDraft(funnel: FunnelConfig): EditorDraft {
   const stages = structuredClone(funnel.stages).sort((a, b) => a.order - b.order);
-  const graph: ProcessGraph = funnel.graph ? structuredClone(funnel.graph) : {
-    nodes: stages.map((stage, index) => ({ id: stage.id, kind: 'stage', stageId: stage.id, x: 1 + index * 6, y: 1 })),
-    edges: stages.slice(1).map((stage, index) => ({ id: 'initial-' + stage.id, source: stages[index].id, target: stage.id, title: '' })),
-    viewport: { x: 0, y: 0, zoom: 1 },
-  };
+  const graph = funnel.graph ? structuredClone(funnel.graph) : createStageGraph(stages);
   const hasOrdinaryStage = (id: string | null | undefined) => stages.some(stage => stage.id === id && !stage.archiveStage);
   const automaticStart = stages.find(stage => !stage.archiveStage && stage.id !== funnel.finalStageId) ?? firstOrdinaryStage(stages);
   const manualStart = funnel.manualStartStage || funnel.startStageId !== automaticStart?.id;
@@ -61,6 +58,29 @@ export function syncStages(draft: EditorDraft, stages: StageDefinition[]): Edito
       (!draft.stages.some(stage => stage.id === tunnel.sourceStageId) || ids.has(tunnel.sourceStageId)) &&
       (!draft.stages.some(stage => stage.id === tunnel.targetStageId) || ids.has(tunnel.targetStageId))) } : {}),
   } };
+}
+
+export function insertStageIntoTransition(draft: EditorDraft, edgeId: string, stage: StageDefinition, secondEdgeId: string, position: { x: number; y: number }, shifted?: ReadonlyMap<string, { x: number; y: number }>): EditorDraft | undefined {
+  const edge = draft.graph.edges.find(item => item.id === edgeId);
+  if (!edge) return;
+  const sourceIndex = draft.graph.nodes.findIndex(node => node.id === edge.source);
+  const targetIndex = draft.graph.nodes.findIndex(node => node.id === edge.target);
+  const sourceStageIndex = draft.stages.findIndex(item => item.id === draft.graph.nodes[sourceIndex]?.stageId && !item.archiveStage);
+  const targetStageIndex = draft.stages.findIndex(item => item.id === draft.graph.nodes[targetIndex]?.stageId && !item.archiveStage);
+  if (sourceStageIndex < 0 || targetStageIndex < 0) return;
+
+  const stages = [...draft.stages];
+  stages.splice(Math.max(sourceStageIndex, targetStageIndex), 0, stage);
+  const next = syncStages(draft, stages);
+  const nodes = next.graph.nodes.filter(node => node.stageId !== stage.id).map(node => {
+    const position = shifted?.get(node.id);
+    return position ? { ...node, ...position } : node;
+  });
+  nodes.splice(Math.max(sourceIndex, targetIndex), 0, { id: stage.id, stageId: stage.id, kind: 'stage', ...position });
+  return { ...next, graph: { ...next.graph, nodes, edges: next.graph.edges.flatMap(item => item.id === edgeId ? [
+    { ...item, target: stage.id },
+    { id: secondEdgeId, source: stage.id, target: item.target, title: '' },
+  ] : [item]) } };
 }
 export function toggleStageRole(draft: EditorDraft, id: string, role: StageRole): EditorDraft {
   const selectedStage = draft.stages.find(stage => stage.id === id);
@@ -112,13 +132,12 @@ export function graphErrors(graph: ProcessGraph): string[] {
 }
 export function unreachableStages(draft: EditorDraft): { nodeId: string; title: string }[] {
   if (draft.stages.length < 2) return [];
-  const { nodes, edges } = draft.graph;
+  const { nodes } = draft.graph;
   const startId = startStageId(draft);
-  const start = nodes.find(node => node.stageId === startId)?.id;
-  const reachable = new Set([start]);
-  for (let i = 0; i < nodes.length; i++) for (const edge of edges) if (reachable.has(edge.source)) reachable.add(edge.target);
+  const reachable = new Set(startId ? [startId] : []);
+  for (const stageId of reachable) for (const stage of outgoingStages(draft, stageId)) reachable.add(stage.id);
   return nodes.flatMap(node => {
-    if (reachable.has(node.id)) return [];
+    if (reachable.has(node.stageId)) return [];
     const stage = draft.stages.find(stage => stage.id === node.stageId);
     return stage && !stage.archiveStage ? [{ nodeId: node.id, title: stage.title }] : [];
   });

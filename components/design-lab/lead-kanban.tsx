@@ -9,6 +9,7 @@ import {
 import { Flag, MapPin, Plus } from 'lucide-react';
 import type { Lead } from '@/app/proto/lidy/crud-lidov/data';
 import type { StageDefinition } from '@/lib/hrm/model';
+import { outgoingStages } from '@/lib/hrm/stage-transitions';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { moveKanbanLead, orderKanbanCards, type KanbanPosition } from './lead-model';
 import { LeadOwnerCell } from './lead-cell-editors';
@@ -85,6 +86,10 @@ export function LeadKanban({ funnelId, leads, stages, hideEmptyStages, onOpen, o
   const [dragged, setDragged] = useState<number | null>(null);
   const [dropTarget, setDropTarget] = useState<{ stageId: string; position: KanbanPosition } | null>(null);
   function finishDrag(id: number | null) { setDragged(id); if (id === null) setDropTarget(null); }
+  const funnel = state.funnels.find(item => item.id === funnelId);
+  const draggedLead = dragged === null ? undefined : state.leads[dragged];
+  const dropStages = new Set(draggedLead?.active && draggedLead.funnelId === funnelId && !draggedLead.technical && funnel
+    ? [draggedLead.stageId, ...outgoingStages(funnel, draggedLead.stageId).map(stage => stage.id)] : []);
   const columns = [...stages].sort((a, b) => a.order - b.order);
   if (!columns.length && leads.some(lead => !lead.archived)) {
     columns.push({ id: '', title: 'Без этапа', order: 0 });
@@ -97,11 +102,12 @@ export function LeadKanban({ funnelId, leads, stages, hideEmptyStages, onOpen, o
     <div className="lab-kanban" aria-label="Канбан лидов">
       {columns.map((stage, index) => {
         const archive = stage.archiveStage || stage.id === '__archive';
-        const matching = leads.filter(lead => lead.archived ? archive : lead.stage === (stage.id ? stage.title : ''));
+        const matching = leads.filter(lead => lead.archived ? archive : state.leads[lead.id]?.stageId === stage.id);
         const items = archive ? matching : orderKanbanCards(matching, state, funnelId, stage.id);
-        if (hideEmptyStages && !items.length) return null;
+        const acceptsDrop = !!stage.id && !archive && dropStages.has(stage.id);
+        if (hideEmptyStages && !items.length && !acceptsDrop) return null;
         const accent = stageAccent(stage.color, index);
-        const isDropColumn = dropTarget?.stageId === stage.id;
+        const isDropColumn = acceptsDrop && dropTarget?.stageId === stage.id;
         const dropPosition = isDropColumn ? dropTarget.position : null;
         return <KanbanColumn key={stage.id} aria-label={`${stage.title}: ${items.length}`}
           title={stage.title} accent={accent} data-drop-target={isDropColumn || undefined}
@@ -110,7 +116,7 @@ export function LeadKanban({ funnelId, leads, stages, hideEmptyStages, onOpen, o
               type="ghost" color={Color.Inverse} scaling={false} className="lab-kanban-add"
               aria-label={`Создать лида: ${stage.title}`} onClick={onCreate} />}</>}
           onDragOver={event => {
-            if (dragged === null || archive || !stage.id) return;
+            if (!acceptsDrop) return;
             event.preventDefault();
             event.dataTransfer.dropEffect = 'move';
             const position = leadDropPosition(event.currentTarget, event.clientY);
@@ -122,7 +128,7 @@ export function LeadKanban({ funnelId, leads, stages, hideEmptyStages, onOpen, o
               setDropTarget(previous => previous?.stageId === stage.id ? null : previous);
             }
           }} onDrop={event => {
-            if (dragged === null || archive || !stage.id) return;
+            if (dragged === null || !acceptsDrop) return;
             event.preventDefault();
             const position = leadDropPosition(event.currentTarget, event.clientY);
             finishDrag(null);

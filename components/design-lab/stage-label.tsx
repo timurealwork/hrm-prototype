@@ -8,11 +8,17 @@ const stageColors = new Map<string, Color>([
   ['Архив', Color.Danger],
 ]);
 
-export function stageColor(stage: string) {
+const configuredColors: Partial<Record<string, Color>> = {
+  generic: Color.Inverse, brand: Color.Brand, info: Color.Info, positive: Color.Positive,
+  warning: Color.Warning, danger: Color.Danger,
+};
+
+export function stageColor(stage: string, color?: string) {
+  if (color) return configuredColors[color] ?? Color.Inverse;
   return stageColors.get(stage) ?? Color.Inverse;
 }
 
-export function StageLabel({ stage }: { stage: string }) {
-  return <Button asChild type={Type.Flat} size={Size.Xs} color={stageColor(stage)} scaling={false}
+export function StageLabel({ stage, color = stageColor(stage) }: { stage: string; color?: Color }) {
+  return <Button asChild type={Type.Flat} size={Size.Xs} color={color} scaling={false}
     children={<span>{stage || '—'}</span>} />;
 }

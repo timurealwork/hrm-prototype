@@ -1,17 +1,18 @@
 'use client';
 
 import { showNotification } from '@/components/hrm/show-notification';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import {
-  EdgeLabelRenderer, Handle, Panel, Position,
-  ReactFlow, applyNodeChanges, getBezierPath, useNodeConnections, useStore, type Connection, type Edge, type EdgeProps,
-  type Node, type NodeProps, type ReactFlowInstance,
+  EdgeLabelRenderer, EdgeToolbar, Handle, Panel, Position,
+  ReactFlow, applyNodeChanges, getBezierPath, useNodeConnections, useStore, useStoreApi, type Connection, type Edge, type EdgeProps,
+  type Node, type NodeProps, type ReactFlowInstance, type XYPosition,
 } from '@xyflow/react';
-import { Button, Chips, Label, Color, Counter, CounterVariant, IconButton, Input, ListItem, Modal, Separator, Size, Text, TextColor, TextShade, TextVariant, TextWeight, Tooltip, Type } from '@games-alabuga/ui-kit-dev-redesign';
-import { ChevronDown, TriangleAlert, Trash2, Waypoints } from 'lucide-react';
+import { Button, Chips, Label, Color, Counter, CounterVariant, IconButton, Input, InputVariant, ListItem, Modal, Separator, Size, Text, TextColor, TextShade, TextVariant, TextWeight, Tooltip, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { ChevronDown, Plus, TriangleAlert, Trash2, Waypoints } from 'lucide-react';
 import { Collapsible } from 'radix-ui';
 import { finalStageId, graphErrors, unreachableStages, stageTitleError, startStageId, toggleStageRole, type EditorDraft, type StageRole } from '@/lib/hrm/funnel-editor';
 import type { ProcessEdge, ProcessGraph, StageDefinition } from '@/lib/hrm/model';
+import { getForwardTransitionPath, shiftCardsForStageInsertion } from '@/lib/hrm/transition-path';
 import {
   advanceFocusFitPlan,
   fitViewFrameFromMeasurements,
@@ -21,15 +22,18 @@ import {
   type ViewportRect,
 } from '@/lib/automation/workspace-ui';
 import { AutomationNode } from '@/components/design-system/automation-node';
+import { ColorPicker } from '@/components/design-system/color-picker';
 import { EditorPanel } from '@/components/design-lab/canvas/editor-panel';
+import { SettingsOrderList } from './settings-order-list';
 import { Choice } from './kit-field';
 import { stageAccent } from './kanban-column';
-import { CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, CanvasControls, CanvasGrid, CanvasMinimap } from '@/components/design-lab/canvas/canvas-controls';
+import { CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, CanvasControls, CanvasGrid, CanvasHistoryControls, CanvasMinimap, type CanvasHistoryActions } from '@/components/design-lab/canvas/canvas-controls';
 import '@xyflow/react/dist/style.css';
 import './canvas/canvas-surface.css';
 
 type StageNode = Node<{ stage: StageDefinition; accent: string; start: boolean; final: boolean; automationCount?: number }, 'stage'>;
-type ArcEdge = Edge<{ offsetIndex: number; title: string; showLabel: boolean }, 'transition-arc'>;
+type InsertStage = (edgeId: string, position: XYPosition, shifted: ReadonlyMap<string, XYPosition>) => string | undefined;
+type ArcEdge = Edge<{ offsetIndex: number; title: string; showLabel: boolean; onInsert?: InsertStage }, 'transition-arc'>;
 type Selection = { kind: 'node' | 'edge'; id: string } | null;
 const stageRoles = {
   start: { title: 'Старт', color: Color.Positive },
@@ -37,6 +41,44 @@ const stageRoles = {
   archive: { title: 'Архив', color: Color.Warning },
 };
 const stageRoleOptions: StageRole[] = ['start', 'final', 'archive'];
+const stageRoleSize = Size.Sm;
+
+function StageNameHeading({ stage, stages, onRename }: {
+  stage: StageDefinition; stages: StageDefinition[]; onRename: (title: string) => void;
+}) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const [submitted, setSubmitted] = useState(false);
+  const error = editing === null ? undefined : stageTitleError({ ...stage, title: editing }, stages);
+
+  function finish() {
+    if (editing === null) return;
+    if (error) {
+      setSubmitted(true);
+      return;
+    }
+    onRename(editing.trim());
+    setEditing(null);
+    setSubmitted(false);
+  }
+
+  return <>
+    <Text as="h2" className="sr-only">{stage.title.trim() || 'Этап'}</Text>
+    <Input variant={InputVariant.Clear} size={Size.Sm} clearable={false}
+      className="fe-stage-heading-input" aria-label="Название этапа" aria-required="true" value={editing ?? stage.title} maxLength={100}
+      error={submitted && !!error} hintError={submitted ? error : undefined}
+      onChange={event => setEditing(event.currentTarget.value)} onBlur={finish} onKeyDown={event => {
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          finish();
+        } else if (event.key === 'Escape') {
+          event.preventDefault();
+          setEditing(null);
+          setSubmitted(false);
+        }
+      }} />
+  </>;
+}
 
 function readViewportRect(element: Element | null): ViewportRect | null {
   if (!element || !(element instanceof HTMLElement)) return null;
@@ -54,26 +96,47 @@ function StageNodeView({ id, data, selected }: NodeProps<StageNode>) {
     leading={<span className="lab-kanban-stage-icon" style={{ background: data.accent }} aria-hidden="true" />}
     selected={selected}
     actions={<>
-      {data.start && <Label size={Size.Xs} type={Type.Flat} color={stageRoles.start.color}>{stageRoles.start.title}</Label>}
-      {data.final && <Label size={Size.Xs} type={Type.Flat} color={stageRoles.final.color}>{stageRoles.final.title}</Label>}
-      {data.stage.archiveStage && <Label size={Size.Xs} type={Type.Flat} color={stageRoles.archive.color}>{stageRoles.archive.title}</Label>}
+      {data.start && <Label size={stageRoleSize} type={Type.Flat} color={stageRoles.start.color}>{stageRoles.start.title}</Label>}
+      {data.final && <Label size={stageRoleSize} type={Type.Flat} color={stageRoles.final.color}>{stageRoles.final.title}</Label>}
+      {data.stage.archiveStage && <Label size={stageRoleSize} type={Type.Flat} color={stageRoles.archive.color}>{stageRoles.archive.title}</Label>}
     </>}
     meta={data.automationCount ? <Text variant={TextVariant.C2}>Автоматизаций: {data.automationCount}</Text> : undefined}
-    inputs={[{ id: 'target', title: 'I1', handle: <Handle key="target" type="target" id="target" position={Position.Left} isConnectableStart={false} data-connected={connections.some(connection => connection.target === id)} aria-label={`Вход в этап ${data.stage.title}`} /> }]}
-    outputs={[{ id: 'source', title: 'O1', handle: <Handle key="source" type="source" id="source" position={Position.Right} data-connected={connections.some(connection => connection.source === id)} aria-label={`Выход из этапа ${data.stage.title}`} /> }]}
+    inputs={[{ id: 'target', title: 'I1', handle: <Handle key="target" type="target" id="target" position={Position.Left} isConnectable={!data.stage.archiveStage} isConnectableStart={false} data-connected={connections.some(connection => connection.target === id)} aria-label={`Вход в этап ${data.stage.title}`} /> }]}
+    outputs={[{ id: 'source', title: 'O1', handle: <Handle key="source" type="source" id="source" position={Position.Right} isConnectable={!data.stage.archiveStage} data-connected={connections.some(connection => connection.source === id)} aria-label={`Выход из этапа ${data.stage.title}`} /> }]}
   />;
 }
 
-// Forward bypasses use one arch. Reverse links still turn around the side ports.
 function TransitionArcEdge({ id, source, target, sourceX, sourceY, targetX, targetY, selected, data }: EdgeProps<ArcEdge>) {
+  const store = useStoreApi<StageNode, ArcEdge>();
+  const [hovered, setHovered] = useState(false);
+  const leaveTimer = useRef<ReturnType<typeof setTimeout>>(null);
+  useEffect(() => () => { if (leaveTimer.current !== null) clearTimeout(leaveTimer.current); }, []);
+
+  function showInsert() {
+    if (leaveTimer.current !== null) clearTimeout(leaveTimer.current);
+    setHovered(true);
+  }
+  function hideInsert() {
+    if (leaveTimer.current !== null) clearTimeout(leaveTimer.current);
+    leaveTimer.current = setTimeout(() => setHovered(false), 120);
+  }
   const bypass = useStore<[string, number, number] | null>(({ nodeLookup }) => {
+    if (targetX > sourceX) {
+      const cards = [];
+      for (const node of nodeLookup.values()) {
+        if (node.id === source || node.id === target || node.hidden) continue;
+        const { x, y } = node.internals.positionAbsolute;
+        const { width, height } = node.measured;
+        if (width && height && x < targetX && x + width > sourceX) cards.push({ x, y, width, height });
+      }
+      return getForwardTransitionPath({ x: sourceX, y: sourceY }, { x: targetX, y: targetY }, cards);
+    }
+
     const left = Math.min(sourceX, targetX);
     const right = Math.max(sourceX, targetX);
     const top = Math.min(sourceY, targetY);
     const bottom = Math.max(sourceY, targetY);
     let obstacleTop = Infinity;
-    const span = targetX - sourceX;
-    let rise = span * 0.19;
     for (const node of nodeLookup.values()) {
       if (node.id === source || node.id === target || node.hidden) continue;
       const { x, y } = node.internals.positionAbsolute;
@@ -81,21 +144,8 @@ function TransitionArcEdge({ id, source, target, sourceX, sourceY, targetX, targ
       const height = node.measured.height ?? 0;
       if (!width || !height || x + width <= left || x >= right || y + height < top || y > bottom) continue;
       obstacleTop = Math.min(obstacleTop, y);
-      if (span > 0) {
-        for (const edgeX of [x, x + width]) {
-          const t = Math.max(0.05, Math.min(0.95, (edgeX - sourceX) / span));
-          const straightY = sourceY + (targetY - sourceY) * t;
-          rise = Math.max(rise, (straightY - y + 24) / (4 * t * (1 - t)));
-        }
-      }
     }
     if (!Number.isFinite(obstacleTop)) return null;
-    if (span > 0) {
-      const middleX = (sourceX + targetX) / 2;
-      const middleY = (sourceY + targetY) / 2;
-      const path = `M ${sourceX},${sourceY} Q ${middleX},${middleY - 2 * rise} ${targetX},${targetY}`;
-      return [path, middleX, middleY - rise];
-    }
     const sourceTop = nodeLookup.get(source)?.internals.positionAbsolute.y ?? sourceY;
     const targetTop = nodeLookup.get(target)?.internals.positionAbsolute.y ?? targetY;
     const lane = Math.min(sourceTop, targetTop, obstacleTop) - 24 - (data?.offsetIndex ?? 0) * 8;
@@ -121,16 +171,44 @@ function TransitionArcEdge({ id, source, target, sourceX, sourceY, targetX, targ
     sourcePosition: Position.Right, targetPosition: Position.Left,
     curvature: 0.25 + (data?.offsetIndex ?? 0) * 0.1,
   });
+  const insertVisible = !!data?.onInsert && (hovered || selected);
+  function insertStage() {
+    const { nodeLookup } = store.getState();
+    const sourceNode = nodeLookup.get(source);
+    const targetNode = nodeLookup.get(target);
+    const width = sourceNode?.measured.width ?? 0;
+    const height = Math.max(sourceNode?.measured.height ?? 0, targetNode?.measured.height ?? 0);
+    const from = sourceNode?.internals.positionAbsolute ?? { x: sourceX, y: sourceY };
+    const to = targetNode?.internals.positionAbsolute ?? { x: targetX, y: targetY };
+    const axis = Math.abs(to.y - from.y) > Math.abs(to.x - from.x) ? 'y' : 'x';
+    const x = axis === 'y' ? (from.x + to.x) / 2 : labelX - width / 2;
+    const y = axis === 'y' ? (from.y + to.y) / 2 : labelY - (sourceY - from.y);
+    const cards = [...nodeLookup.values()].flatMap(node => {
+      const { width, height } = node.measured;
+      if (node.hidden || !width || !height) return [];
+      return [{ id: node.id, ...node.internals.positionAbsolute, width, height }];
+    });
+    data?.onInsert?.(id, { x, y }, shiftCardsForStageInsertion({ x, y, width, height }, cards, axis));
+  }
   const markerId = `transition-arrow-${id}`.replace(/[^a-zA-Z0-9_-]/g, '-');
-  return <g className="fe-flow-arc" data-selected={selected}>
+  return <g className="fe-flow-arc" data-selected={selected} data-hovered={hovered || undefined}
+    onPointerEnter={showInsert} onPointerLeave={hideInsert}>
     <defs><marker id={markerId} markerWidth="8" markerHeight="8" viewBox="0 0 8 8" refX="7" refY="4" orient="auto-start-reverse"><path d="M 0 0 L 8 4 L 0 8 z" fill="currentColor" /></marker></defs>
     <path d={path} className="react-flow__edge-interaction fe-flow-arc-hit" />
     <path id={id} d={path} className="react-flow__edge-path fe-flow-arc-line" markerEnd={`url(#${markerId})`} />
     {data?.showLabel && data.title && <EdgeLabelRenderer>
-      <div className="fe-flow-edge-label" style={{ transform: `translate(${labelX}px, ${labelY - 6}px) translate(-50%, -100%)` }}>
+      <div className="fe-flow-edge-label" style={{ transform: `translate(${labelX}px, ${labelY - (insertVisible ? 20 : 6)}px) translate(-50%, -100%)` }}>
         {data.title}
       </div>
     </EdgeLabelRenderer>}
+    {data?.onInsert && <EdgeToolbar edgeId={id} x={labelX} y={labelY} isVisible className="fe-flow-edge-toolbar nopan nodrag"
+      data-visible={insertVisible} inert={!insertVisible} style={{ pointerEvents: insertVisible ? 'all' : 'none' }}
+      onPointerEnter={showInsert} onPointerLeave={hideInsert}>
+      <Button className="fe-flow-edge-insert" iconOnly={Plus} size={Size.Xs} scaling={false} type={selected ? Type.Fill : Type.Flat}
+        color={selected ? Color.Brand : Color.Secondary} data-selected={selected} data-no-press
+        aria-label="Добавить этап в связь" title="Добавить этап в связь" onPointerDown={event => event.stopPropagation()}
+        onClick={event => { event.stopPropagation(); insertStage(); }} />
+    </EdgeToolbar>}
   </g>;
 }
 export const funnelStageNodeTypes = { stage: StageNodeView };
@@ -154,12 +232,16 @@ function UnreachableStagesHint() {
   </Tooltip>;
 }
 
-export function FunnelGraph({ draft, leadCounts, onChange, onAddStage, onDeleteStage, onPendingChange }: {
+export function FunnelGraph({ draft, leadCounts, onChange, onAddStage, onInsertStage, onDeleteStage, onDeleteStageImmediately, onPendingChange, shortcutsBlocked, historyActions }: {
   draft: EditorDraft; leadCounts: Record<string, number>; onChange: (next: EditorDraft) => void;
   onAddStage: () => string; onDeleteStage: (id: string) => void; onPendingChange: (pending: boolean) => void;
+  onInsertStage: InsertStage;
+  onDeleteStageImmediately: (id: string) => void; shortcutsBlocked: boolean; historyActions: CanvasHistoryActions;
 }) {
+  const root = useRef<HTMLDivElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const stageList = useRef<HTMLDivElement>(null);
+  const [sidebarOrder, setSidebarOrder] = useState<string[]>([]);
   const [unit, setUnit] = useState<number | null>(null);
   const [instance, setInstance] = useState<ReactFlowInstance<StageNode, ArcEdge> | null>(null);
   const [selection, setSelection] = useState<Selection>(null);
@@ -207,21 +289,28 @@ export function FunnelGraph({ draft, leadCounts, onChange, onAddStage, onDeleteS
   const [nodes, setNodes] = useState<StageNode[]>([]);
   const nodesRef = useRef(nodes);
   useEffect(() => { nodesRef.current = nodesFromState; setNodes(nodesFromState); }, [nodesFromState]);
-  const edges = useMemo<ArcEdge[]>(() => draft.graph.edges.map(edge => {
-    const reverse = draft.graph.edges.some(other => other.source === edge.target && other.target === edge.source);
+  const ordinaryNodeIds = useMemo(() => new Set(draft.graph.nodes.filter(node => draft.stages.some(stage => stage.id === node.stageId && !stage.archiveStage)).map(node => node.id)), [draft.graph.nodes, draft.stages]);
+  const ordinaryEdges = useMemo(() => draft.graph.edges.filter(edge => ordinaryNodeIds.has(edge.source) && ordinaryNodeIds.has(edge.target)), [draft.graph.edges, ordinaryNodeIds]);
+  const edges = useMemo<ArcEdge[]>(() => ordinaryEdges.map(edge => {
+    const reverse = ordinaryEdges.some(other => other.source === edge.target && other.target === edge.source);
     return { ...edge, type: 'transition-arc', sourceHandle: 'source', targetHandle: 'target', selected: selection?.kind === 'edge' && selection.id === edge.id,
       data: { offsetIndex: reverse ? (edge.source < edge.target ? -1 : 1) : 0, showLabel: showLabels,
-        title: edge.title?.trim() ?? '' },
+        title: edge.title?.trim() ?? '',
+        onInsert: !unit || shortcutsBlocked ? undefined : (edgeId, position, shifted) => {
+          const id = onInsertStage(edgeId, { x: position.x / unit, y: position.y / unit },
+            new Map(Array.from(shifted, ([nodeId, { x, y }]) => [nodeId, { x: x / unit, y: y / unit }])));
+          if (id) selectStage(id);
+          return id;
+        } },
     };
-  }), [draft, selection, showLabels]);
+  }), [ordinaryEdges, selection, showLabels, shortcutsBlocked, onInsertStage, unit]);
   const selectedNode = draft.graph.nodes.find(node => selection?.kind === 'node' && node.id === selection.id);
   const selectedStage = draft.stages.find(stage => stage.id === selectedNode?.stageId);
-  const titleError = selectedStage && stageTitleError(selectedStage, draft.stages);
   const selectedRole = !selectedStage ? undefined
     : selectedStage.archiveStage ? 'archive'
     : selectedStage.id === startId ? 'start'
     : selectedStage.id === finalId ? 'final' : undefined;
-  const selectedEdge = draft.graph.edges.find(edge => selection?.kind === 'edge' && edge.id === selection.id);
+  const selectedEdge = ordinaryEdges.find(edge => selection?.kind === 'edge' && edge.id === selection.id);
   useEffect(() => {
     if (!instance || !focus) return;
     const incoming = focus;
@@ -247,12 +336,43 @@ export function FunnelGraph({ draft, leadCounts, onChange, onAddStage, onDeleteS
     if (errors.length) { showNotification(errors.join(' '), 'error'); return; }
     latest.current.onChange({ ...latest.current.draft, graph });
   }
+  const onEditorKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    const editor = root.current;
+    const target = event.target;
+    if (!editor || editor.closest('[hidden]') || shortcutsBlocked || deleting || event.defaultPrevented || event.isComposing || event.repeat || event.altKey) return;
+    if (target instanceof Element) {
+      if (target !== document.body && !editor.contains(target)) return;
+      if (target.closest('input, textarea, select, [role="textbox"], [contenteditable]:not([contenteditable="false"])')) return;
+    }
+    if (document.querySelector('[role="dialog"][data-state="open"]')) return;
+
+    const command = event.ctrlKey || event.metaKey;
+    const key = event.key.toLowerCase();
+    if (command && (key === 'z' || key === 'y')) {
+      const redo = key === 'y' || event.shiftKey;
+      if (redo ? !historyActions.canRedo : !historyActions.canUndo) return;
+      event.preventDefault();
+      if (redo) historyActions.onRedo();
+      else historyActions.onUndo();
+    } else if (!command && key === 'delete' && (selectedStage || selectedEdge)) {
+      event.preventDefault();
+      if (selectedStage) onDeleteStageImmediately(selectedStage.id);
+      else update({ ...draft.graph, edges: draft.graph.edges.filter(edge => edge.id !== selectedEdge?.id) });
+      setSelection(null);
+    }
+  });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => onEditorKeyDown(event);
+    document.addEventListener('keydown', listener);
+    return () => document.removeEventListener('keydown', listener);
+  }, []);
   function candidate(connection: Connection, edgeId?: string): ProcessGraph {
     const graph = latest.current.draft.graph;
     const edge = { id: edgeId ?? crypto.randomUUID(), source: connection.source, target: connection.target, title: graph.edges.find(item => item.id === edgeId)?.title ?? '' };
     return { ...graph, edges: [...graph.edges.filter(item => item.id !== edgeId), edge] };
   }
   function connect(connection: Connection, edgeId?: string) {
+    if (!ordinaryNodeIds.has(connection.source) || !ordinaryNodeIds.has(connection.target)) return;
     const next = candidate(connection, edgeId);
     if (graphErrors(next).length) { update(next); return; }
     update(next); setSelection({ kind: 'edge', id: next.edges.at(-1)!.id });
@@ -266,7 +386,7 @@ export function FunnelGraph({ draft, leadCounts, onChange, onAddStage, onDeleteS
     const id = onAddStage();
     setSelection(null);
     setFocus({ id, nonce: Date.now() });
-    requestAnimationFrame(() => stageList.current?.lastElementChild?.scrollIntoView({ block: 'nearest' }));
+    requestAnimationFrame(() => stageList.current?.querySelector('[data-settings-item]:last-child')?.scrollIntoView({ block: 'nearest' }));
   }
   function fitVisible() {
     const frame = measureFrame();
@@ -274,11 +394,18 @@ export function FunnelGraph({ draft, leadCounts, onChange, onAddStage, onDeleteS
     void instance.fitView({ padding: frame.padding });
   }
   const hasStageLinks = selectedNode && draft.graph.edges.some(edge => edge.source === selectedNode.id || edge.target === selectedNode.id);
-  const stageOptions = draft.graph.nodes.map(node => ({ value: node.id, label: draft.stages.find(stage => stage.id === node.stageId)?.title ?? node.id }));
+  const stageOptions = draft.graph.nodes.filter(node => ordinaryNodeIds.has(node.id)).map(node => ({ value: node.id, label: draft.stages.find(stage => stage.id === node.stageId)?.title ?? node.id }));
   const warnings = unreachableStages(draft);
+  const sidebarNodes = new Map(draft.graph.nodes.map(node => [node.id, node]));
+  const sidebarStages = new Map(draft.stages.map(stage => [stage.id, stage]));
+  const sidebarItems = Array.from(new Set([...sidebarOrder, ...sidebarNodes.keys()])).flatMap(id => {
+    const node = sidebarNodes.get(id);
+    return node ? [{ id, label: sidebarStages.get(node.stageId)?.title ?? 'Этап' }] : [];
+  });
   const labelToggle = showLabels ? 'Скрыть названия связей' : 'Показать названия связей';
-  return <div className="fe-graph" role="tabpanel" aria-label="Бизнес-процесс">
+  return <div ref={root} className="fe-graph" role="tabpanel" aria-label="Бизнес-процесс">
     <div className="bp-editor-layout">
+      <CanvasHistoryControls {...historyActions} canUndo={historyActions.canUndo && !shortcutsBlocked} canRedo={historyActions.canRedo && !shortcutsBlocked} />
       <EditorPanel side="left" title="Этапы" footer={
         <div className="fe-stage-footer">
           {warnings.length > 0 && (
@@ -308,30 +435,29 @@ export function FunnelGraph({ draft, leadCounts, onChange, onAddStage, onDeleteS
           <Button size={Size.Sm} type={Type.Fill} color={Color.Brand} onClick={addStage}>Добавить</Button>
         </div>
       }>
-        <div className="fe-stage-sidebar">
-          <div className="bp-editor-list" ref={stageList}>
-            {draft.graph.nodes.map(node => {
-              const stage = draft.stages.find(item => item.id === node.stageId);
-              const title = stage?.title ?? 'Этап';
-              const role = stage?.archiveStage ? stageRoles.archive
-                : node.stageId === startId ? stageRoles.start
-                : node.stageId === finalId ? stageRoles.final : undefined;
-              const count = leadCounts[node.stageId] ?? 0;
-              return <ListItem
-                key={node.id}
-                className="bp-editor-choice"
-                size={Size.Xs}
-                title={title}
-                selected={selection?.kind === 'node' && selection.id === node.id}
-                leading={<span className="lab-kanban-stage-icon" style={{ background: stageAccents.get(node.stageId) }} aria-hidden="true" />}
-                suffix={<span className="fe-stage-list-suffix">
-                  {role && <Label className="fe-stage-list-role" size={Size.Xs} type={Type.Flat} color={role.color}>{role.title}</Label>}
-                  <Counter className="lab-preset-counter" size={Size.Sm} variant={CounterVariant.Neutral} count={count} title={`Лидов: ${count}`} />
-                </span>}
-                onClick={() => selectStage(node.id)}
-              />;
-            })}
-          </div>
+        <div className="fe-stage-sidebar" ref={stageList}>
+          <SettingsOrderList label="Этапы" items={sidebarItems} onReorder={setSidebarOrder} renderItem={({ id, label }, grip) => {
+            const node = sidebarNodes.get(id)!;
+            const stage = sidebarStages.get(node.stageId);
+            const role = stage?.archiveStage ? stageRoles.archive
+              : node.stageId === startId ? stageRoles.start
+              : node.stageId === finalId ? stageRoles.final : undefined;
+            const count = leadCounts[node.stageId] ?? 0;
+            const selected = selection?.kind === 'node' && selection.id === node.id;
+            return <ListItem asChild size={Size.Xs} aria-pressed={undefined}>
+              <div className="bp-editor-choice" data-state={selected ? 'checked' : undefined}>
+                {grip}
+                <button type="button" className="fe-stage-select" aria-pressed={selected} title={label} onClick={() => selectStage(node.id)}>
+                  <span className="lab-kanban-stage-icon" style={{ background: stageAccents.get(node.stageId) }} aria-hidden="true" />
+                  <span className="fe-stage-list-title">{label}</span>
+                  <span className="fe-stage-list-suffix">
+                    {role && <Label className="fe-stage-list-role" size={stageRoleSize} type={Type.Flat} color={role.color}>{role.title}</Label>}
+                    <Counter className="lab-preset-counter" size={Size.Sm} variant={CounterVariant.Neutral} count={count} title={`Лидов: ${count}`} />
+                  </span>
+                </button>
+              </div>
+            </ListItem>;
+          }} />
         </div>
       </EditorPanel>
       <div className="bp-canvas lab-canvas-surface" ref={surface}>
@@ -362,7 +488,8 @@ export function FunnelGraph({ draft, leadCounts, onChange, onAddStage, onDeleteS
           onReconnectEnd={() => { onPendingChange(false); }}
           isValidConnection={connection => {
             const id = 'id' in connection ? connection.id : undefined;
-            return !graphErrors(candidate({ source: connection.source, target: connection.target, sourceHandle: 'source', targetHandle: 'target' }, id)).length;
+            return ordinaryNodeIds.has(connection.source) && ordinaryNodeIds.has(connection.target) &&
+              !graphErrors(candidate({ source: connection.source, target: connection.target, sourceHandle: 'source', targetHandle: 'target' }, id)).length;
           }}
           onNodeClick={(_, node) => { setSelection({ kind: 'node', id: node.id });  }}
           onEdgeClick={(_, edge) => { setSelection({ kind: 'edge', id: edge.id });  }}
@@ -391,33 +518,40 @@ export function FunnelGraph({ draft, leadCounts, onChange, onAddStage, onDeleteS
       </div>
       {(selectedStage || selectedEdge) && (
         <EditorPanel side="right" title={selectedEdge ? 'Переход' : selectedStage?.title.trim() || 'Этап'}
+          heading={selectedStage && <StageNameHeading key={selectedStage.id} stage={selectedStage} stages={draft.stages} onRename={title => {
+            const { draft, onChange } = latest.current;
+            onChange({ ...draft, stages: draft.stages.map(stage => stage.id === selectedStage.id ? { ...stage, title } : stage) });
+          }} />}
           actions={selectedStage ? <IconButton className="fe-delete-stage" icon={Trash2} size={Size.Sm} type={Type.Flat} color={Color.Danger}
             aria-label="Удалить этап" title="Удалить этап" onClick={() => onDeleteStage(selectedStage.id)} />
             : <IconButton icon={Trash2} size={Size.Sm} type={Type.Ghost} color={Color.Danger}
               aria-label="Удалить переход" title="Удалить переход" onClick={() => setDeleting('edge')} />}
           footer={selectedStage && <Button size={Size.Sm} type={Type.Flat} color={Color.Danger}
             disabled={!hasStageLinks} onClick={() => setDeleting('stage-links')}>Сбросить связи этапа</Button>}
-          leading={selectedStage ? <span className="lab-kanban-stage-icon" style={{ background: stageAccents.get(selectedStage.id) }} aria-hidden="true" /> : undefined}>
+          leading={selectedStage && <span className="lab-kanban-stage-icon" style={{ background: stageAccents.get(selectedStage.id) }} aria-hidden="true" />}>
           {selectedStage ? <div className="fe-inspector">
-            <div className="fe-inspector-fields">
-              <Input size={Size.Sm} label="Название этапа" value={selectedStage.title} maxLength={100}
-                required error={!!titleError} hintError={titleError}
-                onChange={event => {
-                  const title = event.currentTarget.value;
-                  onChange({ ...draft, stages: draft.stages.map(stage => stage.id === selectedStage.id ? { ...stage, title } : stage) });
-                }} />
-              <div className="fe-row fe-stage-roles" role="group" aria-label="Роли этапа">
+            <section className="fe-inspector-section">
+              <Text as="h3" variant={TextVariant.H4} weight={TextWeight.Medium} shade={TextShade.Primary}>Роль этапа</Text>
+              <div className="fe-row fe-stage-roles" role="group" aria-label="Роль этапа">
                 {stageRoleOptions.map(role => (
-                  <Chips key={role} className="fe-stage-role-chip br-sm" size={Size.Xs} selected={selectedRole === role}
+                  <Chips key={role} className="fe-stage-role-chip" size={stageRoleSize} selected={selectedRole === role}
                     onClick={() => onChange(toggleStageRole(draft, selectedStage.id, role))}>
-                    <Label className="fe-stage-role-chip-label" size={Size.Xs} type={Type.Flat} color={stageRoles[role].color}>{stageRoles[role].title}</Label>
+                    <Label className="fe-stage-role-chip-label" size={stageRoleSize} type={Type.Flat} color={stageRoles[role].color}>{stageRoles[role].title}</Label>
                   </Chips>
                 ))}
               </div>
               {selectedStage.archiveStage && <Text variant={TextVariant.B3} shade={TextShade.Secondary}>
                 Лида можно перевести сюда с любого этапа через смену статуса.
               </Text>}
-            </div>
+            </section>
+            <section className="fe-inspector-section">
+              <Text as="h3" variant={TextVariant.H4} weight={TextWeight.Medium} shade={TextShade.Primary}>Цвет этапа</Text>
+              <ColorPicker key={selectedStage.id} label="Цвет этапа" value={selectedStage.color} resolvedColor={stageAccents.get(selectedStage.id)}
+                onValueChange={color => {
+                  const { draft, onChange } = latest.current;
+                  onChange({ ...draft, stages: draft.stages.map(stage => stage.id === selectedStage.id ? { ...stage, color } : stage) });
+                }} />
+            </section>
           </div> : selectedEdge ? <EdgeSettings key={JSON.stringify(selectedEdge)} edge={selectedEdge} options={stageOptions} onSave={edge => update({ ...draft.graph, edges: draft.graph.edges.map(item => item.id === edge.id ? edge : item) })} /> : null}
         </EditorPanel>
       )}

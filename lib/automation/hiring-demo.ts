@@ -1,10 +1,15 @@
 import type { HrmState } from '../hrm/model.ts';
 import { DEFAULT_PROGRAM_ID } from '../hrm/programs.ts';
+import { createStageGraph } from '../hrm/stage-transitions.ts';
 import { fieldToStageAutomation } from './model.ts';
 
 export const HIRING_DEMO_ID = 'demo-hiring-automation';
 export function ensureHiringDemo(state: HrmState) {
-  if (state.funnels.some((funnel) => funnel.id === HIRING_DEMO_ID)) return;
+  const existing = state.funnels.find(funnel => funnel.id === HIRING_DEMO_ID);
+  if (existing) {
+    existing.graph ??= createStageGraph(existing.stages);
+    return;
+  }
   const template =
     state.templates.find((card) => card.programId === DEFAULT_PROGRAM_ID && card.active) ??
     state.templates.find((card) => card.programId === DEFAULT_PROGRAM_ID);
@@ -35,6 +40,7 @@ export function ensureHiringDemo(state: HrmState) {
     programId: DEFAULT_PROGRAM_ID,
     templateId: template.id,
     stages,
+    graph: createStageGraph(stages),
     startStageId: stages[0].id,
     bindings: [],
     automations: [rule],

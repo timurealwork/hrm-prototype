@@ -41,7 +41,7 @@ test('архивный перевод возвращает участие на �
   const { state, lead } = archived();
   state.candidates[1301].values[idForKey('name')].value = 'Иван Актуальный';
   const before = structuredClone(state);
-  const result = prepareLeadStageChange(state, lead, 'Первый контакт');
+  const result = prepareLeadStageChange(state, lead, 'mass:1');
   assert.equal(result.error, null);
   assert.equal(result.lead.archived, false);
   assert.equal(result.lead.name, 'Иван Актуальный');
@@ -51,22 +51,19 @@ test('архивный перевод возвращает участие на �
   assert.equal(projectLead(state, state.leads[1301]).name, 'Иван Актуальный');
   assert.equal(state.leads[1301].active, true);
 });
-test('архивный перевод проверяет обязательные данные, телефон оффера и неизвестный этап', () => {
+test('архивный перевод проверяет обязательные данные и неизвестный этап', () => {
   const { state, lead } = archived();
   state.candidates[1301].values[idForKey('city')].value = '';
   configureField(state, 'mass', idForKey('city'), 'mass:0', true);
-  assert.match(prepareLeadStageChange(state, lead, 'Первый контакт').error!, /обязательные/);
+  assert.match(prepareLeadStageChange(state, lead, 'mass:1').error!, /обязательные/);
   assert.match(prepareLeadStageChange(state, lead, 'Неизвестный').error!, /допустимый этап/);
-  const other = archived();
-  other.state.candidates[1301].values[idForKey('phone')].value = '';
-  assert.match(prepareLeadStageChange(other.state, other.lead, 'Оффер').error!, /телефон/);
 });
 test('активное участие, технический архив и перевод в другой процесс блокируют восстановление', () => {
   const { state, lead } = archived();
   state.leads[9999] = { ...structuredClone(state.leads[1301]), id: 9999, active: true, archived: false, funnelId: 'office', stageId: 'office:0' };
-  assert.match(prepareLeadStageChange(state, lead, 'Первый контакт').error!, /активный лид/);
+  assert.match(prepareLeadStageChange(state, lead, 'mass:1').error!, /активный лид/);
   delete state.leads[9999]; state.leads[1301].technical = true;
-  assert.match(prepareLeadStageChange(state, lead, 'Первый контакт').error!, /Технический/);
+  assert.match(prepareLeadStageChange(state, lead, 'mass:1').error!, /Технический/);
   state.leads[1301].technical = false; state.leads[1301].closureReason = 'transferred';
-  assert.match(prepareLeadStageChange(state, lead, 'Первый контакт').error!, /переводом/);
+  assert.match(prepareLeadStageChange(state, lead, 'mass:1').error!, /переводом/);
 });

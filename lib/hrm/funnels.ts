@@ -3,6 +3,7 @@ import { cloneAutomation } from '../automation/clone.ts';
 import { isEmploymentFunnel } from './funnel-kind.ts';
 import { HRM_PROGRAMS } from './programs.ts';
 import { ensureProgramFunnels, programFunnelConfigs } from './seed.ts';
+import { createStageGraph } from './stage-transitions.ts';
 
 export const funnelStatuses = { draft: 'Черновик', active: 'Активная', archived: 'Архивная' } as const;
 export type FunnelStatus = keyof typeof funnelStatuses;
@@ -60,10 +61,11 @@ export function saveFunnel(state: HrmState, details: FunnelDetails, programId: s
   if (!template) throw new Error('Для проекта нужна карточка кандидата.');
   const newId = crypto.randomUUID();
   const startStageId = newId + ':0';
+  const stages = [{ id: startStageId, title: 'Новый', order: 0 }];
   const created: FunnelConfig = {
     id: newId, title, description, programId, templateId: template.id,
     createdAt: updatedAt, updatedAt, draft: true,
-    startStageId, stages: [{ id: startStageId, title: 'Новый', order: 0 }], bindings: [],
+    startStageId, stages, graph: createStageGraph(stages), bindings: [],
   };
   state.funnels.push(created);
   return created;

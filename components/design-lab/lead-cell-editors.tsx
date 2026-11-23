@@ -1,12 +1,13 @@
 'use client';
 import { undoableTransaction, type UndoAction } from './undo-action';
 import { useRef, useState } from 'react';
-import { Button, ListItem, Popover, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, Color, ListItem, Popover, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { Check } from 'lucide-react';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
+import { outgoingStages } from '@/lib/hrm/stage-transitions';
 import { showNotification } from '@/components/hrm/show-notification';
 import { owners, type Lead } from '@/app/proto/lidy/crud-lidov/data';
-import { applyLeadAction } from './lead-model';
+import { applyLeadAction, archiveStatus, archiveStatusLabel } from './lead-model';
 import { ResponsiblePicker, ResponsibleProfile } from './responsible-picker';
 import { FilterSelect } from './filter-select';
 import { StageLabel, stageColor } from './stage-label';
@@ -37,43 +38,55 @@ export function LeadOwnerCell({ lead, onSaved, size = Size.Sm, asSelect = false 
   return <ResponsiblePicker cell size={size} value={lead.owner} options={options} ariaLabel={ariaLabel} onChange={saveOwner} />;
 }
 
-export function LeadStageCell({ lead, onResult, onOffer }: { lead: Lead; onResult: (message: string, error?: boolean, undo?: UndoAction) => void; onOffer: () => void }) {
+export function LeadStageCell({ lead, onSaved, onArchive }: CellProps & { onArchive: () => void }) {
   const { state, transact, getState } = useHrm();
-  const handoff = useRef(false);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const openingArchive = useRef(false);
   const record = state.leads[lead.id];
-  const readOnly = lead.archived || lead.technical || record?.closureReason === 'transferred';
-  const items = readOnly ? [] : state.funnels.find(funnel => funnel.id === record?.funnelId)?.stages
-    .slice().sort((a, b) => a.order - b.order).map(stage => ({ value: stage.title, label: stage.title })) ?? [];
+  const funnel = state.funnels.find(item => item.id === record?.funnelId);
+  const current = funnel?.stages.find(stage => stage.id === record?.stageId);
+  const title = lead.archived ? funnel?.stages.find(stage => stage.archiveStage)?.title ?? lead.stage : lead.stage;
+  const editable = record?.active && !record.archived && !record.technical && !record.closureReason && funnel;
+  const destinations = editable ? outgoingStages(funnel, record.stageId) : [];
+  const items = [...(current ? [current] : []), ...destinations, { id: archiveStatus, title: archiveStatusLabel(funnel), color: 'danger' }];
   const normalizedQuery = query.trim().toLocaleLowerCase('ru-RU').replace(/ё/g, 'е');
-  const matches = items.filter(item => item.label.toLocaleLowerCase('ru-RU').replace(/ё/g, 'е').includes(normalizedQuery));
-  function select(stage: string) {
+  const matches = items.filter(item => item.title.toLocaleLowerCase('ru-RU').replace(/ё/g, 'е').includes(normalizedQuery));
+  function select(stageId: string) {
+    if (stageId === archiveStatus) {
+      openingArchive.current = true;
+      setOpen(false);
+      onArchive();
+      return;
+    }
     setOpen(false);
-    if (stage === lead.stage) return;
-    if (stage === 'Оффер') { handoff.current = true; onOffer(); return; }
+    if (stageId === record?.stageId) return;
     try {
-      const undo = undoableTransaction(getState, transact, s => { const result = applyLeadAction(s, { kind: 'stage', ids: [lead.id], value: stage, comment: '' }); if (!result.done.length) throw new Error(result.failures.join(' ')); });
-      onResult('Этап обновлён.', false, undo);
-    } catch (cause) { onResult((cause as Error).message, true); }
+      const undo = undoableTransaction(getState, transact, next => {
+        const result = applyLeadAction(next, { kind: 'stage', ids: [lead.id], value: stageId, comment: '' });
+        if (result.failures.length) throw new Error(result.failures.join(' '));
+      });
+      onSaved('Этап обновлён.', undo);
+    } catch (cause) { showNotification((cause as Error).message, 'error'); }
   }
-  return <span className="lab-stage-trigger" title={lead.stage || undefined} onClick={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}>
-    <Popover open={open} onOpenChange={next => { setOpen(next); if (next) { handoff.current = false; setQuery(''); } }}>
-      <Popover.Trigger><Button type={Type.Flat} size={Size.Xs} color={stageColor(lead.stage)} scaling={false}
-        className="lab-stage-button" disabled={readOnly || !items.length}>
-        <span className="lab-stage-value">{lead.stage}</span>
+  if (!editable) return <StageLabel stage={title} color={lead.archived ? Color.Danger : stageColor(title, current?.color)} />;
+  return <span className="lab-stage-trigger" title={title || undefined} onClick={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}>
+    <Popover open={open} onOpenChange={next => { setOpen(next); if (next) { openingArchive.current = false; setQuery(''); } }}>
+      <Popover.Trigger><Button type={Type.Flat} size={Size.Xs} color={stageColor(title, current?.color)} scaling={false}
+        className="lab-stage-button" aria-label={`Изменить этап: ${lead.name}. Сейчас: ${title || 'Без этапа'}`}>
+        <span className="lab-stage-value">{title || '—'}</span>
       </Button></Popover.Trigger>
       <Popover.Content align="start" aria-label="Выбор этапа" className="lab-stage-popover"
-        onCloseAutoFocus={event => { if (handoff.current) event.preventDefault(); }}>
+        onCloseAutoFocus={event => { if (openingArchive.current) event.preventDefault(); }}>
         <Popover.Surface search={{ value: query, onValueChange: setQuery, onClear: () => setQuery(''),
           placeholder: 'Поиск этапа', 'aria-label': 'Поиск этапа', autoFocus: true,
           emptyMessage: <Text role="status">Этапы не найдены</Text>, onKeyDown: event => {
-            if (event.key === 'Enter' && matches.length === 1) { event.preventDefault(); select(matches[0].value); }
+            if (event.key === 'Enter' && matches.length === 1) { event.preventDefault(); select(matches[0].id); }
           } }}>
           {matches.length > 0 && <Popover.ScrollArea maxHeight={320}>
-          {matches.map(item => <ListItem key={item.value} selected={item.value === lead.stage}
-            iconRight={item.value === lead.stage ? Check : undefined} onClick={() => select(item.value)}>
-            <StageLabel stage={item.value} />
+          {matches.map(item => <ListItem key={item.id} selected={item.id === record?.stageId}
+            iconRight={item.id === record?.stageId ? Check : undefined} onClick={() => select(item.id)}>
+            <StageLabel stage={item.title} color={stageColor(item.title, item.color)} />
           </ListItem>)}
           </Popover.ScrollArea>}
         </Popover.Surface>

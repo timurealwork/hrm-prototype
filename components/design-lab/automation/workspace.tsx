@@ -1,6 +1,6 @@
 'use client';
 import { showNotification } from '@/components/hrm/show-notification';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -9,7 +9,6 @@ import {
   Button,
   ButtonDrop,
   ListItem,
-  IconButton,
   BlockVariant,
   Color,
   Counter,
@@ -34,14 +33,13 @@ import {
   History,
   GitBranch,
   Zap,
-  Undo2,
-  Redo2,
   Trash2,
 } from 'lucide-react';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { funnelCatalog } from '@/lib/hrm/funnels';
 import { projectLead } from '@/lib/hrm/selectors';
 import { type FunnelConfig } from '@/lib/hrm/model';
+import { stageRouteError } from '@/lib/hrm/stage-transitions';
 import {
   blockCatalog,
   nodeLibrary,
@@ -79,6 +77,7 @@ import { AutomationCanvas, blockIcons, type Selected } from './canvas';
 import { NodeProperties } from './properties';
 import { SimulationPanel } from './simulation-panel';
 import { EditorPanel } from '@/components/design-lab/canvas/editor-panel';
+import { CanvasHistoryControls } from '@/components/design-lab/canvas/canvas-controls';
 import { EditorSaveStatus } from '@/components/design-lab/editor-save-status';
 import { automationEditorHref, LAB_FUNNELS } from '../navigation';
 import { filterLibraryCategories } from '@/lib/automation/library-search';
@@ -127,7 +126,7 @@ export function AutomationWorkspace({ funnelId, processId, active = true, toolba
   );
 }
 function Workspace({ funnel, processId, active, toolbarHost }: { funnel: FunnelConfig; processId?: string } & WorkspaceOptions) {
-  const { state, transact } = useHrm();
+  const { state, transact, getState } = useHrm();
   const router = useRouter();
   const [showProcesses, setShowProcesses] = useState(false);
   const initialProcess = funnel.automations?.find(item => item.id === processId)
@@ -258,11 +257,16 @@ function Workspace({ funnel, processId, active, toolbarHost }: { funnel: FunnelC
         }),
     ];
   }, [process.example, currentFunnel.startStageId, stages, state, funnel.id, processFields]);
+  const stepPreview = useCallback((current: Simulation | null) => {
+    if (!current) return null;
+    const stageModel = current.process.example ? undefined : getState().funnels.find(item => item.id === funnel.id) ?? currentFunnel;
+    return stepSimulation(current, stageModel);
+  }, [currentFunnel, funnel.id, getState]);
   useEffect(() => {
     if (!playing || run?.status !== 'running') return;
-    const timeout = setTimeout(() => setRun((current) => (current ? stepSimulation(current) : null)), 600);
+    const timeout = setTimeout(() => setRun(stepPreview), 600);
     return () => clearTimeout(timeout);
-  }, [playing, run]);
+  }, [playing, run, stepPreview]);
   function change(next: Automation) {
     if (locked || JSON.stringify(next) === JSON.stringify(process)) return;
     if (contentSnapshot(next) === contentSnapshot(process)) { setHistory(current => ({ ...current, present: next })); return; }
@@ -372,6 +376,7 @@ function Workspace({ funnel, processId, active, toolbarHost }: { funnel: FunnelC
           stages.map((stage) => stage.id),
           {
             stages,
+            ...(!process.example ? { stageGraph: currentFunnel.graph } : {}),
             fields: processFields,
             required: process.example ? [] : currentFunnel.bindings.flatMap((binding) => {
               const field = state.definitions[binding.fieldId];
@@ -453,12 +458,9 @@ function Workspace({ funnel, processId, active, toolbarHost }: { funnel: FunnelC
     <div className="bp-workspace">
       {standalone ? <header className="bp-header">{toolbar}</header> : active && toolbarHost && createPortal(toolbar, toolbarHost)}
       <div className="bp-editor-layout bp-automation-layout">
-        <div className="bp-floating-tools" aria-label="Инструменты конструктора">
-          <div className="bp-history-tools lab-canvas-tools">
-            <IconButton size={Size.Sm} type={Type.Flat} color={Color.Secondary} icon={Undo2} aria-label="Отменить изменение" title="Отменить изменение" disabled={!history.past.length || locked} onClick={() => { setHistory(current => ({ past: current.past.slice(0, -1), present: current.past.at(-1)!, future: [current.present, ...current.future] })); setRun(null); }} />
-            <IconButton size={Size.Sm} type={Type.Flat} color={Color.Secondary} icon={Redo2} aria-label="Повторить изменение" title="Повторить изменение" disabled={!history.future.length || locked} onClick={() => { setHistory(current => ({ past: [...current.past, current.present], present: current.future[0], future: current.future.slice(1) })); setRun(null); }} />
-          </div>
-        </div>
+        <CanvasHistoryControls canUndo={!!history.past.length && !locked} canRedo={!!history.future.length && !locked}
+          onUndo={() => { setHistory(current => ({ past: current.past.slice(0, -1), present: current.past.at(-1)!, future: [current.present, ...current.future] })); setRun(null); }}
+          onRedo={() => { setHistory(current => ({ past: [...current.past, current.present], present: current.future[0], future: current.future.slice(1) })); setRun(null); }} />
         <EditorPanel side="left" title="Библиотека блоков">
           <div className="bp-stack bp-library">
             <SearchAutocomplete
@@ -712,13 +714,20 @@ function Workspace({ funnel, processId, active, toolbarHost }: { funnel: FunnelC
           })()}
           leads={leads}
           stages={stages}
+          stageGraph={process.example ? run?.context.stageGraph : currentFunnel.graph}
           run={run}
           onStart={start}
-          onStageChange={stageId => setRun(current => current ? updateSimulationStage(current, stageId) : current)}
+          onStageChange={stageId => {
+            if (!run) return;
+            const model = run.process.example ? { stages, graph: run.context.stageGraph } : getState().funnels.find(item => item.id === funnel.id) ?? currentFunnel;
+            const error = stageRouteError(model, run.lead.stageId, stageId);
+            if (error) { showNotification(error, 'error'); return; }
+            setRun(current => current ? updateSimulationStage(current, stageId) : current);
+          }}
           onFieldChange={(field, value) =>
             setRun((current) => (current ? updateSimulationField(current, field, value) : current))
           }
-          onStep={() => setRun((current) => (current ? stepSimulation(current) : null))}
+          onStep={() => setRun(stepPreview)}
           onStop={() => {
             setPlaying(false);
             setRun((current) => (current ? stopSimulation(current) : null));

@@ -84,6 +84,18 @@ test('«Все» сохраняет порядок и видимость отд�
   assert.equal(restored.office.active, null);
 });
 
+test('столбец этапа возвращается в прежнее представление один раз и сохраняет выбор колонок пресета', () => {
+  const legacy = {
+    ...initialWorkspace(), stageColumnInitialized: undefined, columns: ['name', 'phone'],
+    presets: [{ id: 'phone', name: 'Контакты', conditions: [], includeArchive: false, columns: ['phone'] }],
+  };
+  const { mass } = readWorkspaces(JSON.stringify({ mass: legacy }));
+  assert.deepEqual(mass.columns, ['name', 'stage', 'phone']);
+  assert.deepEqual(mass.presets[0].columns, ['phone']);
+  mass.columns = ['name', 'phone'];
+  assert.deepEqual(readWorkspaces(JSON.stringify({ mass })).mass.columns, ['name', 'phone']);
+});
+
 test('каталог независимо от строк и этапов: stable ID, scope, disabled, retired и изоляция', () => {
   const state = createSeed();
   const record = Object.values(state.leads).find(l => l.funnelId === 'mass')!;

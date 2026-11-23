@@ -1,6 +1,7 @@
-import type { HrmState } from '../hrm/model.ts';
+import type { HrmState, StageDefinition } from '../hrm/model.ts';
 import { createCustomField } from '../hrm/custom-fields.ts';
 import { DEFAULT_PROGRAM_ID } from '../hrm/programs.ts';
+import { createStageGraph } from '../hrm/stage-transitions.ts';
 import { createNode, type Automation, type AutomationNode } from './model.ts';
 
 export const REVIEW_FUNNEL = 'demo-candidate-review';
@@ -8,13 +9,28 @@ export const SUITABLE_FIELD = 'custom:candidate-review:suitable';
 export const RESULT_FIELD = 'custom:candidate-review:result';
 export const REVIEW_OWNER = 'Борис Ромашов';
 
+function reviewGraph(stages: StageDefinition[]) {
+  const start = `${REVIEW_FUNNEL}:0`;
+  const graph = createStageGraph(stages, [[start, `${REVIEW_FUNNEL}:1`], [start, `${REVIEW_FUNNEL}:2`]]);
+  const positions = [[1, 4], [7, 1], [7, 7]];
+  for (const node of graph.nodes) {
+    const position = positions[Number(node.stageId.slice(REVIEW_FUNNEL.length + 1))];
+    if (position) [node.x, node.y] = position;
+  }
+  return graph;
+}
+
 /** Fixture uses the same field commands and graph contracts as the editor. */
 export function ensureCandidateReview(state: HrmState) {
-  if (state.funnels.some(funnel => funnel.id === REVIEW_FUNNEL)) return;
+  const existing = state.funnels.find(funnel => funnel.id === REVIEW_FUNNEL);
+  if (existing) {
+    existing.graph ??= reviewGraph(existing.stages);
+    return;
+  }
   const template = state.templates.find(card => card.programId === DEFAULT_PROGRAM_ID && card.active);
   if (!template) return;
   const stages = ['Новый', 'Качественные', 'Отказ'].map((title, order) => ({ id: `${REVIEW_FUNNEL}:${order}`, title, order, color: ['info', 'positive', 'danger'][order] }));
-  state.funnels.push({ id: REVIEW_FUNNEL, title: 'Проверка кандидата', description: 'Рабочий пример: две проверки, решение HR и результат.', programId: DEFAULT_PROGRAM_ID, templateId: template.id, startStageId: stages[0].id, stages, bindings: [], automations: [] });
+  state.funnels.push({ id: REVIEW_FUNNEL, title: 'Проверка кандидата', description: 'Рабочий пример: две проверки, решение HR и результат.', programId: DEFAULT_PROGRAM_ID, templateId: template.id, startStageId: stages[0].id, stages, graph: reviewGraph(stages), bindings: [], automations: [] });
   createCustomField(state, REVIEW_FUNNEL, { id: SUITABLE_FIELD, label: 'Подходит?', type: 'boolean', scope: 'lead', section: 'Проверка кандидата', defaultValue: null });
   createCustomField(state, REVIEW_FUNNEL, { id: RESULT_FIELD, label: 'Результат проверки', type: 'text', scope: 'lead', section: 'Проверка кандидата' });
   const nodes: AutomationNode[] = [];

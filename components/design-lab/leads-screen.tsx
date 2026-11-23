@@ -18,10 +18,10 @@ import { filterFields, conditionError, findFilterField } from '@/app/proto/lidy/
 import { ActionDialog } from './action-dialog';
 import { CreateLead } from './create-lead';
 import { FiltersPanel } from './filter-editor';
-import { allLeadsTab, applyLeadAction, archiveStatus, getPresetTabs, initializeStagePresets, initialWorkspace, nameColumnLabels, presetIncludesArchive, resolveLeadColumnIds, visibleLeads, type LeadAction, type Workspace } from './lead-model';
+import { allLeadsTab, applyLeadAction, archiveActionLabel, archiveStatus, getPresetTabs, initializeStagePresets, initialWorkspace, leadStatusOptions, nameColumnLabels, presetIncludesArchive, resolveLeadColumnIds, visibleLeads, type LeadAction, type Workspace } from './lead-model';
 import { readWorkspaces, WORKSPACE_KEY } from './workspace-storage';
 import { LAB_LEADS } from './navigation';
-import { LeadOwnerCell } from './lead-cell-editors';
+import { LeadOwnerCell, LeadStageCell } from './lead-cell-editors';
 import { BulkLeadActions } from './bulk-lead-actions';
 import { FilterSelect } from './filter-select';
 import { ResponsibleProfile } from './responsible-picker';
@@ -116,7 +116,7 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
     modeTrigger.current?.focus();
   }, [mode]);
   const [viewed, setViewed] = useState<number | null>(initialLead ?? null);
-  const [dialog, setDialog] = useState<{ kind: Exclude<LeadAction, 'archive'>; ids: number[]; initialValue?: string } | null>(null);
+  const [dialog, setDialog] = useState<{ kind: LeadAction; ids: number[] } | null>(null);
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
   const [settingsPanel, setSettingsPanel] = useState<{ create?: true; presetId?: string; deleteId?: string } | null>(null);
   const settingsMenuAction = useRef(false);
@@ -189,11 +189,6 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
   const quickFilterCount = Number(!!config.owner) + Number(!!config.stage) + Number(config.activity.mode !== 'all');
   const stageDefinitions = funnel?.stages.slice().sort((a, b) => a.order - b.order) ?? [];
   const stages = stageDefinitions.map(stage => stage.title);
-  const archiveStage = stageDefinitions.find(stage => stage.archiveStage);
-  const statusOptions = [
-    ...stageDefinitions.filter(stage => !stage.archiveStage).map(stage => ({ value: stage.title, label: stage.title })),
-    { value: archiveStatus, label: archiveStage ? `Архивный · ${archiveStage.title}` : 'Архивный' },
-  ];
   function finishAction(result: ReturnType<typeof applyLeadAction>, undo?: UndoAction) {
     const text = `Обновлено: ${result.done.length}.` + (result.failures.length ? ` Пропущено: ${result.failures.length}. ${result.failures.join(' ')}` : '');
     notifyLeadAction(text, undo, result.failures.length ? 'warning' : 'success');
@@ -231,8 +226,8 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
     notifyLeadAction(`Лид №${id} создан.`, undo, 'success', isVisible ? undefined :
       () => update({ query: `#${id}`, owner: '', active: null, stage: '', activity: { mode: 'all' } }));
   }
-  const openAction = (kind: Exclude<LeadAction, 'archive'>, ids: number[]) => { if (ids.length) setDialog({ kind, ids }); };
-  const allColumns = useMemo<ColumnDef<Lead>[]>(() => [...new Set([...Object.keys(nameColumnLabels), 'owner', 'phone', 'lastActivity', ...baseColumns.filter(key => key !== 'name' && key !== 'stage'), 'telegram'])].map(key => ({
+  const openAction = (kind: LeadAction, ids: number[]) => { if (ids.length) setDialog({ kind, ids }); };
+  const allColumns = useMemo<ColumnDef<Lead>[]>(() => [...new Set([...Object.keys(nameColumnLabels), 'stage', 'owner', 'phone', 'lastActivity', ...baseColumns, 'telegram'])].map(key => ({
     id: key, header: nameColumnLabels[key as keyof typeof nameColumnLabels] ?? labels[key as Column], size: key === 'name' ? 280 : key === 'owner' ? 240 : 175,
     accessorFn: lead => key in nameColumnLabels ? lead.name : key === 'lastActivity' ? leadActivityTime(getState(), lead.id) ?? 0 : lead[key as keyof Lead],
     cell: ({ row }) => {
@@ -242,6 +237,7 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
         if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         event.preventDefault(); setViewed(lead.id);
       }}>{lead.name}</a>;
+      if (key === 'stage') return <LeadStageCell lead={lead} onSaved={notifyLeadAction} onArchive={() => openAction('archive', [lead.id])} />;
       if (key === 'owner') return <LeadOwnerCell asSelect size={Size.Xs} lead={lead} onSaved={notifyLeadAction} />;
       if (key === 'phone' || key === 'telegram') {
         const contact = String(lead[key] ?? '').trim();
@@ -265,7 +261,11 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
       ? [
         { value: 'restore', label: 'Восстановить', onClick: () => openAction('restore', [lead.id]) },
       ]
-      : [{ value: 'owner', label: 'Назначить ответственного', onClick: () => openAction('owner', [lead.id]) }, { value: 'stage', label: 'Изменить статус', onClick: () => openAction('stage', [lead.id]) }]),
+      : [
+        { value: 'owner', label: 'Назначить ответственного', onClick: () => openAction('owner', [lead.id]) },
+        { value: 'stage', label: 'Изменить статус', onClick: () => openAction('stage', [lead.id]) },
+        { value: 'archive', label: archiveActionLabel, onClick: () => openAction('archive', [lead.id]) },
+      ]),
   ];
   const quickFilters = <Popover.Root open={!!filterDraft} onOpenChange={open => open ? openFilters() : setFilterDraft(null)}>
     <Popover.Trigger asChild>
@@ -428,12 +428,12 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
             const active = selectedRows.filter(row => !row.original.archived).map(row => row.original.id);
             const archived = selectedRows.filter(row => row.original.archived).map(row => row.original.id);
             return <BulkLeadActions key={[...active, ...archived].sort().join(',')}
-              hasActive={active.length > 0} hasArchived={archived.length > 0} statusOptions={statusOptions}
+              hasActive={active.length > 0} hasArchived={archived.length > 0} statusOptions={leadStatusOptions(state, funnel, active)}
               owners={[...owners, ...Object.values(state.leads).map(lead => lead.owner)]}
               onApply={(kind, value) => {
                 const ids = kind === 'restore' ? archived : active;
-                if (kind === 'restore' || (kind === 'stage' && (value === 'Оффер' || value === archiveStatus))) {
-                  setDialog({ kind, ids, initialValue: value });
+                if (kind === 'restore' || kind === 'archive' || (kind === 'stage' && value === archiveStatus)) {
+                  openAction(kind === 'restore' ? 'restore' : 'archive', ids);
                   return;
                 }
                 try {
@@ -450,7 +450,7 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
       : <>{toolbar}{filtered && displayedLeads.length === 0 ? emptyState
         : <LeadKanban funnelId={funnel.id} leads={displayedLeads} stages={funnel.stages} hideEmptyStages={filtered} onOpen={setViewed} onCreate={() => setCreateOpen(true)} startStageId={funnel.startStageId} rowActions={rowActions} onOwnerSaved={notifyLeadAction} />}</>}
       {createOpen && <CreateLead funnelId={funnel.id} onClose={() => setCreateOpen(false)} onCreated={finishCreation} onOpen={setViewed} />}
-      {dialog && <ActionDialog key={dialog.kind + dialog.ids.join(',')} {...dialog} statusOptions={statusOptions} onClose={() => setDialog(null)} onDone={finishAction} />}
+      {dialog && <ActionDialog key={dialog.kind + dialog.ids.join(',')} {...dialog} statusOptions={leadStatusOptions(state, funnel, dialog.ids)} onClose={() => setDialog(null)} onDone={finishAction} />}
       {settingsPanel && <FiltersPanel key={funnel.id} startCreating={settingsPanel.create} initialEditId={settingsPanel.presetId} initialDeleteId={settingsPanel.deleteId} presets={config.presets} hiddenPresetIds={config.hiddenPresetIds} allTabIndex={config.allTabIndex} active={config.active}
         fields={fields} baseColumns={baseColumnIds} columnOptions={columnOptions} onUpdate={update} onClose={() => {
           setSettingsPanel(null);

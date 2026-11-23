@@ -7,7 +7,26 @@ import { makeHistory } from '../../app/proto/lidy/istoriya-lida/mock-data.ts';
 import { idForKey, makeDefinitions, definitionForLabel } from './field-registry.ts';
 import { DEFAULT_PROGRAM_ID, HRM_PROGRAMS } from './programs.ts';
 import type { HrmState, LeadRecord, FunnelConfig } from './model.ts';
+import { createStageGraph } from './stage-transitions.ts';
 export const funnelId = (index: number) => ['mass', 'office', 'project', 'employment'][index];
+
+export function seedStageGraph(funnel: Pick<FunnelConfig, 'id' | 'programId' | 'stages'>) {
+  const index = processes.findIndex((_, i) => funnel.id === funnelId(i) || funnel.id === `${funnel.programId}:${funnelId(i)}`);
+  if (index === -1) return createStageGraph(funnel.stages);
+  const routes = index === 3
+    ? [[0, 1], [1, 2], [1, 4], [2, 1], [3, 2], [3, 4], [3, 7], [4, 3], [4, 5], [4, 7], [5, 3], [5, 6], [5, 7], [7, 1]]
+    : [[0, 1], [1, 0], [1, 2], [1, 3], [2, 3]];
+  const graph = createStageGraph(funnel.stages, routes.map(([source, target]) => [`${funnel.id}:${source}`, `${funnel.id}:${target}`]));
+  if (index === 3) {
+    const positions = [[1, 4], [7, 4], [7, 8], [13, 8], [13, 4], [19, 4], [25, 1], [25, 8]];
+    for (const node of graph.nodes) {
+      const position = positions[Number(node.stageId.slice(funnel.id.length + 1))];
+      if (position) [node.x, node.y] = position;
+    }
+  }
+  return graph;
+}
+
 function demoDates(index: number) {
   return { createdAt: `2026-10-0${index + 1}T09:00:00Z`, updatedAt: `2026-10-2${index + 1}T09:00:00Z` };
 }
@@ -26,8 +45,9 @@ export function programFunnelConfigs(state: HrmState, programId: string): Funnel
   const primary = cards.find(c => c.active) ?? cards[0];
   return processes.map((title, index) => {
     const id = programId === DEFAULT_PROGRAM_ID ? funnelId(index) : programId + ':' + funnelId(index);
-    return { id, title, ...demoDates(index), programId, templateId: primary?.id ?? programId + ':kk-1', startStageId: id + ':0',
+    const funnel = { id, title, ...demoDates(index), programId, templateId: primary?.id ?? programId + ':kk-1', startStageId: id + ':0',
       stages: (index === 3 ? employmentStages : stages).map((title, order) => ({ id: id + ':' + order, title, order })), bindings: [] };
+    return { ...funnel, graph: seedStageGraph(funnel) };
   });
 }
 /** Материализует конфигурации при записи, без примешивания моковых людей другой программы. */
@@ -60,6 +80,7 @@ export function createSeed(variant = 0): HrmState {
       startStageId: demo.id + ':0', stages: [{ id: demo.id + ':0', title: 'Новый', order: 0 }], bindings: [],
     })));
   }
+  for (const funnel of funnels) funnel.graph = seedStageGraph(funnel);
   const templates = structuredClone(seedCards).map(card => ({ ...card, tabs: card.tabs.map(tab => ({ ...tab, groups: tab.groups.map(group => ({ ...group, fields: group.fields.map(field => ({ ...field, fieldId: field.libraryId ?? definitionForLabel(definitions, field.label)?.id ?? 'legacy:' + card.id + ':' + tab.title + ':' + group.title + ':' + field.label })) })) })) }));
   for (const card of templates) for (const tab of card.tabs) for (const group of tab.groups) for (const field of group.fields) {
     if (!definitions[field.fieldId!]) definitions[field.fieldId!] = { id: field.fieldId!, key: field.fieldId!, label: field.label, type: 'text', scope: 'lead', source: '1c', section: group.title };

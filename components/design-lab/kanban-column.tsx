@@ -11,6 +11,7 @@ const accents: Record<string, string> = {
 const defaults = ['generic', 'info', 'brand', 'positive'];
 
 export function stageAccent(color: string | undefined, index: number) {
+  if (color && /^#[0-9a-f]{6}$/i.test(color)) return color;
   return accents[color ?? defaults[Math.min(index, defaults.length - 1)]] ?? accents.generic;
 }
 

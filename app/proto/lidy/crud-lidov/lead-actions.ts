@@ -15,12 +15,28 @@ export function prepareLeadUndo(current: Lead, { before, after }: LeadUndo): Lea
   return { ...current, ...Object.fromEntries(changed.map(key => [key, before[key]])) };
 }
 
-/** Одинаковые ограничения этапа для активного и обычного архивного участия. */
-export function prepareLeadStageChange(state: HrmState, lead: Lead, target: string): { lead: Lead; error: string | null } {
+export function restoreLeadStage(state: HrmState, leadId: number) {
+  const lead = state.leads[leadId];
+  const funnel = state.funnels.find(item => item.id === lead?.funnelId);
+  if (!lead || !funnel) return;
+  const stages = funnel.stages.filter(stage => !stage.archiveStage).sort((a, b) => a.order - b.order);
+  const legacyStage = lead.snapshot ? undefined : stages.find(stage => stage.title === lead.previous);
+  return legacyStage ?? stages.find(stage => stage.id === lead.stageId) ?? stages.find(stage => stage.id === funnel.startStageId) ?? stages[0];
+}
+
+export function prepareLeadStageChange(state: HrmState, lead: Lead, targetStageId: string, restore = false): { lead: Lead; error: string | null } {
   const record = state.leads[lead.id];
-  const liveRecord = record && lead.archived ? { ...record, snapshot: undefined } : record;
-  const current = liveRecord && lead.archived ? projectLead(state, liveRecord) : lead;
-  const blocked = !record ? 'Лид не найден.' : record.technical ? 'Технический архив недоступен.' : record.closureReason === 'transferred' ? 'Участие завершено переводом.' : lead.archived && Object.values(state.leads).some(other => other.candidateId === record.candidateId && other.active) ? 'У кандидата уже есть активный лид. Используйте передачу.' : transitionError(state, liveRecord!, target) || (target === 'Оффер' && !current.phone ? 'Для оффера нужен телефон.' : null);
-  if (blocked) return { lead, error: blocked };
-  return { lead: { ...current, stage: target, ...(lead.archived ? { archived: false, reason: '' } : {}) }, error: null };
+  if (!record) return { lead, error: 'Лид не найден.' };
+  if (record.technical) return { lead, error: 'Технический архив недоступен.' };
+  if (record.closureReason === 'transferred') return { lead, error: 'Участие завершено переводом.' };
+  if (record.archived && Object.values(state.leads).some(other => other.candidateId === record.candidateId && other.active)) {
+    return { lead, error: 'У кандидата уже есть активный лид. Используйте передачу.' };
+  }
+  const target = state.funnels.find(funnel => funnel.id === record.funnelId)?.stages.find(stage => stage.id === targetStageId && !stage.archiveStage);
+  if (!target) return { lead, error: 'Выберите допустимый этап.' };
+  const liveRecord = record.archived ? { ...record, snapshot: undefined } : record;
+  const error = restore && record.archived ? null : transitionError(state, liveRecord, target.id);
+  if (error) return { lead, error };
+  const after = record.archived ? { ...projectLead(state, liveRecord), archived: false, reason: '' } : lead;
+  return { lead: { ...after, stage: target.title }, error: null };
 }
