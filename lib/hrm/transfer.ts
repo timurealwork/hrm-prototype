@@ -61,12 +61,15 @@ export function transferFunnelLeads(state: HrmState, sourceId: string, plan: Fun
   }
 }
 export const draftKeys = ['name', 'phone', 'telegram', 'email', 'city', 'source'] as const;
-export function validateDraft(draft: Draft) {
-  if (!draft.name.trim()) return 'Укажите имя кандидата.';
-  if (draft.phone.trim() && !normalizePhone(draft.phone)) return 'Введите телефон полностью.';
-  if (draft.telegram.trim() && !normalizeTelegram(draft.telegram)) return 'Проверьте Telegram: от 5 до 32 букв, цифр и символов подчёркивания.';
-  if (draft.email.trim() && !normalizeEmail(draft.email)) return 'Проверьте email.';
+export function draftValidationIssue(draft: Draft) {
+  if (!draft.name.trim()) return { field: 'name', message: 'Укажите имя кандидата.' } as const;
+  if (draft.phone.trim() && !normalizePhone(draft.phone)) return { field: 'phone', message: 'Введите телефон полностью.' } as const;
+  if (draft.telegram.trim() && !normalizeTelegram(draft.telegram)) return { field: 'telegram', message: 'Проверьте Telegram: от 5 до 32 букв, цифр и символов подчёркивания.' } as const;
+  if (draft.email.trim() && !normalizeEmail(draft.email)) return { field: 'email', message: 'Проверьте email.' } as const;
   return null;
+}
+export function validateDraft(draft: Draft) {
+  return draftValidationIssue(draft)?.message ?? null;
 }
 export function unsafeLeadReason(s: HrmState, lead: LeadRecord) {
   const status = lead.values[idForKey('transferStatus')]?.value;

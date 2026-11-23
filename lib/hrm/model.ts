@@ -40,6 +40,7 @@ export type HrmState = {
   templates: Card[]; trash: { card: Card; deletedAt: string }[]; connections: Record<string, string[]>; processWarnings: Record<string, Record<string, string>>;
   views: Record<string, string>; decisions: Record<string, MatchDecision>; operations: Record<string, MergeOperation>;
   mergeDrafts?: Record<string, MergeSelectionDraft>;
+  kanbanOrder?: Record<string, number[]>;
   runs?: Record<string, ProcessRun>;
   tasks?: Record<string, HrmTask>;
   notifications?: Record<string, HrmNotification>;

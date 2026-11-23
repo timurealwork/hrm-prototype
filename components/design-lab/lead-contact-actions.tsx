@@ -1,5 +1,6 @@
 'use client';
 
+import { showNotification } from '@/components/hrm/show-notification';
 import { useState } from 'react';
 import { Card, Chips, Color, IconButton, Input, InputPhone, Popover, Size, Text, TextColor, TextShade, TextVariant, TextWeight, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { Check, Copy, Mail, MessageCircle, MessagesSquare, Phone, X } from 'lucide-react';
@@ -24,22 +25,24 @@ function ContactPopover({ lead, contact, open, onOpenChange }: {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [baseline, setBaseline] = useState('');
-  const [error, setError] = useState('');
-  const [copied, setCopied] = useState(false);
   const reason = contactReadOnlyReason(state, lead.id, kind);
   const action = value ? contactAction(kind, value) : null;
   function edit() {
-    setDraft(lead[kind] ?? ''); setBaseline(lead[kind] ?? ''); setEditing(!editing); setError('');
+    setDraft(lead[kind] ?? ''); setBaseline(lead[kind] ?? ''); setEditing(!editing);
   }
   function save() {
     try {
       transact(next => saveLeadContact(next, lead.id, kind, draft, baseline));
-      setBaseline(draft.trim()); setDraft(draft.trim()); setEditing(!draft.trim()); setError(''); setCopied(false);
-    } catch (cause) { setError((cause as Error).message); }
+      setBaseline(draft.trim()); setDraft(draft.trim()); setEditing(!draft.trim());
+    } catch (cause) { showNotification((cause as Error).message, 'error'); }
   }
   async function copy() {
-    try { await navigator.clipboard.writeText(value); setCopied(true); setError(''); }
-    catch { setCopied(false); setError('Не удалось скопировать. Попробуйте ещё раз.'); }
+    try {
+      await navigator.clipboard.writeText(value);
+      showNotification('Контакт скопирован.', 'success');
+    } catch {
+      showNotification('Не удалось скопировать. Попробуйте ещё раз.', 'error');
+    }
   }
   function connect() {
     if (!action?.href) return;
@@ -48,7 +51,7 @@ function ContactPopover({ lead, contact, open, onOpenChange }: {
   }
   return <Popover open={open} onOpenChange={next => {
     onOpenChange(next); setEditing(next && !value && !reason); setDraft(lead[kind] ?? '');
-    setBaseline(lead[kind] ?? ''); setError(''); setCopied(false);
+    setBaseline(lead[kind] ?? '');
   }}>
     <Popover.Trigger><IconButton icon={icon} size={Size.Sm} type="ghost" color={value ? Color.Info : Color.Inverse}
       className={value ? undefined : 'lab-lead-contact-trigger-empty'}
@@ -62,8 +65,8 @@ function ContactPopover({ lead, contact, open, onOpenChange }: {
               aria-label={`${value ? 'Редактировать' : 'Добавить'}: ${label}`} onClick={edit}>
               <span className="lab-lead-contact-chip-value">{value || 'Добавить'}</span>
             </Chips>
-            <Chips size={Size.Sm} type={Type.Fill} iconOnly={copied ? Check : Copy} scaling={false} disabled={!value}
-              aria-label={copied ? 'Скопировано' : 'Скопировать'} title={copied ? 'Скопировано' : 'Скопировать'} onClick={() => void copy()} />
+            <Chips size={Size.Sm} type={Type.Fill} iconOnly={Copy} scaling={false} disabled={!value}
+              aria-label="Скопировать" title="Скопировать" onClick={() => void copy()} />
             <Chips size={Size.Sm} type={Type.Fill} iconOnly={icon} scaling={false} disabled={!action?.href}
               aria-label={action?.label ?? 'Связаться'} title={action?.label ?? 'Связаться'} onClick={connect} />
           </div>}
@@ -78,13 +81,11 @@ function ContactPopover({ lead, contact, open, onOpenChange }: {
             <div className="lab-lead-contact-editor-actions">
               <Chips iconOnly={Check} type={Type.Fill} size={Size.Sm} scaling={false} aria-label="Сохранить контакт" title="Сохранить" disabled={!!reason || draft.trim() === baseline.trim()} onClick={save} />
               <Chips iconOnly={X} type={Type.Fill} size={Size.Sm} scaling={false} aria-label="Сбросить изменения" title="Сбросить" onClick={() => {
-                setDraft(baseline); setEditing(false); setError(''); if (!value) onOpenChange(false);
+                setDraft(baseline); setEditing(false); if (!value) onOpenChange(false);
               }} />
             </div>
           </form>}
-          <span role="status" className="sr-only">{copied ? 'Контакт скопирован' : ''}</span>
           {action?.hint && !editing && <Text variant={TextVariant.B3} shade={TextShade.Complementary}>{action.hint}</Text>}
-          {error && <Text role="alert" variant={TextVariant.B3} color={TextColor.Danger}>{error}</Text>}
         </Card>
     </Popover.Content>
   </Popover>;

@@ -1,10 +1,10 @@
 'use client';
+import { showNotification } from '@/components/hrm/show-notification';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  alertController,
   AccordionBlock,
   Button,
   ButtonDrop,
@@ -97,10 +97,6 @@ import './styles.css';
 
 function testValue(value: unknown): Value {
   return value == null ? null : structuredClone(value);
-}
-
-function showNotice(message: string, type: 'error' | 'success' | 'warning' | 'info') {
-  alertController.show({ message, type, duration: 5000, closable: true });
 }
 
 function MissingRoute({ title, href, action }: { title: string; href: string; action: string }) {
@@ -320,12 +316,12 @@ function Workspace({ funnel, processId, active, toolbarHost }: { funnel: FunnelC
       setBaseline(expected.current);
       pristine.current = expected.current;
       setHistory((current) => ({ ...current, present: normalized }));
-      if (announce) showNotice(
+      if (announce) showNotification(
         issues.length ? 'Черновик сохранён. Перед симуляцией исправьте ошибки схемы.' : 'Процесс сохранён.',
         'success',
       );
     } catch (cause) {
-      showNotice((cause as Error).message, 'error');
+      showNotification((cause as Error).message, 'error');
     }
   }
   function publish() {
@@ -334,8 +330,8 @@ function Workspace({ funnel, processId, active, toolbarHost }: { funnel: FunnelC
       transact(next => { published = publishAutomation(next, funnel.id, process, expected.current); });
       expected.current = JSON.stringify(published!); setBaseline(expected.current); pristine.current = expected.current;
       setHistory(current => ({ ...current, present: published! }));
-      showNotice('Опубликовано. Новые события запускают эту версию процесса.', 'success');
-    } catch (cause) { showNotice((cause as Error).message, 'error'); }
+      showNotification('Опубликовано. Новые события запускают эту версию процесса.', 'success');
+    } catch (cause) { showNotification((cause as Error).message, 'error'); }
   }
   function openProcess(id: string) {
     try {
@@ -346,7 +342,7 @@ function Workspace({ funnel, processId, active, toolbarHost }: { funnel: FunnelC
       }
       setShowProcesses(false);
       router.push(automationEditorHref(funnel.id, id));
-    } catch (cause) { showNotice((cause as Error).message, 'error'); }
+    } catch (cause) { showNotification((cause as Error).message, 'error'); }
   }
   function copy() {
     if (!editingNode) return;
@@ -362,7 +358,7 @@ function Workspace({ funnel, processId, active, toolbarHost }: { funnel: FunnelC
   const deleteCopy = pendingDelete ? describeDeleteIntent(process, pendingDelete) : null;
   function start(lead: TestLead, event: SimulationEvent) {
     if (issues.length) {
-      showNotice('Исправьте ошибки схемы перед запуском.', 'error');
+      showNotification('Исправьте ошибки схемы перед запуском.', 'error');
       if (issues[0].nodeId) focusNode(issues[0].nodeId);
       return;
     }
@@ -389,7 +385,7 @@ function Workspace({ funnel, processId, active, toolbarHost }: { funnel: FunnelC
       setPlaying(liveFields);
       setSelected(null);
     } catch (cause) {
-      showNotice((cause as Error).message, 'error');
+      showNotification((cause as Error).message, 'error');
     }
   }
   /** Hides the test panel and stops/pauses an active simulation without changing domain stop semantics. */
@@ -445,7 +441,7 @@ function Workspace({ funnel, processId, active, toolbarHost }: { funnel: FunnelC
               disabled: !!liveRun,
               onClick: () => {
                 setShowIssues(issues.length > 0);
-                if (!issues.length) showNotice('Ошибок настройки не найдено.', 'success');
+                if (!issues.length) showNotification('Ошибок настройки не найдено.', 'success');
               },
             },
             { value: 'json', label: 'Структура процесса', onClick: () => setShowJson(true) },
@@ -587,7 +583,7 @@ function Workspace({ funnel, processId, active, toolbarHost }: { funnel: FunnelC
           locked={locked}
           focus={focus}
           fitRequest={fitRequest}
-          onError={(next) => { if (next) showNotice(next, 'error'); }}
+          onError={(next) => { if (next) showNotification(next, 'error'); }}
           onConnecting={setPending}
           onAdd={add}
           onRequestDelete={requestDelete}

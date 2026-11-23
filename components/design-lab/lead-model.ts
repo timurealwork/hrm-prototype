@@ -119,6 +119,46 @@ export function visibleLeads(state: HrmState, leads: Lead[], workspace: Workspac
 }
 
 export type LeadAction = 'owner' | 'stage' | 'archive' | 'restore';
+export type KanbanPosition = { leadId: number; edge: 'before' | 'after' } | null;
+
+function kanbanColumnKey(funnelId: string, stageId: string) {
+  return JSON.stringify([funnelId, stageId]);
+}
+
+export function orderKanbanCards<T extends { id: number }>(items: T[], state: HrmState, funnelId: string, stageId: string) {
+  const order = state.kanbanOrder?.[kanbanColumnKey(funnelId, stageId)];
+  if (!order) return items;
+  const positions = new Map(order.map((id, index) => [id, index]));
+  return items.slice().sort((a, b) => (positions.get(a.id) ?? order.length) - (positions.get(b.id) ?? order.length));
+}
+
+export function moveKanbanLead(state: HrmState, funnelId: string, stageId: string, id: number, position: KanbanPosition) {
+  const lead = state.leads[id];
+  const stage = state.funnels.find(funnel => funnel.id === funnelId)?.stages.find(item => item.id === stageId);
+  if (!lead || lead.funnelId !== funnelId || lead.archived || lead.technical || !stage || stage.archiveStage) {
+    throw new Error('Перемещение лида недоступно.');
+  }
+
+  const destination = Object.values(state.leads).filter(item =>
+    item.funnelId === funnelId && item.stageId === stageId && !item.archived && item.id !== id);
+  const order = orderKanbanCards(destination, state, funnelId, stageId).map(item => item.id);
+  const anchorIndex = position ? order.indexOf(position.leadId) : -1;
+  if (position && anchorIndex === -1) throw new Error('Порядок карточек изменился. Повторите перенос.');
+
+  if (lead.stageId !== stageId) {
+    const sourceKey = kanbanColumnKey(funnelId, lead.stageId);
+    const result = applyLeadAction(state, { kind: 'stage', ids: [id], value: stage.title, comment: '' });
+    if (result.failures.length) throw new Error(result.failures.join(' '));
+    if (lead.stageId !== stageId) throw new Error('Перемещение лида недоступно.');
+    const savedOrder = state.kanbanOrder;
+    if (savedOrder?.[sourceKey]) savedOrder[sourceKey] = savedOrder[sourceKey].filter(leadId => leadId !== id);
+  }
+
+  order.splice(position ? anchorIndex + Number(position.edge === 'after') : order.length, 0, id);
+  state.kanbanOrder ??= {};
+  state.kanbanOrder[kanbanColumnKey(funnelId, stageId)] = order;
+}
+
 export const archiveStatus = '__archive_status__';
 export const archiveReasons = ['Отказ кандидата', 'Не подходит по требованиям', 'Не выходит на связь', 'Другое'];
 export type ActionInput = { kind: LeadAction; ids: number[]; value: string; comment: string };

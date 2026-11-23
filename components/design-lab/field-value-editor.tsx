@@ -3,9 +3,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, Color, DatePicker, FieldHint, FieldWrapper, Input, InputFiles, InputNumber, InputPhone, MultiSelect, Select, Size, Text, TextArea, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import type { FieldDefinition, HrmState, MoneyValue, StoredFile } from '@/lib/hrm/model';
 import { fieldOptions, formatFieldValue, present } from '@/lib/hrm/custom-fields';
-import { DEFAULT_ACCEPT, readFile, saveFile } from '@/lib/hrm/files';
+import { DEFAULT_ACCEPT, readFile, saveFile, validateUpload } from '@/lib/hrm/files';
 import { owners } from '@/app/proto/lidy/crud-lidov/data';
 import { HRM_USER } from '@/components/hrm/hrm-user';
+import { showNotification } from '@/components/hrm/show-notification';
 
 export function employeeOptions(state?: HrmState) {
   return [...new Set([HRM_USER.fullName, ...owners, ...Object.values(state?.leads ?? {}).map(lead => lead.owner)].filter(Boolean))].map(value => ({ value, label: value }));
@@ -78,9 +79,21 @@ export function FieldValueEditor({ definition: def, value, onChange, disabled = 
   if (def.type === 'file') {
     const files: StoredFile[] = Array.isArray(value) ? value : value && typeof value === 'object' ? [value as StoredFile] : [];
     return frame(<div className="lab-stack"><InputFiles {...props} value={null} multiple={def.multiple} maxFiles={def.multiple ? 10 : 1} accept={def.settings?.accept || DEFAULT_ACCEPT} maxSize={def.settings?.maxSize ?? 10 * 1024 * 1024} isLoading={busy} onValidationError={issue => setUploadError(issue.message ?? 'Файл не прошёл проверку.')} onChange={async selected => {
-      if (!selected?.length) return; setBusy(true); setUploadError('');
-      try { const saved: StoredFile[] = []; for (const file of selected) saved.push(await saveFile(file, def)); onChange(def.multiple ? [...files, ...saved] : saved); } catch (cause) { setUploadError((cause as Error).message); } finally { setBusy(false); }
-    }} />{files.map(file => <div className="lab-actions" key={file.id || file.name}><Text>{file.name}</Text><Button size={Size.Xs} type={Type.Ghost} onClick={async () => { try { const blob = await readFile(file.id); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = file.name; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); } catch (cause) { setUploadError((cause as Error).message); } }}>Скачать</Button>{!disabled && <Button size={Size.Xs} type={Type.Ghost} color={Color.Danger} onClick={() => onChange(files.filter(item => item.id !== file.id))}>Удалить</Button>}</div>)}{uploadError && <FieldHint size={size} error><Text as="span" role="alert">{uploadError}</Text></FieldHint>}</div>);
+      if (!selected?.length) return;
+      const validationError = selected.map(file => validateUpload(file, def)).find(Boolean);
+      setUploadError(validationError ?? '');
+      if (validationError) return;
+      setBusy(true);
+      try {
+        const saved: StoredFile[] = [];
+        for (const file of selected) saved.push(await saveFile(file, def));
+        onChange(def.multiple ? [...files, ...saved] : saved);
+      } catch (cause) {
+        showNotification((cause as Error).message, 'error');
+      } finally {
+        setBusy(false);
+      }
+    }} />{files.map(file => <div className="lab-actions" key={file.id || file.name}><Text>{file.name}</Text><Button size={Size.Xs} type={Type.Ghost} onClick={async () => { try { const blob = await readFile(file.id); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = file.name; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); } catch (cause) { showNotification((cause as Error).message, 'error'); } }}>Скачать</Button>{!disabled && <Button size={Size.Xs} type={Type.Ghost} color={Color.Danger} onClick={() => onChange(files.filter(item => item.id !== file.id))}>Удалить</Button>}</div>)}{uploadError && <FieldHint size={size} error><Text as="span" role="alert">{uploadError}</Text></FieldHint>}</div>);
   }
   if (['textarea', 'comment', 'richtext', 'address'].includes(def.type)) return frame(<div className="lab-stack">{def.type === 'richtext' && !disabled && <div className="lab-actions">{[['Жирный', '**', '**'], ['Курсив', '*', '*'], ['Список', '\n- ', ''], ['Нумерация', '\n1. ', ''], ['Ссылка', '[', '](https://example.com)']].map(([title, prefix, suffix]) => <Button key={title} size={Size.Xs} type={Type.Ghost} onClick={() => { const start = textRef.current?.selectionStart ?? string.length; const end = textRef.current?.selectionEnd ?? start; onChange(string.slice(0, start) + prefix + (string.slice(start, end) || 'текст') + suffix + string.slice(end)); }}>{title}</Button>)}</div>}<TextArea {...props} ref={textRef} rows={4} maxLength={def.settings?.maxLength} value={string} onChange={event => onChange(event.target.value)} />{def.type === 'richtext' && <MarkdownPreview value={string} />}</div>);
   if (def.type === 'phone') return frame(<InputPhone {...props} value={string} onValueChange={onChange} />);

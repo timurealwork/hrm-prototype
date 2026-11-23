@@ -1,6 +1,7 @@
 'use client';
+import { showNotification } from '@/components/hrm/show-notification';
 import { useRef, useState, type KeyboardEvent } from 'react';
-import { Alert, Chips, Color, ListItem, Popover, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Chips, Color, ListItem, Popover, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { Check, ChevronDown } from 'lucide-react';
 
 export function ResponsibleProfile({ name, emptyLabel = 'Не назначен' }: { name: string; emptyLabel?: string }) {
@@ -14,7 +15,6 @@ export function ResponsiblePicker({ value, options, onChange, label, ariaLabel, 
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [error, setError] = useState('');
   const list = useRef<HTMLDivElement>(null);
   const display = value === undefined ? 'Выберите' : value || 'Не назначен';
   const normalized = query.trim().toLocaleLowerCase('ru-RU').replace(/ё/g, 'е');
@@ -29,12 +29,12 @@ export function ResponsiblePicker({ value, options, onChange, label, ariaLabel, 
   }
   function select(owner: string) {
     const failure = onChange(owner);
-    if (failure) { setError(failure); return; }
+    if (failure) { showNotification(failure, 'error'); return; }
     setOpen(false);
   }
   return <div className="lab-responsible-field" onClick={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}>
     {label && <Text as="span" variant="c1">{label}</Text>}
-    <Popover open={open} onOpenChange={next => { setOpen(next); setQuery(''); setError(''); }}>
+    <Popover open={open} onOpenChange={next => { setOpen(next); setQuery(''); }}>
       <Popover.Trigger>{cell
         ? <Chips type={Type.Fill} size={size} scaling={false} className="lab-contact-chip lab-responsible-trigger" aria-label={ariaLabel ?? `${label ?? 'Ответственный'} ${display}`}><ResponsibleProfile name={value ?? ''} emptyLabel={display} /></Chips>
         : <ListItem iconRight={ChevronDown} aria-label={ariaLabel ?? `${label ?? 'Ответственный'} ${display}`}><ResponsibleProfile name={value ?? ''} emptyLabel={display} /></ListItem>
@@ -46,7 +46,6 @@ export function ResponsiblePicker({ value, options, onChange, label, ariaLabel, 
             if (event.key === 'Enter' && matches.length === 1) { event.preventDefault(); select(matches[0]); }
           } }}>
           {matches.length ? <div className="lab-responsible-options" ref={list} onKeyDown={move}>
-            {error && <Alert className="lab-inline-alert" type={Color.Danger} title={error} role="alert" />}
             {matches.map(name => <ListItem key={name || '__unassigned'} selected={value === name} iconRight={value === name ? Check : undefined}
               aria-label={name || 'Не назначен'} onClick={() => select(name)}>
               <ResponsibleProfile name={name} />

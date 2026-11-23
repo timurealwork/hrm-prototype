@@ -1,7 +1,8 @@
 'use client';
 
+import { showNotification } from '@/components/hrm/show-notification';
 import { useState } from 'react';
-import { Alert, Button, Color, Modal, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, Color, Modal, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import type { FunnelConfig } from '@/lib/hrm/model';
 import { transferFunnelLeads } from '@/lib/hrm/transfer';
@@ -12,7 +13,6 @@ export function FunnelTransferDialog({ source, onClose, onTransferred }: {
 }) {
   const { state, transact } = useHrm();
   const [destination, setDestination] = useState({ programId: '', funnelId: '' });
-  const [error, setError] = useState('');
   const leads = Object.values(state.leads).filter(lead => lead.funnelId === source.id && lead.active);
   const canSubmit = !!leads.length && !!destination.funnelId;
   const heading = 'Перенести лидов из архива';
@@ -28,7 +28,7 @@ export function FunnelTransferDialog({ source, onClose, onTransferred }: {
       });
       onTransferred(leads.length);
     } catch (cause) {
-      setError((cause as Error).message);
+      showNotification((cause as Error).message, 'warning');
     }
   }
 
@@ -40,9 +40,8 @@ export function FunnelTransferDialog({ source, onClose, onTransferred }: {
     </div>}>
     <div className="lab-stack">
       <Text>{source.title}</Text>
-      {error && <Alert className="lab-inline-alert" title={error} type={Color.Warning} role="alert" />}
       {!!leads.length && <FunnelTransferDestinationFields sourceId={source.id} value={destination}
-        onChange={value => { setDestination(value); setError(''); }} />}
+        onChange={setDestination} />}
     </div>
   </Modal>;
 }

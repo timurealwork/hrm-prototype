@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { showNotification } from '@/components/hrm/show-notification';
+import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Alert, Button, ButtonDrop, Color, Counter, CounterVariant, SearchAutocomplete, Size, Table, Text, Type, type ColumnDef, type SortingState } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, ButtonDrop, Color, Counter, CounterVariant, SearchAutocomplete, Size, Table, Text, Type, type ColumnDef, type SortingState } from '@games-alabuga/ui-kit-dev-redesign';
 import { Plus } from 'lucide-react';
 import { Popover } from 'radix-ui';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
@@ -43,13 +44,6 @@ export function FunnelsScreen() {
   const [automationsFunnelId, setAutomationsFunnelId] = useState<string | null>(null);
   const [transferSource, setTransferSource] = useState<FunnelConfig | null>(null);
   const [pendingStatus, setPendingStatus] = useState<{ id: string; status: FunnelStatus } | null>(null);
-  const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
-
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(null), 10000);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
 
   const funnels = useMemo(() => state.funnels.filter(funnel => !isExtraDemoFunnel(funnel)), [state.funnels]);
   const leadCounts = useMemo(() => {
@@ -66,9 +60,9 @@ export function FunnelsScreen() {
   function duplicate(id: string) {
     try {
       transact(state => duplicateFunnel(state, id));
-      setNotice({ text: 'Копия воронки создана.' });
+      showNotification('Копия воронки создана.', 'success');
     } catch (cause) {
-      setNotice({ text: (cause as Error).message, error: true });
+      showNotification((cause as Error).message, 'error');
     }
   }
 
@@ -80,7 +74,7 @@ export function FunnelsScreen() {
       changeFunnelStatus(funnel, status);
     });
     setPendingStatus(null);
-    setNotice({ text: transfer ? `Воронка архивирована. Перенесено лидов: ${transfer.leadIds.length}.` : 'Статус воронки обновлён.' });
+    showNotification(transfer ? `Воронка архивирована. Перенесено лидов: ${transfer.leadIds.length}.` : 'Статус воронки обновлён.', 'success');
   }
 
   const columns: ColumnDef<FunnelConfig>[] = [
@@ -176,10 +170,6 @@ export function FunnelsScreen() {
           </div>
 
         </div>
-        {notice && <div className="lab-action-notice">
-          <Alert className="lab-inline-alert" title={notice.text} type={notice.error ? Color.Danger : Color.Positive}
-            role={notice.error ? 'alert' : 'status'} closable onClose={() => setNotice(null)} />
-        </div>}
       </div>}
       emptyState={<div className="lab-empty-actions">
         <Text>{filtered ? 'Воронки не найдены. Измените поиск или условия фильтра.' : 'Здесь пока нет воронок'}</Text>
@@ -190,13 +180,13 @@ export function FunnelsScreen() {
     {dialog && <FunnelDetailsDialog funnel={dialog.funnel} initialProject={filters.project || program} onClose={() => setDialog(null)}
       onSaved={(text, id) => {
         const created = !dialog.funnel;
-        setDialog(null); setNotice({ text });
+        setDialog(null); showNotification(text, 'success');
         if (created) router.push(funnelEditorHref(id));
       }} />}
     {automationsFunnelId && <FunnelAutomationsDialog funnelId={automationsFunnelId} onClose={() => setAutomationsFunnelId(null)} />}
     {pendingStatus && <FunnelStatusConfirmation {...pendingStatus} onCancel={() => setPendingStatus(null)}
       onConfirm={transfer => updateStatus(pendingStatus.id, pendingStatus.status, transfer)} />}
     {transferSource && <FunnelTransferDialog source={transferSource} onClose={() => setTransferSource(null)}
-      onTransferred={count => { setTransferSource(null); setNotice({ text: `Перенесено лидов: ${count}. Исходные участия сохранены в архиве.` }); }} />}
+      onTransferred={count => { setTransferSource(null); showNotification(`Перенесено лидов: ${count}. Исходные участия сохранены в архиве.`, 'success'); }} />}
   </div>;
 }

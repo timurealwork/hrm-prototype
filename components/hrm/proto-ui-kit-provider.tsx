@@ -3,6 +3,7 @@
 import { UIKitProvider, useTheme } from '@games-alabuga/ui-kit-dev-redesign';
 import '@games-alabuga/ui-kit-dev-redesign/styles.css';
 import { useEffect, type ReactNode } from 'react';
+import './notification-stack.css';
 
 const KIT_THEME_KEY = 'ui-kit-color-theme';
 

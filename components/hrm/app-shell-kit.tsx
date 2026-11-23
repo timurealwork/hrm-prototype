@@ -36,7 +36,6 @@ import { ProtoPage } from '@/components/hrm/proto-page';
 import { useHrm } from './hrm-prototype-provider';
 import { InsidePageBackContext } from './inside-page-navigation';
 import { funnelCatalog } from '@/lib/hrm/funnels';
-import { Toaster } from '@/components/hrm/ui/sonner';
 import { cn } from '@/lib/cn';
 import './proto-motion.css';
 
@@ -231,7 +230,6 @@ export function AppShellKit({
             </div>
           </AppLayout>
         </InsidePageBackContext.Provider>
-        <Toaster position="bottom-right" />
         {notifications.content}
       </HrRoleProvider>
     </div>

@@ -1,11 +1,12 @@
 'use client';
 
+import { showNotification } from '@/components/hrm/show-notification';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Pencil } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useEffect, useRef, useState } from 'react';
-import { alertController, Button, Color, Modal, Size, Text, TextColor, TextVariant, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, Color, Modal, Size, Text, TextColor, TextVariant, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { funnelCatalog } from '@/lib/hrm/funnels';
 import { editorDraft, editorEntryStageId, editorFingerprint, graphErrors, saveEditor, stageTitleError, syncStages, type EditorDraft } from '@/lib/hrm/funnel-editor';
@@ -87,8 +88,8 @@ function Editor({ funnel, embedded, toolbarHost, mode, onSettings }: { funnel: F
       setBaseDraft(savedDraft);
       setEditing(null);
       setBaseline(draftContentFingerprint(savedDraft));
-      alertController.show({ message: 'Изменения сохранены.', type: 'success', duration: 5000, closable: true });
-    } catch (cause) { alertController.show({ message: (cause as Error).message, type: 'error', duration: 5000, closable: true }); }
+      showNotification('Изменения сохранены.', 'success');
+    } catch (cause) { showNotification((cause as Error).message, 'error'); }
   }
   const leadCounts: Record<string, number> = {};
   const entryStageId = editorEntryStageId(draft);

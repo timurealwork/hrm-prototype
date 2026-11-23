@@ -1,6 +1,7 @@
 'use client';
+import { showNotification } from '@/components/hrm/show-notification';
 import { useState } from 'react';
-import { Alert, Button, CheckBox, Color, Input, InputNumber, Modal, Select, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, CheckBox, Color, Input, InputNumber, Modal, Select, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import type { FieldDefinition, FieldType } from '@/lib/hrm/model';
 import { createCustomField, customTypes, fieldDependencies } from '@/lib/hrm/custom-fields';
@@ -11,17 +12,17 @@ export function CustomFieldDialog({ funnelId, initial, onClose }: { funnelId: st
   const { state, transact } = useHrm();
   const [def, setDef] = useState<FieldDefinition>(() => initial ? structuredClone(initial) : { id: '', key: '', source: 'custom', label: '', type: 'text', scope: 'lead', section: 'Пользовательские поля', settings: {} });
   const [step, setStep] = useState(initial ? 'settings' : 'type');
-  const [error, setError] = useState(''); const [deleting, setDeleting] = useState(false);
-  const patch = (next: Partial<FieldDefinition>) => { setDef(current => ({ ...current, ...next })); setError(''); };
+  const [deleting, setDeleting] = useState(false);
+  const patch = (next: Partial<FieldDefinition>) => { setDef(current => ({ ...current, ...next })); };
   const settings = def.settings ?? {};
   const settingsPatch = (next: Partial<NonNullable<FieldDefinition['settings']>>) => patch({ settings: { ...settings, ...next } });
   const dependencies = initial ? fieldDependencies(state, initial.id) : [];
   function save() {
     try { transact(next => { if (initial) updateDefinition(next, initial.id, def); else createCustomField(next, funnelId, def); }); onClose(); }
-    catch (cause) { setError((cause as Error).message); }
+    catch (cause) { showNotification((cause as Error).message, 'error'); }
   }
   return <Modal open size={Size.Sm} title={initial ? 'Настроить поле' : 'Добавить поле'} onOpenChange={open => { if (!open) onClose(); }} bottomSlot={<div className="lab-actions"><Button type={Type.Ghost} onClick={onClose}>Отмена</Button>{step === 'settings' && <Button onClick={save}>Сохранить поле</Button>}</div>}>
-    <div className="lab-stack">{error && <Alert title={error} type={Color.Danger} />}
+    <div className="lab-stack">
       {step === 'type' ? <><Text>Выберите тип поля</Text><div className="lab-field-grid">{customTypes.map(item => <Button key={item.value} size={Size.Sm} type={Type.Flat} onClick={() => { patch({ type: item.value, defaultValue: undefined, choices: item.value === 'enum' ? [{ id: crypto.randomUUID(), label: '' }] : undefined }); setStep('settings'); }}>{item.label}</Button>)}<Button size={Size.Sm} type={Type.Flat} disabled>Бронирование ресурсов — нет справочника и проверки занятости</Button></div></> : <>
         <Select clearable={false} label="Тип поля" value={def.type} options={customTypes} disabled={!!initial && initial.source !== 'custom'} onValueChange={value => patch({ type: value as FieldType, defaultValue: undefined, choices: value === 'enum' ? def.choices ?? [{ id: crypto.randomUUID(), label: '' }] : undefined })} />
         <Input label="Название" value={def.label} maxLength={100} onChange={event => patch({ label: event.target.value })} />
@@ -35,7 +36,7 @@ export function CustomFieldDialog({ funnelId, initial, onClose }: { funnelId: st
         {def.type !== 'file' && <FieldValueEditor definition={{ ...def, required: false }} value={def.defaultValue} label="Значение по умолчанию" state={state} onChange={defaultValue => patch({ defaultValue })} />}
         {initial && <><Text>Зависимости от нод: {dependencies.length}</Text>{dependencies.map(item => <Text key={item}>{item}</Text>)}<Button color={Color.Danger} type={Type.Flat} onClick={() => setDeleting(true)}>Удалить поле</Button></>}
       </>}
-      {deleting && <Alert type={Color.Warning} title="Поле будет отключено. Существующие значения сохранятся, публикация зависимых процессов станет недоступна." actions={<div className="lab-actions"><Button type={Type.Ghost} onClick={() => setDeleting(false)}>Отмена</Button><Button color={Color.Danger} onClick={() => { try { transact(next => updateDefinition(next, def.id, { retired: true })); onClose(); } catch (cause) { setError((cause as Error).message); } }}>Подтвердить удаление</Button></div>} />}
+      {deleting && <div className="lab-stack"><Text>Поле будет отключено. Существующие значения сохранятся, публикация зависимых процессов станет недоступна.</Text><div className="lab-actions"><Button type={Type.Ghost} onClick={() => setDeleting(false)}>Отмена</Button><Button color={Color.Danger} onClick={() => { try { transact(next => updateDefinition(next, def.id, { retired: true })); onClose(); } catch (cause) { showNotification((cause as Error).message, 'error'); } }}>Подтвердить удаление</Button></div></div>}
     </div>
   </Modal>;
 }

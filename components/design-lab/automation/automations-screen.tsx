@@ -1,9 +1,10 @@
 'use client';
 
+import { showNotification } from '@/components/hrm/show-notification';
 import { useId, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Button, FieldHint, Input, Modal, Size, Table, Text, TextColor, TextVariant, Type, type ColumnDef } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, Input, Modal, Size, Table, Type, type ColumnDef } from '@games-alabuga/ui-kit-dev-redesign';
 import { Plus } from 'lucide-react';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { createAutomation, type Automation } from '@/lib/automation/model';
@@ -19,19 +20,17 @@ export function FunnelAutomationsDialog({ funnelId, onClose }: { funnelId: strin
   const formId = useId();
   const [query, setQuery] = useState('');
   const [form, setForm] = useState<{ process: Automation; expected: string | null } | null>(null);
-  const [error, setError] = useState('');
   const [nameError, setNameError] = useState('');
   const funnel = state.funnels.find(funnel => funnel.id === funnelId);
   const rows = (funnel?.automations ?? []).filter(process => process.name.toLocaleLowerCase('ru-RU').includes(query.trim().toLocaleLowerCase('ru-RU')));
   function open(process: Automation) { onClose(); router.push(automationEditorHref(funnelId, process.id)); }
-  function copy(process: Automation) { const next = cloneAutomation(process); next.name += ' (копия)'; setForm({ process: next, expected: null }); setError(''); setNameError(''); }
+  function copy(process: Automation) { const next = cloneAutomation(process); next.name += ' (копия)'; setForm({ process: next, expected: null }); setNameError(''); }
   const columns: ColumnDef<Automation>[] = [
     { accessorKey: 'name', header: 'Автоматизация', cell: ({ row }) => <Link className="lab-candidate-link" href={automationEditorHref(funnelId, row.original.id)}>{row.original.name}</Link> },
     { id: 'status', header: 'Статус', cell: ({ row }) => row.original.published ? 'Опубликована' : 'Черновик' },
   ];
   function closeForm() {
     setForm(null);
-    setError('');
     setNameError('');
   }
   function save(event?: FormEvent<HTMLFormElement>) {
@@ -40,7 +39,6 @@ export function FunnelAutomationsDialog({ funnelId, onClose }: { funnelId: strin
     const trimmed = form.process.name.trim();
     if (!trimmed) {
       setNameError('Введите название автоматизации.');
-      setError('');
       return;
     }
     try {
@@ -49,7 +47,7 @@ export function FunnelAutomationsDialog({ funnelId, onClose }: { funnelId: strin
       closeForm();
     } catch (cause) {
       setNameError('');
-      setError((cause as Error).message);
+      showNotification((cause as Error).message, 'error');
     }
   }
   return <>
@@ -57,10 +55,10 @@ export function FunnelAutomationsDialog({ funnelId, onClose }: { funnelId: strin
       <div className="fb-automations-list">
         <Table aria-label="Автоматизации выбранной воронки" data={rows} columns={columns} getRowId={process => process.id}
           showToolbar striped stickyHeader enableColumnFilters={false} enableGlobalFilter={false}
-          toolbarProps={{ showSearch: true, searchValue: query, onSearchChange: setQuery, searchPlaceholder: 'Поиск автоматизаций', topSlot: <Button size={Size.Sm} iconLeft={Plus} onClick={() => { setForm({ process: { ...createAutomation(), name: funnel?.title ?? 'Новая автоматизация' }, expected: null }); setError(''); setNameError(''); }}>Создать автоматизацию</Button> }}
+          toolbarProps={{ showSearch: true, searchValue: query, onSearchChange: setQuery, searchPlaceholder: 'Поиск автоматизаций', topSlot: <Button size={Size.Sm} iconLeft={Plus} onClick={() => { setForm({ process: { ...createAutomation(), name: funnel?.title ?? 'Новая автоматизация' }, expected: null }); setNameError(''); }}>Создать автоматизацию</Button> }}
           rowActions={row => [
             { value: 'open', label: 'Открыть конструктор', onClick: () => open(row.original) },
-            { value: 'rename', label: 'Переименовать', onClick: () => { setForm({ process: structuredClone(row.original), expected: JSON.stringify(row.original) }); setError(''); setNameError(''); } },
+            { value: 'rename', label: 'Переименовать', onClick: () => { setForm({ process: structuredClone(row.original), expected: JSON.stringify(row.original) }); setNameError(''); } },
             { value: 'copy', label: 'Копировать', onClick: () => copy(row.original) },
           ]} />
       </div>
@@ -92,14 +90,8 @@ export function FunnelAutomationsDialog({ funnelId, onClose }: { funnelId: strin
             onChange={event => {
               setForm({ ...form, process: { ...form.process, name: event.target.value } });
               if (nameError) setNameError('');
-              if (error) setError('');
             }}
           />
-          {error && (
-            <FieldHint size={Size.Sm} error>
-              <Text as="span" role="alert" variant={TextVariant.B3} color={TextColor.Danger}>{error}</Text>
-            </FieldHint>
-          )}
         </form>
       </Modal>
     )}

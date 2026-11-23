@@ -1,13 +1,14 @@
 'use client';
 import { undoableTransaction, type UndoAction } from './undo-action';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Alert, Button, Color, Counter, CounterVariant, DateRange, SearchAutocomplete, Size, Table, TabsOverflow, Text, Tooltip, Type, type ColumnDef, type DateRangeDateInput } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, Color, Counter, CounterVariant, DateRange, IconButton, ListItem, ListItemVariant, Popover as KitPopover, SearchAutocomplete, Separator, Size, Table, TabsOverflow, Text, Tooltip, Type, type ColumnDef, type DateRangeDateInput } from '@games-alabuga/ui-kit-dev-redesign';
 import { format, parseISO } from 'date-fns';
 import { Popover, Tooltip as RadixTooltip } from 'radix-ui';
-import { Columns3, Plus, Settings, Table2 } from 'lucide-react';
+import { Columns3, EllipsisVertical, Pencil, Plus, Settings, SlidersHorizontal, Table2 } from 'lucide-react';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { useHrmProgram } from '@/components/hrm/hr-program';
+import { closeNotification, showNotification } from '@/components/hrm/show-notification';
 import { ensureProgramWorkspace } from '@/lib/hrm/seed';
 import { projectLeads } from '@/lib/hrm/selectors';
 import { leadActivityTime } from '@/lib/hrm/activity';
@@ -35,6 +36,37 @@ const defaultFilters: QuickFilters = { owner: '', stage: '', activity: { mode: '
 
 function dateKey(value?: DateRangeDateInput) {
   return value ? format(value instanceof Date ? value : value.toDate(), 'yyyy-MM-dd') : '';
+}
+
+function PresetTabActions({ label, onAction }: { label: string; onAction: (action: 'edit' | 'delete', trigger: HTMLButtonElement | null) => void }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const handedOff = useRef(false);
+
+  function selectAction(action: 'edit' | 'delete') {
+    handedOff.current = true;
+    setOpen(false);
+    onAction(action, trigger.current);
+  }
+
+  return <KitPopover open={open} onOpenChange={next => {
+    if (next) handedOff.current = false;
+    setOpen(next);
+  }}>
+    <KitPopover.Trigger>
+      <IconButton ref={trigger} className="lab-preset-tab-trigger" icon={EllipsisVertical} size={Size.Sm} type="ghost" scaling={false}
+        color={Color.Secondary} aria-label={`Действия с пресетом «${label}»`} />
+    </KitPopover.Trigger>
+    <KitPopover.Content className="lab-preset-menu" align="start" sideOffset={6} aria-label={`Действия с пресетом «${label}»`}
+      onCloseAutoFocus={event => { if (handedOff.current) event.preventDefault(); }}>
+      <KitPopover.Surface className="lab-preset-menu-actions">
+        <ListItem size={Size.Sm} iconLeft={Pencil} onClick={() => selectAction('edit')}>Редактировать</ListItem>
+        <Separator className="lab-preset-menu-divider" aria-hidden="true" />
+        <ListItem size={Size.Sm} prefix={<span className="lab-preset-menu-trash" aria-hidden="true" />} variant={ListItemVariant.Danger}
+          onClick={() => selectAction('delete')}>Удалить</ListItem>
+      </KitPopover.Surface>
+    </KitPopover.Content>
+  </KitPopover>;
 }
 
 export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: string; initialLead?: number }) {
@@ -85,8 +117,14 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
   }, [mode]);
   const [viewed, setViewed] = useState<number | null>(initialLead ?? null);
   const [dialog, setDialog] = useState<{ kind: Exclude<LeadAction, 'archive'>; ids: number[]; initialValue?: string } | null>(null);
-  const [settingsPanel, setSettingsPanel] = useState<{ presetId?: string } | null>(null);
-  const [notice, setNotice] = useState<{ text: string; error?: boolean; createdId?: number; undo?: UndoAction } | null>(null);
+  const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
+  const [settingsPanel, setSettingsPanel] = useState<{ create?: true; presetId?: string; deleteId?: string } | null>(null);
+  const settingsMenuAction = useRef(false);
+  const settingsTrigger = useRef<HTMLButtonElement>(null);
+  const presetActionTrigger = useRef<HTMLButtonElement | null>(null);
+  const actionNotification = useRef<string | null>(null);
+  const warnedAboutStorage = useRef(false);
+  const missingFunnel = useRef<string | null>(null);
   useEffect(() => {
     const chosenProgram = state.funnels.find(f => f.id === chosen)?.programId;
     if (chosen && chosenProgram && chosenProgram !== program) {
@@ -97,16 +135,49 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
     }
   }, [program, chosen, state.funnels, router]);
   useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(null), 10000);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
+    if (storageError && !warnedAboutStorage.current) {
+      warnedAboutStorage.current = true;
+      showNotification('Настройки доступны до закрытия страницы: браузер не разрешает их сохранить.', 'warning');
+    }
+  }, [storageError]);
+  useEffect(() => {
+    if (!initialFunnel || requested) {
+      missingFunnel.current = null;
+    } else if (ready && funnelId && missingFunnel.current !== initialFunnel) {
+      missingFunnel.current = initialFunnel;
+      showNotification('Воронка из ссылки не найдена. Открыта доступная воронка.', 'warning');
+    }
+  }, [initialFunnel, requested, ready, funnelId]);
   const fields = useMemo(() => filterFields(state, funnel?.id ?? ''), [state, funnel?.id]);
   const leads = useMemo(() => projectLeads(state).filter(l => state.leads[l.id].funnelId === funnel?.id)
     .map(lead => ({ ...lead, name: leadDisplayName(lead) })), [state, funnel?.id]);
   const visible = visibleLeads(state, leads, config, fields);
-  const visibleIds = new Set(visible.map(l => String(l.id)));
   const activePreset = config.presets.find(p => p.id === config.active);
+  const presetBar = useRef<HTMLDivElement>(null);
+  const previousTabPositions = useRef<Map<HTMLElement, number> | null>(null);
+  const tabMotion = useRef(new WeakMap<HTMLElement, Animation>());
+  useLayoutEffect(() => {
+    const positions = previousTabPositions.current;
+    previousTabPositions.current = null;
+    if (!positions) return;
+
+    // Start from the visible positions even if the previous transition is still running.
+    for (const element of positions.keys()) tabMotion.current.get(element)?.cancel();
+    for (const [element, previousLeft] of positions) {
+      if (!element.isConnected) continue;
+      const offset = previousLeft - element.getBoundingClientRect().left;
+      if (Math.abs(offset) < 0.5) continue;
+      const motion = {
+        duration: 180,
+        easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)',
+      };
+      tabMotion.current.set(element, element.animate([{ translate: `${offset}px 0` }, { translate: '0 0' }], motion));
+      const trigger = element.parentElement?.nextElementSibling;
+      if (trigger?.classList.contains('lab-preset-tab-trigger')) {
+        trigger.animate([{ transform: `translateX(${offset}px)` }, { transform: 'none' }], motion);
+      }
+    }
+  }, [config.active]);
   const invalidPreset = activePreset?.conditions.some(c => conditionError(c, findFilterField(fields, c.field)));
   const invalidActivity = (activity: Workspace['activity']) => activity.mode === 'range' && conditionError(
     { field: 'lastActivity', op: 'between', from: activity.from, to: activity.to }, fields.find(f => f.key === 'lastActivity'),
@@ -124,9 +195,41 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
     { value: archiveStatus, label: archiveStage ? `Архивный · ${archiveStage.title}` : 'Архивный' },
   ];
   function finishAction(result: ReturnType<typeof applyLeadAction>, undo?: UndoAction) {
-    setNotice({ text: `Обновлено: ${result.done.length}.` + (result.failures.length ? ` Пропущено: ${result.failures.length}. ${result.failures.join(' ')}` : ''), error: !!result.failures.length, undo });
+    const text = `Обновлено: ${result.done.length}.` + (result.failures.length ? ` Пропущено: ${result.failures.length}. ${result.failures.join(' ')}` : '');
+    notifyLeadAction(text, undo, result.failures.length ? 'warning' : 'success');
     setSelection(previous => Object.fromEntries(Object.entries(previous).filter(([id]) => !result.done.includes(Number(id)))));
     setDialog(null);
+  }
+  function notifyLeadAction(message: string, undo?: UndoAction, type: 'success' | 'warning' = 'success', showCreated?: () => void) {
+    if (actionNotification.current) closeNotification(actionNotification.current);
+    const id = showNotification(message, type, {
+      description: showCreated ? 'Созданный лид скрыт текущими условиями списка.' : undefined,
+      actions: (undo || showCreated) ? <div className="lab-actions">
+        {undo && <Button size={Size.Sm} type={Type.Flat} color={Color.Secondary} onClick={() => {
+          closeNotification(id);
+          try {
+            undo();
+            showNotification('Действие отменено.', 'success');
+          } catch (cause) {
+            showNotification((cause as Error).message, 'error');
+          }
+        }}>Отменить</Button>}
+        {showCreated && <Button size={Size.Sm} type={Type.Flat} color={Color.Secondary} onClick={() => {
+          closeNotification(id);
+          showCreated();
+        }}>Показать созданного лида</Button>}
+      </div> : undefined,
+    });
+    actionNotification.current = undo || showCreated ? id : null;
+  }
+  function finishCreation(id: number, undo?: UndoAction) {
+    setCreateOpen(false);
+    const next = getState();
+    const created = projectLeads(next).find(lead => lead.id === id);
+    const isVisible = created && !invalidPreset && !activityError &&
+      visibleLeads(next, [{ ...created, name: leadDisplayName(created) }], config, fields).length > 0;
+    notifyLeadAction(`Лид №${id} создан.`, undo, 'success', isVisible ? undefined :
+      () => update({ query: `#${id}`, owner: '', active: null, stage: '', activity: { mode: 'all' } }));
   }
   const openAction = (kind: Exclude<LeadAction, 'archive'>, ids: number[]) => { if (ids.length) setDialog({ kind, ids }); };
   const allColumns = useMemo<ColumnDef<Lead>[]>(() => [...new Set([...Object.keys(nameColumnLabels), 'owner', 'phone', 'lastActivity', ...baseColumns.filter(key => key !== 'name' && key !== 'stage'), 'telegram'])].map(key => ({
@@ -139,7 +242,7 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
         if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         event.preventDefault(); setViewed(lead.id);
       }}>{lead.name}</a>;
-      if (key === 'owner') return <LeadOwnerCell asSelect size={Size.Xs} lead={lead} onSaved={(text, undo) => setNotice({ text, undo })} />;
+      if (key === 'owner') return <LeadOwnerCell asSelect size={Size.Xs} lead={lead} onSaved={notifyLeadAction} />;
       if (key === 'phone' || key === 'telegram') {
         const contact = String(lead[key] ?? '').trim();
         if (!contact) return null;
@@ -150,7 +253,13 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
       return Array.isArray(value) ? value.join(', ') : String(value ?? '');
     },
   })), [getState]);
-  useEffect(() => { setSelection({}); setNotice(null); }, [funnel?.id]);
+  useEffect(() => {
+    setSelection({});
+    return () => {
+      if (actionNotification.current) closeNotification(actionNotification.current);
+      actionNotification.current = null;
+    };
+  }, [funnelId]);
   const rowActions = (lead: Lead) => [
     ...(lead.technical || state.leads[lead.id]?.closureReason === 'transferred' ? [] : lead.archived
       ? [
@@ -204,16 +313,81 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
   const availableColumns = columnOptions.map(column => column.id);
   const baseColumnIds = resolveLeadColumnIds(availableColumns, config.columns);
   const tableColumnIds = resolveLeadColumnIds(availableColumns, baseColumnIds, activePreset?.columns);
+  const filterError = activityError || invalidPreset;
+  const displayedLeads = filterError ? [] : visible;
+  const emptyState = <div className="lab-empty-actions">
+    {invalidPreset && <Text>В фильтре есть недоступное поле или невалидное условие.</Text>}
+    {activityError && <Text>Период активности задан некорректно.</Text>}
+    {!filterError && <Text>{filtered ? 'Лиды не найдены. Измените поиск или условия фильтра.' : 'Здесь пока нет лидов'}</Text>}
+    {invalidPreset && activePreset && <Button type={Type.Flat} onClick={() => setSettingsPanel({ presetId: activePreset.id })}>Исправить фильтр</Button>}
+    {activityError && <Button type={Type.Flat} onClick={openFilters}>Исправить период</Button>}
+    {filtered ? <Button type={Type.Flat} onClick={reset}>Показать всех лидов</Button>
+      : <Button iconLeft={Plus} onClick={() => setCreateOpen(true)}>Создать первого лида</Button>}
+  </div>;
   const presetTabs = getPresetTabs(config.presets, config.allTabIndex)
     .filter(({ id }) => !config.hiddenPresetIds?.includes(id))
     .map(({ id, label, preset }) => {
+      const rightSlot = id === activePreset?.id && <span className="lab-preset-tab-action-space" aria-hidden="true" />;
       const invalid = activityError || preset?.conditions.some(condition => conditionError(condition, findFilterField(fields, condition.field)));
-      if (invalid) return { value: id, label, counter: '—' };
+      if (invalid) return { value: id, label, counter: '—', rightSlot };
       const count = visibleLeads(state, leads, { ...config, active: preset?.id ?? null }, fields).length;
-      return { value: id, label, counterProps: { count, size: Size.Sm, variant: CounterVariant.Neutral, className: 'lab-preset-counter' } };
+      return { value: id, label, rightSlot, counterProps: { count, size: Size.Sm, variant: CounterVariant.Neutral, className: 'lab-preset-counter' } };
     });
+  function selectPresetTab(id: string) {
+    const selected = id === allLeadsTab ? null : id;
+    if (selected === config.active) return;
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && presetBar.current) {
+      // TabsOverflow reads the button bounds for its underline, so move only the tab contents.
+      const elements = presetBar.current.querySelectorAll<HTMLElement>([
+        ':scope > .lab-preset-tabs > button[aria-selected] > span',
+        ':scope > .lab-preset-tabs > .lab-preset-tab-with-actions > button[aria-selected] > span',
+        ':scope > .lab-preset-tabs > button[aria-haspopup]',
+        ':scope > :is(.lab-leads-preset-separator, .lab-leads-preset-settings)',
+      ].join(', '));
+      previousTabPositions.current = new Map(Array.from(elements, element => [element, element.getBoundingClientRect().left]));
+    }
+    update({ active: selected });
+  }
+
+  const tabs = presetTabs.length > 0 && <TabsOverflow className="lab-preset-tabs" aria-label="Сохранённые фильтры"
+    size={Size.Md} moreLabel="Ещё" items={presetTabs}
+    value={activePreset?.id ?? allLeadsTab} onValueChange={selectPresetTab}
+    itemWrapper={({ item, children }) => item.value === allLeadsTab ? children : <div className="lab-preset-tab-with-actions">
+      {children}
+      {item.value === activePreset?.id && <PresetTabActions label={String(item.label)} onAction={(action, trigger) => {
+        presetActionTrigger.current = trigger;
+        setSettingsPanel(action === 'edit' ? { presetId: item.value } : { deleteId: item.value });
+      }} />}
+    </div>} />;
+  function openPresetSettings(create = false) {
+    settingsMenuAction.current = true;
+    setSettingsMenuOpen(false);
+    setSettingsPanel(create ? { create: true } : {});
+  }
+  const settingsMenu = <KitPopover open={settingsMenuOpen} onOpenChange={open => {
+    if (open) settingsMenuAction.current = false;
+    setSettingsMenuOpen(open);
+  }}>
+    <KitPopover.Trigger>
+      <IconButton ref={settingsTrigger} className="lab-leads-preset-settings" icon={Settings} iconSize={20} size={Size.Md} type="ghost" color={Color.Secondary}
+        aria-label="Настройка таблицы" title="Настройка таблицы" />
+    </KitPopover.Trigger>
+    <KitPopover.Content className="lab-preset-menu" align="start" sideOffset={6} aria-label="Действия с пресетами"
+      onCloseAutoFocus={event => { if (settingsMenuAction.current) event.preventDefault(); }}>
+      <KitPopover.Surface className="lab-preset-menu-actions">
+        <ListItem size={Size.Sm} iconLeft={Plus} onClick={() => openPresetSettings(true)}>Создать пресет</ListItem>
+        <ListItem size={Size.Sm} iconLeft={SlidersHorizontal} disabled={!config.presets.length}
+          onClick={() => openPresetSettings()}>Порядок пресетов</ListItem>
+      </KitPopover.Surface>
+    </KitPopover.Content>
+  </KitPopover>;
   const toolbar = <div className="lab-workspace-toolbar">
       <div className="lab-leads-toolbar" role="region" aria-label="Панель лидов">
+        <div ref={presetBar} className="lab-leads-toolbar-presets">
+          {tabs}
+          {tabs && <Separator className="lab-leads-preset-separator" aria-hidden="true" />}
+          {settingsMenu}
+        </div>
         <div className="lab-leads-toolbar-main">
           <div className="lab-leads-toolbar-search">
             <div className="lab-search"><SearchAutocomplete className="lab-search-input" aria-label="Поиск лидов" placeholder="Телефон, Telegram, ФИО или ID" value={config.query} onValueChange={query => update({ query })} /></div>
@@ -236,32 +410,14 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
                 </RadixTooltip.Portal>
               </RadixTooltip.Root>
             </RadixTooltip.Provider>
-            <Button iconOnly={Settings} size={Size.Sm} type={Type.Flat} color={Color.Secondary} aria-label="Настройка таблицы" title="Настройка таблицы"
-              onClick={() => setSettingsPanel({})} />
             <Button size={Size.Sm} type={Type.Fill} color={Color.Brand} onClick={() => setCreateOpen(true)}>Создать лида</Button>
           </div>
         </div>
-        <div className="lab-leads-toolbar-presets">
-          {presetTabs.length > 0 && <TabsOverflow className="lab-preset-tabs" aria-label="Сохранённые фильтры" size={Size.Sm} moreLabel="Ещё" items={presetTabs}
-            value={activePreset?.id ?? allLeadsTab} onValueChange={id => update({ active: id === allLeadsTab ? null : id })} />}
-        </div>
-      </div>
-      <div className="lab-feedback">
-        {notice && <div className="lab-action-notice"><Alert className="lab-inline-alert" title={notice.text} type={notice.error ? Color.Warning : Color.Positive} closable onClose={() => setNotice(null)} actions={notice.undo ? <Button size={Size.Sm} type={Type.Flat} color={Color.Secondary} onClick={() => {
-          try { notice.undo?.(); setNotice({ text: 'Действие отменено.' }); }
-          catch (cause) { setNotice({ text: (cause as Error).message, error: true }); }
-        }}>Отменить</Button> : undefined} role="status" /></div>}
-        {notice?.createdId && !visibleIds.has(String(notice.createdId)) && <div className="lab-actions"><Text>Созданный лид скрыт текущими условиями списка.</Text><Button type={Type.Flat} onClick={() => { update({ query: `#${notice.createdId}`, owner: '', active: null, stage: '', activity: { mode: 'all' } }); setNotice(null); }}>Показать созданного лида</Button></div>}
-        {storageError && <Alert className="lab-inline-alert" title="Настройки доступны до закрытия страницы: браузер не разрешает их сохранить." type={Color.Warning} />}
-        {initialFunnel && !requested && <Alert className="lab-inline-alert" title="Воронка из ссылки не найдена. Открыта доступная воронка." type={Color.Warning} />}
-        {invalidPreset && <Alert className="lab-inline-alert" title="В фильтре есть недоступное поле или невалидное условие. Отредактируйте фильтр." type={Color.Warning} />}
-        {invalidPreset && activePreset && <Button type={Type.Flat} onClick={() => setSettingsPanel({ presetId: activePreset.id })}>Исправить фильтр</Button>}
-        {activityError && !filterDraft && <div className="lab-actions"><Text role="status">Период активности задан некорректно.</Text><Button type={Type.Flat} onClick={openFilters}>Исправить период</Button></div>}
       </div>
       </div>;
   return (
     <div className={`lab-workspace${mode === 'kanban' ? ' lab-workspace-kanban' : ''}`}>
-      {mode === 'table' ? <Table toolbarSlot={toolbar} className="lab-leads-table" data={activityError || invalidPreset ? [] : visible} columns={tableColumnIds.flatMap(id => allColumns.filter(column => column.id === id))} getRowId={lead => String(lead.id)} striped
+      {mode === 'table' ? <Table toolbarSlot={toolbar} className="lab-leads-table" data={displayedLeads} columns={tableColumnIds.flatMap(id => allColumns.filter(column => column.id === id))} getRowId={lead => String(lead.id)} striped
         enableRowSelection={row => !row.original.technical && state.leads[row.original.id]?.closureReason !== 'transferred'} rowSelection={selection} onRowSelectionChange={setSelection}
         popoverAction={{
           className: 'lab-bulk-popover',
@@ -284,18 +440,26 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
                   let result: ReturnType<typeof applyLeadAction> | undefined;
                   const undo = undoableTransaction(getState, transact, next => { result = applyLeadAction(next, { kind, ids, value, comment: '' }); });
                   if (result) finishAction(result, result.done.length ? undo : undefined);
-                } catch (cause) { setNotice({ text: (cause as Error).message, error: true }); }
+                } catch (cause) { showNotification((cause as Error).message, 'error'); }
               }} />;
           },
         }}
         sorting={config.sorting} onSortingChange={next => update({ sorting: typeof next === 'function' ? next(config.sorting) : next })}
         enableColumnFilters={false} enableGlobalFilter={false} stickyHeader onRowClick={row => setViewed(row.original.id)} rowActions={row => rowActions(row.original)}
-        emptyState={<div className="lab-empty-actions"><Text>{activityError || invalidPreset ? 'Проверьте условия фильтра' : filtered ? 'Лиды не найдены. Измените поиск или условия фильтра.' : 'Здесь пока нет лидов'}</Text>{filtered ? <Button type={Type.Flat} onClick={reset}>Показать всех лидов</Button> : <Button iconLeft={Plus} onClick={() => setCreateOpen(true)}>Создать первого лида</Button>}</div>} />
-      : <>{toolbar}<LeadKanban leads={visible} stages={funnel.stages} onOpen={setViewed} onCreate={() => setCreateOpen(true)} startStageId={funnel.startStageId} rowActions={rowActions} onOwnerSaved={(text, undo) => setNotice({ text, undo })} /></>}
-      {createOpen && <CreateLead funnelId={funnel.id} onClose={() => setCreateOpen(false)} onCreated={(id, undo) => { setCreateOpen(false); setNotice({ text: `Лид №${id} создан.`, createdId: id, undo }); }} onOpen={setViewed} />}
+        emptyState={emptyState} />
+      : <>{toolbar}{filtered && displayedLeads.length === 0 ? emptyState
+        : <LeadKanban funnelId={funnel.id} leads={displayedLeads} stages={funnel.stages} hideEmptyStages={filtered} onOpen={setViewed} onCreate={() => setCreateOpen(true)} startStageId={funnel.startStageId} rowActions={rowActions} onOwnerSaved={notifyLeadAction} />}</>}
+      {createOpen && <CreateLead funnelId={funnel.id} onClose={() => setCreateOpen(false)} onCreated={finishCreation} onOpen={setViewed} />}
       {dialog && <ActionDialog key={dialog.kind + dialog.ids.join(',')} {...dialog} statusOptions={statusOptions} onClose={() => setDialog(null)} onDone={finishAction} />}
-      {settingsPanel && <FiltersPanel key={funnel.id} initialEditId={settingsPanel.presetId} presets={config.presets} hiddenPresetIds={config.hiddenPresetIds} allTabIndex={config.allTabIndex} active={config.active}
-        fields={fields} baseColumns={baseColumnIds} columnOptions={columnOptions} onUpdate={update} onClose={() => setSettingsPanel(null)} />}
+      {settingsPanel && <FiltersPanel key={funnel.id} startCreating={settingsPanel.create} initialEditId={settingsPanel.presetId} initialDeleteId={settingsPanel.deleteId} presets={config.presets} hiddenPresetIds={config.hiddenPresetIds} allTabIndex={config.allTabIndex} active={config.active}
+        fields={fields} baseColumns={baseColumnIds} columnOptions={columnOptions} onUpdate={update} onClose={() => {
+          setSettingsPanel(null);
+          const trigger = presetActionTrigger.current;
+          if (trigger) requestAnimationFrame(() => (trigger.isConnected ? trigger : settingsTrigger.current)?.focus({ preventScroll: true }));
+          else if (settingsMenuAction.current) settingsTrigger.current?.focus({ preventScroll: true });
+          presetActionTrigger.current = null;
+          settingsMenuAction.current = false;
+        }} />}
       {viewed !== null && <CandidateDialog key={viewed} leadId={viewed} onClose={() => setViewed(null)} />}
     </div>
   );

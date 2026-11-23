@@ -60,6 +60,7 @@
   scrollbar-color: transparent transparent;
 }
 .alabuga-lab .lab-kanban-column-cards:hover { scrollbar-color: var(--line-basic-generic) transparent; }
+.alabuga-lab .lab-kanban-column-cards > [data-drop-edge] { position: relative; }
 .alabuga-lab .lab-lead-card {
   flex-shrink: 0;
   gap: var(--generic-spacing-5);

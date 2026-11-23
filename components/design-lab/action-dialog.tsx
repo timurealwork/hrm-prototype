@@ -1,9 +1,10 @@
 'use client';
 import { undoableTransaction, type UndoAction } from './undo-action';
 import { useState } from 'react';
-import { Alert, Button, Color, Modal, ModalType, Size, Text, TextArea, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, Color, Modal, ModalType, Size, Text, TextArea, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { owners } from '@/app/proto/lidy/crud-lidov/data';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
+import { showNotification } from '@/components/hrm/show-notification';
 import { applyLeadAction, archiveReasons, archiveStatus, type ActionInput, type LeadAction } from './lead-model';
 import { Choice } from './kit-field';
 import { FilterSelect } from './filter-select';
@@ -21,18 +22,28 @@ export function ActionDialog({ kind, ids, statusOptions, initialValue, onClose, 
   });
   const [comment, setComment] = useState('');
   const [reason, setReason] = useState('');
-  const [error, setError] = useState('');
+  const [commentError, setCommentError] = useState('');
+  const [ownerError, setOwnerError] = useState('');
   const archiving = kind === 'stage' && value === archiveStatus;
-  const commentError = archiving && reason === 'Другое' && error === 'Добавьте комментарий к причине «Другое».' ? error : '';
   function save() {
+    if (kind === 'owner' && value === '__choose') {
+      setOwnerError('Выберите ответственного или «Не назначен».');
+      return;
+    }
     try {
-      if (kind === 'owner' && value === '__choose') throw new Error('Выберите ответственного или «Не назначен».');
       let result: ReturnType<typeof applyLeadAction> | undefined;
       const input: ActionInput = archiving ? { kind: 'archive', ids, value: reason, comment } :
         { kind, ids, value: kind === 'owner' && value === '__unassigned' ? '' : value, comment: '' };
       const undo = undoableTransaction(getState, transact, s => { result = applyLeadAction(s, input); });
       if (result) onDone(result, result.done.length ? undo : undefined);
-    } catch (cause) { setError((cause as Error).message); }
+    } catch (cause) {
+      const message = (cause as Error).message;
+      if (archiving && reason === 'Другое' && message === 'Добавьте комментарий к причине «Другое».') {
+        setCommentError(message);
+      } else {
+        showNotification(message, 'error');
+      }
+    }
   }
   if (kind === 'restore') {
     const previousStages = [...new Set(ids.map(id => {
@@ -42,20 +53,20 @@ export function ActionDialog({ kind, ids, statusOptions, initialValue, onClose, 
     const title = previousStages.length === 1 ? `Вернуть на этап «${previousStages[0]}»?` : 'Вернуть на прежние этапы?';
     return <Modal open type={ModalType.dialog} size={Size.Sm} {...{ ariaLabel: title }}
       title={<Text variant="h4" weight="bold">{title}</Text>}
-      subtitle={error ? <Alert className="lab-inline-alert" type={Color.Danger} title={error} role="alert" /> : previousStages.length > 1 ? previousStages.join(', ') : undefined}
+      subtitle={previousStages.length > 1 ? previousStages.join(', ') : undefined}
       onOpenChange={open => { if (!open) onClose(); }}
       bottomSlot={<div className="lab-create-actions"><Button size={Size.Sm} type={Type.Flat} color={Color.Secondary} onClick={onClose}>Отмена</Button><Button size={Size.Sm} type={Type.Fill} color={Color.Brand} onClick={save}>Восстановить</Button></div>} />;
   }
   return <Modal open size={Size.Sm} {...{ ariaLabel: titles[kind] }} title={<Text variant="h4" weight="bold">{titles[kind]}</Text>} onOpenChange={open => { if (!open) onClose(); }} bottomSlot={<div className="lab-create-actions"><Button size={Size.Sm} type={Type.Flat} color={Color.Secondary} onClick={onClose}>Отмена</Button><Button size={Size.Sm} type={Type.Fill} color={Color.Brand} onClick={save}>Применить</Button></div>}>
     <div className="lab-stack">
       {ids.length > 1 && <Text>Выбрано лидов: {ids.length}</Text>}
-      {error && !commentError && <Alert className="lab-inline-alert" type={Color.Danger} title={error} role="alert" />}
       {kind === 'owner' && <FilterSelect size={Size.Sm} label="Ответственный" placeholder="Выберите ответственного" value={value === '__choose' ? null : value}
+        error={!!ownerError} hintError={ownerError || undefined}
         options={[{ value: '__unassigned', label: 'Не назначен' }, ...[...new Set([...owners, ...Object.values(state.leads).map(lead => lead.owner)].filter(Boolean))].map(name => ({ value: name, label: name }))]}
-        onChange={owner => { setValue(owner); setError(''); }} />}
-      {kind === 'stage' && <Choice label="Статус" value={value} options={statusOptions} onChange={value => { setValue(value); setError(''); }} />}
-      {archiving && <Choice label="Причина архива" value={reason} options={archiveReasons} onChange={value => { setReason(value); setError(''); }} />}
-      {archiving && <TextArea label="Комментарий" value={comment} error={!!commentError} hintError={commentError || undefined} maxLength={512} onChange={e => { setComment(e.target.value); setError(''); }} />}
+        onChange={owner => { setValue(owner); setOwnerError(''); }} />}
+      {kind === 'stage' && <Choice label="Статус" value={value} options={statusOptions} onChange={value => { setValue(value); setCommentError(''); }} />}
+      {archiving && <Choice label="Причина архива" value={reason} options={archiveReasons} onChange={value => { setReason(value); setCommentError(''); }} />}
+      {archiving && <TextArea label="Комментарий" value={comment} error={!!commentError} hintError={commentError || undefined} maxLength={512} onChange={e => { setComment(e.target.value); setCommentError(''); }} />}
     </div>
   </Modal>;
 }

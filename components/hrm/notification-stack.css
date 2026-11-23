@@ -1,0 +1,16 @@
+/* UI Kit 0.0.324 fixes both the alert stack and each card to the viewport.
+   Let cards flow inside the fixed stack so simultaneous messages stay readable. */
+.alabuga-lab .fixed.pointer-events-none.right-6.bottom-6:has(> [role="alert"]) {
+  --hrm-notification-offset: 24px;
+  right: max(0px, calc(var(--hrm-notification-offset) - (100vw - 100%)));
+  bottom: max(0px, calc(var(--hrm-notification-offset) - (100vh - 100%)));
+  max-width: calc(100vw - 2 * var(--hrm-notification-offset));
+}
+
+.alabuga-lab .fixed.pointer-events-none.right-6.bottom-6 > [role="alert"].fixed {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  max-width: 100%;
+  flex-shrink: 0;
+}

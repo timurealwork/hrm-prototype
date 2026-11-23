@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Alert, Color, Size, TabsOverflow } from '@games-alabuga/ui-kit-dev-redesign';
+import { Size, TabsOverflow, Text } from '@games-alabuga/ui-kit-dev-redesign';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { useInsidePageBack } from '@/components/hrm/inside-page-navigation';
 import { funnelCatalog } from '@/lib/hrm/funnels';
@@ -37,7 +37,7 @@ export function FunnelBuilder({ id }: { id: string }) {
     if (automationActive) setVisitedAutomation(true);
   }, [automationActive]);
   const funnel = funnelCatalog(state).find(item => item.id === id);
-  if (!funnel) return <Alert title="Воронка не найдена" type={Color.Warning} />;
+  if (!funnel) return <Text as="p" role="status">Воронка не найдена.</Text>;
   function selectTab(value: string) {
     const url = new URL(window.location.href);
     url.searchParams.set('tab', value);

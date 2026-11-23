@@ -1,7 +1,8 @@
 'use client';
 
+import { showNotification } from '@/components/hrm/show-notification';
 import { useState } from 'react';
-import { Alert, Button, Color, Modal, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, Color, Modal, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { funnelStatus, type FunnelStatus } from '@/lib/hrm/funnels';
 import type { FunnelTransferPlan } from '@/lib/hrm/transfer';
@@ -11,7 +12,6 @@ export function FunnelStatusConfirmation({ id, status, onCancel, onConfirm }: {
   id: string; status: FunnelStatus; onCancel: () => void; onConfirm: (transfer?: FunnelTransferPlan) => void;
 }) {
   const { state } = useHrm();
-  const [error, setError] = useState('');
   const [destination, setDestination] = useState({ programId: '', funnelId: '' });
   const funnel = state.funnels.find(item => item.id === id);
   const leadIds = Object.values(state.leads).filter(lead => lead.funnelId === id && lead.active).map(lead => lead.id);
@@ -23,7 +23,7 @@ export function FunnelStatusConfirmation({ id, status, onCancel, onConfirm }: {
 
   function confirm() {
     try { onConfirm(moving ? { funnelId: destination.funnelId, leadIds } : undefined); }
-    catch (cause) { setError((cause as Error).message); }
+    catch (cause) { showNotification((cause as Error).message, 'error'); }
   }
 
   return <Modal open size={Size.Sm} {...{ ariaLabel: heading }}
@@ -37,10 +37,10 @@ export function FunnelStatusConfirmation({ id, status, onCancel, onConfirm }: {
     <div className="lab-stack">
       {archiving && leadIds.length > 0 && <>
         <FunnelTransferDestinationFields sourceId={id} value={destination} allowStay
-          onChange={value => { setDestination(value); setError(''); }} />
+          onChange={setDestination} />
       </>}
       {funnel && funnelStatus(funnel) === 'draft' && <Text>После смены статуса вернуться в черновик нельзя.</Text>}
-      {(error || !funnel) && <Alert className="lab-inline-alert" title={error || 'Воронка не найдена.'} type={Color.Danger} role="alert" />}
+      {!funnel && <Text>Воронка не найдена.</Text>}
     </div>
   </Modal>;
 }

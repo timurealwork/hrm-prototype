@@ -1,7 +1,8 @@
 'use client';
 
+import { showNotification } from '@/components/hrm/show-notification';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { alertController, Button, Color, IconButton, Modal, Select, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, Color, IconButton, Modal, Select, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { ArrowDown, ArrowRightLeft, Trash2, X } from 'lucide-react';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { funnelCatalog } from '@/lib/hrm/funnels';
@@ -146,8 +147,8 @@ export function FunnelTunnels({ funnel, draft, onChange }: { funnel: FunnelConfi
         <Text variant="c2">Туннель</Text><IconButton icon={ArrowRightLeft} size={Size.Xs} type={Type.Flat} color={Color.Secondary} title="Передать лида по туннелю" aria-label="Передать лида по туннелю" onClick={() => {
           const saved = state.funnels.find(item => item.id === funnel.id)?.graph?.tunnels?.find(item => item.id === path.id);
           const current = tunnels.find(item => item.id === path.id);
-          if (draft.stages.some(stage => JSON.stringify(stage) !== JSON.stringify(funnel.stages.find(item => item.id === stage.id)))) { alertController.show({ message: 'Сначала сохраните изменения этапов.', type: 'info', duration: 7000 }); return; }
-          if (JSON.stringify(saved) !== JSON.stringify(current)) { alertController.show({ message: 'Сначала сохраните изменения туннеля.', type: 'info', duration: 7000 }); return; }
+          if (draft.stages.some(stage => JSON.stringify(stage) !== JSON.stringify(funnel.stages.find(item => item.id === stage.id)))) { showNotification('Сначала сохраните изменения этапов.', 'info'); return; }
+          if (JSON.stringify(saved) !== JSON.stringify(current)) { showNotification('Сначала сохраните изменения туннеля.', 'info'); return; }
           setLeadId(''); setTransfer(current!);
         }} />
         <IconButton icon={Trash2} size={Size.Xs} type={Type.Flat} color={Color.Secondary} aria-label="Удалить туннель" title="Удалить туннель" onClick={() => update(tunnels.filter(item => item.id !== path.id))} />
@@ -161,7 +162,7 @@ export function FunnelTunnels({ funnel, draft, onChange }: { funnel: FunnelConfi
         const saved = next.funnels.find(item => item.id === funnel.id)?.graph?.tunnels?.find(item => item.id === transfer.id);
         if (JSON.stringify(saved) !== JSON.stringify(transfer)) throw new Error('Туннель изменён. Откройте его заново.');
         transferViaTunnel(next, funnel.id, transfer.id, Number(leadId));
-      }); setTransfer(null); alertController.show({ message: 'Лид передан по туннелю.', type: 'success', duration: 7000 }); } catch (cause) { alertController.show({ message: (cause as Error).message, type: 'error', duration: 7000 }); }
+      }); setTransfer(null); showNotification('Лид передан по туннелю.', 'success'); } catch (cause) { showNotification((cause as Error).message, 'error'); }
     }}>Передать</Button></div>}>
       <div className="lab-stack"><Text>{catalog.find(item => item.id === (transfer.sourceFunnelId ?? funnel.id))?.title} → {catalog.find(item => item.id === transfer.targetFunnelId)?.title}</Text>
         <Text variant="b3">Исходное участие будет завершено переводом. Данные кандидата и история сохранятся.</Text>

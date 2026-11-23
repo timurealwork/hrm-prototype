@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { Button, ListItem, Popover, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { Check } from 'lucide-react';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
+import { showNotification } from '@/components/hrm/show-notification';
 import { owners, type Lead } from '@/app/proto/lidy/crud-lidov/data';
 import { applyLeadAction } from './lead-model';
 import { ResponsiblePicker, ResponsibleProfile } from './responsible-picker';
@@ -14,7 +15,6 @@ type CellProps = { lead: Lead; onSaved: (message: string, undo?: UndoAction) => 
 
 export function LeadOwnerCell({ lead, onSaved, size = Size.Sm, asSelect = false }: CellProps & { size?: Size; asSelect?: boolean }) {
   const { state, transact, getState } = useHrm();
-  const [error, setError] = useState('');
   if (lead.archived || lead.technical || state.leads[lead.id]?.closureReason === 'transferred') return <ResponsibleProfile name={lead.owner} />;
   const options = [...owners, ...Object.values(state.leads).map(record => record.owner)];
   const ariaLabel = `Изменить ответственного: ${lead.name}. Сейчас: ${lead.owner || 'Не назначен'}`;
@@ -27,9 +27,12 @@ export function LeadOwnerCell({ lead, onSaved, size = Size.Sm, asSelect = false 
   }
 
   if (asSelect) return <div onClick={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}>
-    <FilterSelect size={size} value={lead.owner || '__unassigned'} ariaLabel={ariaLabel} error={!!error} hintError={error || undefined}
+    <FilterSelect size={size} value={lead.owner || '__unassigned'} ariaLabel={ariaLabel}
       options={[{ value: '__unassigned', label: 'Не назначен' }, ...[...new Set(options.filter(Boolean))].map(name => ({ value: name, label: name }))]}
-      onChange={owner => setError(saveOwner(owner === '__unassigned' ? '' : owner) ?? '')} />
+      onChange={owner => {
+        const failure = saveOwner(owner === '__unassigned' ? '' : owner);
+        if (failure) showNotification(failure, 'error');
+      }} />
   </div>;
   return <ResponsiblePicker cell size={size} value={lead.owner} options={options} ariaLabel={ariaLabel} onChange={saveOwner} />;
 }

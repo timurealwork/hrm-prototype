@@ -1,15 +1,16 @@
 'use client';
 
+import { showNotification } from '@/components/hrm/show-notification';
 import { useState } from 'react';
 import {
-  Alert, Button, ButtonDrop, Card, Color, Counter, CounterVariant, IconButton, type ButtonDropItem,
+  Button, ButtonDrop, Card, Color, Counter, CounterVariant, IconButton, type ButtonDropItem,
   Size, Text, TextColor, TextShade, TextVariant, Type,
 } from '@games-alabuga/ui-kit-dev-redesign';
 import { Flag, MapPin, Plus } from 'lucide-react';
 import type { Lead } from '@/app/proto/lidy/crud-lidov/data';
 import type { StageDefinition } from '@/lib/hrm/model';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
-import { applyLeadAction } from './lead-model';
+import { moveKanbanLead, orderKanbanCards, type KanbanPosition } from './lead-model';
 import { LeadOwnerCell } from './lead-cell-editors';
 import { LeadContactActions } from './lead-contact-actions';
 import type { UndoAction } from './undo-action';
@@ -22,8 +23,22 @@ const priorities = [
   { label: 'Низкий', tone: 'low', tags: ['низкий', 'низкий приоритет'] },
 ];
 
-function LeadCard({ lead, actions, dragged, onDrag, onOpen, onOwnerSaved }: {
+function leadDropPosition(column: HTMLElement, y: number): KanbanPosition {
+  let lastId: number | null = null;
+  for (const card of column.querySelectorAll<HTMLElement>('[data-kanban-lead-id]')) {
+    const leadId = Number(card.dataset.kanbanLeadId);
+    const bounds = card.getBoundingClientRect();
+    if (y <= bounds.bottom) {
+      return { leadId, edge: y < bounds.top + bounds.height / 2 ? 'before' : 'after' };
+    }
+    lastId = leadId;
+  }
+  return lastId === null ? null : { leadId: lastId, edge: 'after' };
+}
+
+function LeadCard({ lead, actions, dragged, dropEdge, onDrag, onOpen, onOwnerSaved }: {
   lead: Lead; actions: ButtonDropItem[]; dragged: boolean; onDrag: (id: number | null) => void;
+  dropEdge?: NonNullable<KanbanPosition>['edge'];
   onOpen: (id: number) => void; onOwnerSaved: (message: string, undo?: UndoAction) => void;
 }) {
   const name = lead.name || `Лид №${lead.id}`;
@@ -31,6 +46,7 @@ function LeadCard({ lead, actions, dragged, onDrag, onOpen, onOwnerSaved }: {
   const priority = priorities.find(item => item.tags.some(tag => normalizedTags.includes(tag))) ?? priorities[1];
 
   return <Card size={Size.Xs} className="lab-lead-card" data-dragging={dragged || undefined}
+    data-kanban-lead-id={lead.id} data-drop-edge={dropEdge}
     draggable={!lead.archived} onDragStart={event => {
       event.dataTransfer.effectAllowed = 'move';
       event.dataTransfer.setData('text/plain', String(lead.id));
@@ -60,24 +76,15 @@ function LeadCard({ lead, actions, dragged, onDrag, onOpen, onOwnerSaved }: {
   </Card>;
 }
 
-export function LeadKanban({ leads, stages, onOpen, onCreate, startStageId, rowActions, onOwnerSaved }: {
-  leads: Lead[]; stages: StageDefinition[]; onOpen: (id: number) => void;
+export function LeadKanban({ funnelId, leads, stages, hideEmptyStages, onOpen, onCreate, startStageId, rowActions, onOwnerSaved }: {
+  funnelId: string; leads: Lead[]; stages: StageDefinition[]; onOpen: (id: number) => void;
+  hideEmptyStages: boolean;
   onCreate: () => void; startStageId: string; onOwnerSaved: (message: string, undo?: UndoAction) => void; rowActions: (lead: Lead) => ButtonDropItem[];
 }) {
-  const { transact } = useHrm();
-  const [error, setError] = useState('');
+  const { state, transact } = useHrm();
   const [dragged, setDragged] = useState<number | null>(null);
-  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ stageId: string; position: KanbanPosition } | null>(null);
   function finishDrag(id: number | null) { setDragged(id); if (id === null) setDropTarget(null); }
-  function move(id: number, title: string) {
-    try {
-      transact(next => {
-        const result = applyLeadAction(next, { kind: 'stage', ids: [id], value: title, comment: '' });
-        if (result.failures.length) throw new Error(result.failures.join(' '));
-      });
-      setError('');
-    } catch (cause) { setError((cause as Error).message); }
-  }
   const columns = [...stages].sort((a, b) => a.order - b.order);
   if (!columns.length && leads.some(lead => !lead.archived)) {
     columns.push({ id: '', title: 'Без этапа', order: 0 });
@@ -87,33 +94,53 @@ export function LeadKanban({ leads, stages, onOpen, onCreate, startStageId, rowA
   }
 
   return <div className="lab-kanban-area">
-    {error && <Alert className="lab-inline-alert" type={Color.Danger} title={error} role="alert" />}
     <div className="lab-kanban" aria-label="Канбан лидов">
       {columns.map((stage, index) => {
         const archive = stage.archiveStage || stage.id === '__archive';
-        const items = leads.filter(lead => lead.archived ? archive : lead.stage === (stage.id ? stage.title : ''));
+        const matching = leads.filter(lead => lead.archived ? archive : lead.stage === (stage.id ? stage.title : ''));
+        const items = archive ? matching : orderKanbanCards(matching, state, funnelId, stage.id);
+        if (hideEmptyStages && !items.length) return null;
         const accent = stageAccent(stage.color, index);
+        const isDropColumn = dropTarget?.stageId === stage.id;
+        const dropPosition = isDropColumn ? dropTarget.position : null;
         return <KanbanColumn key={stage.id} aria-label={`${stage.title}: ${items.length}`}
-          title={stage.title} accent={accent} data-drop-target={dropTarget === stage.id || undefined}
+          title={stage.title} accent={accent} data-drop-target={isDropColumn || undefined}
           trailing={<><Counter count={items.length} size={Size.Sm} variant={CounterVariant.Neutral} className="lab-preset-counter lab-kanban-column-count" />
             {stage.id && stage.id === startStageId && <IconButton icon={Plus} size={Size.Sm}
               type="ghost" color={Color.Inverse} scaling={false} className="lab-kanban-add"
               aria-label={`Создать лида: ${stage.title}`} onClick={onCreate} />}</>}
           onDragOver={event => {
             if (dragged === null || archive || !stage.id) return;
-            event.preventDefault(); event.dataTransfer.dropEffect = 'move'; setDropTarget(stage.id);
-          }} onDragLeave={event => {
-            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropTarget(null);
-          }} onDrop={event => {
             event.preventDefault();
-            const lead = leads.find(item => item.id === dragged);
-            if (lead && !lead.archived && !archive && stage.id && lead.stage !== stage.title) move(lead.id, stage.title);
+            event.dataTransfer.dropEffect = 'move';
+            const position = leadDropPosition(event.currentTarget, event.clientY);
+            setDropTarget(previous => previous?.stageId === stage.id
+              && previous.position?.leadId === position?.leadId && previous.position?.edge === position?.edge
+              ? previous : { stageId: stage.id, position });
+          }} onDragLeave={event => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+              setDropTarget(previous => previous?.stageId === stage.id ? null : previous);
+            }
+          }} onDrop={event => {
+            if (dragged === null || archive || !stage.id) return;
+            event.preventDefault();
+            const position = leadDropPosition(event.currentTarget, event.clientY);
             finishDrag(null);
+            const sourceIndex = items.findIndex(lead => lead.id === dragged);
+            if (sourceIndex !== -1 && position) {
+              const anchorIndex = items.findIndex(lead => lead.id === position.leadId);
+              const insertionIndex = anchorIndex + Number(position.edge === 'after');
+              if (insertionIndex === sourceIndex || insertionIndex === sourceIndex + 1) return;
+            }
+            try {
+              transact(next => moveKanbanLead(next, funnelId, stage.id, dragged, position));
+            } catch (cause) { showNotification((cause as Error).message, 'error'); }
           }}>
             {items.map(lead => <LeadCard key={lead.id} lead={lead} actions={rowActions(lead)}
+              dropEdge={dropPosition?.leadId === lead.id && lead.id !== dragged ? dropPosition.edge : undefined}
               dragged={dragged === lead.id} onDrag={finishDrag} onOpen={onOpen} onOwnerSaved={onOwnerSaved} />)}
             {!items.length && <Text as="p" variant={TextVariant.B3} shade={TextShade.Complementary}
-              className="lab-kanban-empty">Нет лидов</Text>}
+              className="lab-kanban-empty" data-drop-edge={isDropColumn ? 'before' : undefined}>Нет лидов</Text>}
         </KanbanColumn>;
       })}
     </div>

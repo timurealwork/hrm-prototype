@@ -1,12 +1,13 @@
 'use client';
 
+import { showNotification } from '@/components/hrm/show-notification';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   EdgeLabelRenderer, Handle, Panel, Position,
   ReactFlow, applyNodeChanges, getBezierPath, useNodeConnections, useStore, type Connection, type Edge, type EdgeProps,
   type Node, type NodeProps, type ReactFlowInstance,
 } from '@xyflow/react';
-import { alertController, Button, Chips, Label, Color, Counter, CounterVariant, IconButton, Input, ListItem, Modal, Separator, Size, Text, TextColor, TextShade, TextVariant, TextWeight, Tooltip, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, Chips, Label, Color, Counter, CounterVariant, IconButton, Input, ListItem, Modal, Separator, Size, Text, TextColor, TextShade, TextVariant, TextWeight, Tooltip, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { ChevronDown, TriangleAlert, Trash2, Waypoints } from 'lucide-react';
 import { Collapsible } from 'radix-ui';
 import { finalStageId, graphErrors, unreachableStages, stageTitleError, startStageId, toggleStageRole, type EditorDraft, type StageRole } from '@/lib/hrm/funnel-editor';
@@ -153,10 +154,6 @@ function UnreachableStagesHint() {
   </Tooltip>;
 }
 
-function showGraphError(message: string) {
-  alertController.show({ message, type: 'error', duration: 5000, closable: true });
-}
-
 export function FunnelGraph({ draft, leadCounts, onChange, onAddStage, onDeleteStage, onPendingChange }: {
   draft: EditorDraft; leadCounts: Record<string, number>; onChange: (next: EditorDraft) => void;
   onAddStage: () => string; onDeleteStage: (id: string) => void; onPendingChange: (pending: boolean) => void;
@@ -247,7 +244,7 @@ export function FunnelGraph({ draft, leadCounts, onChange, onAddStage, onDeleteS
   }, [focus, instance]);
   function update(graph: ProcessGraph) {
     const errors = graphErrors(graph);
-    if (errors.length) { showGraphError(errors.join(' ')); return; }
+    if (errors.length) { showNotification(errors.join(' '), 'error'); return; }
     latest.current.onChange({ ...latest.current.draft, graph });
   }
   function candidate(connection: Connection, edgeId?: string): ProcessGraph {
@@ -359,7 +356,7 @@ export function FunnelGraph({ draft, leadCounts, onChange, onAddStage, onDeleteS
           onConnectStart={() => { onPendingChange(true); }}
           onConnectEnd={(_, state) => {
             onPendingChange(false);
-            if (!state.isValid) showGraphError('Связь не создана. Завершите её на входном порту другого этапа. Повторные связи и связь с самим собой недоступны.');
+            if (!state.isValid) showNotification('Связь не создана. Завершите её на входном порту другого этапа. Повторные связи и связь с самим собой недоступны.', 'error');
           }}
           onReconnectStart={() => { onPendingChange(true); }}
           onReconnectEnd={() => { onPendingChange(false); }}

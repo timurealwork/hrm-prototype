@@ -1,7 +1,8 @@
 'use client';
 
+import { showNotification } from '@/components/hrm/show-notification';
 import { useState, type FormEvent } from 'react';
-import { Alert, Button, Color, Input, Modal, Size, Text, TextArea, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, Color, Input, Modal, Size, Text, TextArea, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { DEFAULT_PROGRAM_ID, HRM_PROGRAMS } from '@/lib/hrm/programs';
 import { FUNNEL_DESCRIPTION_LIMIT, FUNNEL_TITLE_LIMIT, funnelTitleError, saveFunnel, funnelStatus, funnelStatusOptions, type FunnelStatus } from '@/lib/hrm/funnels';
@@ -22,7 +23,6 @@ export function FunnelDetailsDialog({ funnel, initialProject, onClose, onSaved }
   const [project, setProject] = useState(funnel?.programId ?? (projectOptions.some(option => option.value === initialProject) ? initialProject : DEFAULT_PROGRAM_ID));
   const [submitted, setSubmitted] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [error, setError] = useState('');
   const titleError = submitted ? funnelTitleError(title) : '';
   const heading = funnel ? 'Редактировать воронку' : 'Создать воронку';
 
@@ -39,7 +39,6 @@ export function FunnelDetailsDialog({ funnel, initialProject, onClose, onSaved }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitted(true);
-    setError('');
     if (funnelTitleError(title)) return;
     if (funnel && status !== funnelStatus(funnel)) {
       setConfirming(true);
@@ -48,7 +47,7 @@ export function FunnelDetailsDialog({ funnel, initialProject, onClose, onSaved }
     try {
       save();
     } catch (cause) {
-      setError((cause as Error).message);
+      showNotification((cause as Error).message, 'error');
     }
   }
 
@@ -63,7 +62,6 @@ export function FunnelDetailsDialog({ funnel, initialProject, onClose, onSaved }
       <Button size={Size.Sm} htmlType="submit" form="funnel-details">{funnel ? 'Сохранить' : 'Создать'}</Button>
     </div>}>
     <form id="funnel-details" className="lab-stack" onSubmit={submit} noValidate>
-      {error && <Alert className="lab-inline-alert" title={error} type={Color.Danger} role="alert" />}
       <Input label="Название воронки" required autoFocus value={title} maxLength={FUNNEL_TITLE_LIMIT}
         error={!!titleError} hintError={titleError || undefined} onChange={event => setTitle(event.target.value)} />
       <TextArea label="Описание" value={description} rows={4} inputClassName="lab-funnel-description" maxLength={FUNNEL_DESCRIPTION_LIMIT}
