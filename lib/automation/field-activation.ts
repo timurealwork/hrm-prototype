@@ -29,7 +29,9 @@ export function activationComparisonField(field: ProcessField): ComparisonField 
 }
 
 export function activationOperatorOptions(field: ComparisonField) {
-  return [{ value: 'changed' as const, label: 'Любое изменение' }, ...comparisonOperatorOptions(field)];
+  const operators = comparisonOperatorOptions(field).map(option =>
+    option.value === 'in' && (field.type === 'enum' || field.type === 'choice') ? { ...option, label: 'Одно из' } : option);
+  return [{ value: 'changed' as const, label: 'Любое изменение' }, ...operators];
 }
 
 export function activationOperatorLabel(activation: NodeActivation, field?: ProcessField): string {

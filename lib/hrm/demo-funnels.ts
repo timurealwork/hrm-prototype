@@ -63,6 +63,14 @@ export function demoCandidateTemplate(programId: string): Card {
   };
 }
 
+export function screeningCandidateTemplate(programId: string): Card {
+  const template = demoCandidateTemplate(programId);
+  template.id += ':screening';
+  template.title = 'Первичный отбор';
+  template.tabs[0].groups = template.tabs[0].groups.filter(group => group.title !== 'Паспорт');
+  return template;
+}
+
 export function ensureDemoCandidateTemplate(state: HrmState, programId: string) {
   const existing = state.templates.find(card => card.id === demoCandidateTemplateId(programId));
   if (existing) return existing;

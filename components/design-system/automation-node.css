@@ -33,6 +33,18 @@
     inset 0 0 0 var(--generic-spacing-05) var(--line-brand-light),
     0 var(--generic-spacing-05) var(--generic-spacing-1) var(--colors-light-black-70);
 }
+/* The editable capture imports a CSS border even when inset shadows are lost. */
+html[data-figma-capturing] .automation-node {
+  --capture-node-outline: var(--text-basic-secondary);
+  border: 2px solid var(--capture-node-outline);
+  padding: calc(var(--generic-spacing-3) - 2px);
+}
+html[data-figma-capturing] .automation-node[data-issue='true'] {
+  --capture-node-outline: var(--line-danger-heavy);
+}
+html[data-figma-capturing] .automation-node:is([data-selected='true'], [data-state='Текущий блок']) {
+  --capture-node-outline: var(--text-brand-medium);
+}
 .automation-node-heading {
   position: relative;
   display: flex;
@@ -52,6 +64,12 @@
 }
 .automation-node-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .automation-node-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.automation-node-text > :first-child {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
 .automation-node-actions {
   display: flex;
   align-items: center;

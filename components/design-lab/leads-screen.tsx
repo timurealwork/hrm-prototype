@@ -132,8 +132,11 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
   useEffect(() => {
     const chosenProgram = state.funnels.find(f => f.id === chosen)?.programId;
     if (!openedDirectLink.current && initialFunnel === chosen && chosenProgram) {
+      if (chosenProgram !== program) {
+        setProgram(chosenProgram);
+        return;
+      }
       openedDirectLink.current = true;
-      if (chosenProgram !== program) { setProgram(chosenProgram); return; }
     }
     if (chosen && chosenProgram && chosenProgram !== program) {
       setChosen('');

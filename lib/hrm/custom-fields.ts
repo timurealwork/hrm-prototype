@@ -124,14 +124,24 @@ export function initializeCustomDefaults(state: HrmState, lead: LeadRecord) {
     if (def.defaultValue !== undefined && owner.values[def.id] === undefined) owner.values[def.id] = { value: structuredClone(def.defaultValue) };
   }
 }
+export function automationFieldNodes(process: Automation, field: string): string[] {
+  function groupUses(group?: ConditionGroup): boolean {
+    return !!group?.children.some(child => child.type === 'group' ? groupUses(child) : child.field === field);
+  }
+  const usesField = (action: { field?: string; message?: string; subject?: string }) =>
+    action.field === field || [action.message, action.subject].some(text => text?.includes('{{' + field + '}}'));
+  return process.nodes.filter(({ config }) => usesField(config)
+    || config.activation?.field === field
+    || config.triggers?.some(usesField)
+    || config.actions?.some(usesField)
+    || groupUses(config.condition)
+    || config.groups?.some(group => groupUses(group.condition) || group.actions.some(usesField))).map(node => node.title);
+}
+
 export function fieldDependencies(state: HrmState, fieldId: string): string[] {
   const result: string[] = [];
-  function groupUses(group?: ConditionGroup): boolean { return !!group?.children.some(child => child.type === 'group' ? groupUses(child) : child.field === fieldId); }
   function check(process: Automation, prefix: string) {
-    for (const node of process.nodes) {
-      const c = node.config;
-      if (c.activation?.field === fieldId || c.field === fieldId || c.triggers?.some(item => item.field === fieldId) || c.actions?.some(item => item.field === fieldId || item.message?.includes(`{{${fieldId}}}`)) || c.groups?.some(group => groupUses(group.condition) || group.actions.some(action => action.field === fieldId || action.message?.includes(`{{${fieldId}}}`) || action.subject?.includes(`{{${fieldId}}}`))) || groupUses(c.condition) || c.message?.includes(`{{${fieldId}}}`) || c.subject?.includes(`{{${fieldId}}}`)) result.push(`${prefix} / ${process.name} / ${node.title}`);
-    }
+    for (const title of automationFieldNodes(process, fieldId)) result.push(prefix + ' / ' + process.name + ' / ' + title);
   }
   for (const funnel of state.funnels) for (const process of funnel.automations ?? []) { check(process, funnel.title); if (process.published) check(process.published, funnel.title + ' · опубликован'); }
   return [...new Set(result)];

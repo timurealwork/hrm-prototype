@@ -5,10 +5,10 @@ import { publishAutomation } from '../../../../lib/automation/storage.ts';
 import { completeTask, reconcileAutomations, unpackRun } from '../../../../lib/automation/live.ts';
 import { ensureOfficeHiring, OFFICE_HIRING_ID } from '../../../../lib/automation/office-hiring.ts';
 import { startSimulation, stepSimulation } from '../../../../lib/automation/runtime.ts';
-import { assertInvariants, configureField, setField } from '../../../../lib/hrm/commands.ts';
+import { assertInvariants, configureField, setField, snapshotLead } from '../../../../lib/hrm/commands.ts';
 import { processFields, readField } from '../../../../lib/hrm/custom-fields.ts';
 import { demoFieldId } from '../../../../lib/hrm/demo-funnels.ts';
-import { changeFunnelStatus, saveFunnel } from '../../../../lib/hrm/funnels.ts';
+import { changeFunnelStatus, funnelTemplates, saveFunnel, setFunnelTemplate } from '../../../../lib/hrm/funnels.ts';
 import { migrateLegacy, STORAGE_KEY } from '../../../../lib/hrm/migrate.ts';
 import type { FieldType, HrmState } from '../../../../lib/hrm/model.ts';
 import { createSeed } from '../../../../lib/hrm/seed.ts';
@@ -184,8 +184,15 @@ test('готовый процесс найма запускает только �
   ensureOfficeHiring(state);
   const funnel = state.funnels.find(item => item.id === OFFICE_HIRING_ID)!;
   assert.equal(funnel.draft, false);
-  assert.equal(funnel.automations?.length, 7);
+  assert.equal(funnel.automations?.length, 5);
   assert.ok(funnel.automations?.every(process => process.published));
+  assert.equal(funnel.title, 'Найм специалиста');
+  assert.equal(funnel.finalStageId, funnel.id + ':offer');
+  assert.deepEqual(funnel.stages.map(stage => stage.title), [
+    'Новый отклик', 'Скрининг HR', 'Назначение интервью', 'Собеседование', 'Согласование условий', 'Оффер', 'Отказ', 'Архив',
+  ]);
+  assert.ok(funnel.automations?.every(rule => rule.nodes[0].kind === 'lead' && rule.nodes[0].config.activation));
+  assert.equal(funnel.automations?.[0].nodes[0].config.groups?.[0].actions.length, 3);
   const leads = cohort(state, funnel.id);
   assert.ok(leads.length >= 40 && leads.length <= 60);
   for (const stage of funnel.stages.slice(1).filter(stage => !stage.archiveStage)) assert.ok(leads.some(lead => lead.stageId === stage.id), stage.title);
@@ -206,32 +213,49 @@ test('готовый процесс найма запускает только �
   assert.deepEqual(restored, before);
 });
 
-test('в готовом процессе незаполненный ответ на оффер вызывает одно напоминание после перезагрузки', t => {
+test('назначение интервью, решения Да / Нет и оба варианта согласования отрабатывают в сохранённом этапе', () => {
   let state = createSeed();
   ensureOfficeHiring(state);
-  const candidate = cohort(state, OFFICE_HIRING_ID).find(lead => lead.stageId.endsWith(':offer'))!;
-  const task = Object.values(state.tasks!).find(task => task.leadId === candidate.id && task.status === 'open')!;
-  const offerRun = Object.values(state.runs!).find(run => run.leadId === candidate.id && run.automationId.endsWith(':offer'))!;
-  let now = Date.now();
-  t.mock.method(Date, 'now', () => now);
-  const before = structuredClone(state);
-  completeTask(state, task.id);
-  reconcileAutomations(before, state);
-  assert.equal(state.runs![offerRun.id].simulation.pending[0]?.due, now + 10_000);
-  state = reload(state);
-  now += 9999;
-  reconcileAutomations(state, state, false);
-  assert.equal(Object.values(state.notifications!).filter(item => item.leadId === candidate.id && item.title === 'Уточните ответ на оффер').length, 0);
-  now++;
-  reconcileAutomations(state, state, false);
-  reconcileAutomations(state, state, false);
-  assert.equal(Object.values(state.notifications!).filter(item => item.leadId === candidate.id && item.title === 'Уточните ответ на оффер').length, 1);
+  const stage = (name: string) => OFFICE_HIRING_ID + ':' + name;
+  const field = (name: string) => stage('field:' + name);
+  const sample = cohort(state, OFFICE_HIRING_ID);
+  const schedule = sample.find(lead => lead.stageId === stage('schedule'))!;
+  const terms = sample.find(lead => lead.stageId === stage('terms'))!;
+  const interview = sample.find(lead => lead.stageId === stage('interview'))!;
+  function write(id: number, key: string, value: unknown) {
+    const before = structuredClone(state);
+    setField(state, id, key, value);
+    reconcileAutomations(before, state);
+  }
 
-  const withReminder = structuredClone(state);
-  setField(state, candidate.id, `${OFFICE_HIRING_ID}:field:offer`, false);
-  reconcileAutomations(withReminder, state);
-  assert.equal(state.leads[candidate.id].stageId, `${OFFICE_HIRING_ID}:closed`);
-  assert.equal(readField(state, state.leads[candidate.id], `${OFFICE_HIRING_ID}:field:close-reason`), 'Кандидат отклонил оффер');
+  write(schedule.id, demoFieldId('interviewAt'), '');
+  assert.equal(schedule.stageId, stage('schedule'));
+  write(schedule.id, demoFieldId('interviewAt'), '2026-11-23T13:15:00.000Z');
+  assert.equal(schedule.stageId, stage('interview'));
+  assert.equal(schedule.owner, 'Дмитрий Волков');
+  assert.equal(readField(state, schedule, field('outcome')), 'Интервью назначено');
+  write(schedule.id, field('interview'), null);
+  assert.equal(schedule.stageId, stage('interview'));
+  write(schedule.id, field('interview'), false);
+  assert.equal(schedule.stageId, stage('closed'));
+  assert.equal(schedule.rejectionReason, 'Не прошёл собеседование');
+  assert.ok(state.events.some(event => event.attemptId === 'participation-' + schedule.id && event.type === 'stage' && event.text === schedule.rejectionReason));
+
+  write(interview.id, field('interview'), true);
+  assert.equal(interview.stageId, stage('terms'));
+  assert.equal(readField(state, interview, field('outcome')), 'Интервью пройдено');
+  write(interview.id, field('interview'), false);
+  assert.equal(interview.stageId, stage('terms'));
+  write(interview.id, field('terms'), 'review');
+  assert.equal(interview.stageId, stage('terms'));
+  state = reload(state);
+  for (const [id, status] of [[interview.id, 'agreed'], [terms.id, 'exception']] as const) {
+    write(id, field('terms'), status);
+    write(id, field('terms'), status);
+    assert.equal(state.leads[id].stageId, stage('offer'));
+    assert.equal(readField(state, state.leads[id], field('outcome')), 'Условия согласованы');
+    assert.equal(Object.values(state.notifications!).filter(item => item.leadId === id && item.title === 'Можно подготовить оффер').length, 1);
+  }
 });
 
 test('первичная проверка ждёт обе задачи и сохранённое решение HR, затем завершает обе развилки', () => {
@@ -244,7 +268,7 @@ test('первичная проверка ждёт обе задачи и сох
     const run = Object.values(state.runs!).find(run => run.leadId === candidate.id && run.automationId.endsWith(':intake'))!;
     let before = structuredClone(state);
     const approved = index === 0;
-    setField(state, candidate.id, `${OFFICE_HIRING_ID}:field:screening`, approved);
+    if (approved) setField(state, candidate.id, OFFICE_HIRING_ID + ':field:screening', true);
     completeTask(state, tasks[index].id);
     reconcileAutomations(before, state);
     assert.equal(candidate.stageId, `${OFFICE_HIRING_ID}:screening`);
@@ -252,16 +276,23 @@ test('первичная проверка ждёт обе задачи и сох
     before = structuredClone(state);
     completeTask(state, tasks[1 - index].id);
     reconcileAutomations(before, state);
-    assert.equal(candidate.stageId, `${OFFICE_HIRING_ID}:${approved ? 'schedule' : 'closed'}`);
+    if (!approved) {
+      assert.equal(candidate.stageId, OFFICE_HIRING_ID + ':screening');
+      assert.equal(run.simulation.status, 'waiting');
+      before = structuredClone(state);
+      setField(state, candidate.id, OFFICE_HIRING_ID + ':field:screening', false);
+      reconcileAutomations(before, state);
+    }
+    assert.equal(candidate.stageId, OFFICE_HIRING_ID + (approved ? ':schedule' : ':closed'));
     assert.equal(run.simulation.status, 'completed');
     assert.ok(Object.values(state.notifications!).some(item => item.leadId === candidate.id
-      && item.title === (approved ? 'Сообщить о прохождении проверки' : 'Уведомление об отказе')));
+      && item.title === (approved ? 'Кандидат прошёл скрининг' : 'Кандидат не прошёл скрининг')));
     if (approved) {
       before = structuredClone(state);
       setField(state, candidate.id, demoFieldId('interviewAt'), '2026-11-23T13:15:00.000Z');
       reconcileAutomations(before, state);
       assert.equal(candidate.stageId, `${OFFICE_HIRING_ID}:interview`);
-      assert.equal(readField(state, candidate, `${OFFICE_HIRING_ID}:field:outcome`), 'Собеседование назначено');
+      assert.equal(readField(state, candidate, `${OFFICE_HIRING_ID}:field:outcome`), 'Интервью назначено');
     }
   }
 });
@@ -283,4 +314,35 @@ test('отказ требует причину и сохраняет её и д�
 
   const unconfigured = chain(['lead-created', {}], ['stage-transition', { stageId: target.id }], ['end', {}]);
   assert.throws(() => publishAutomation(state, funnel.id, unconfigured, null), /причину отказа/);
+});
+
+test('смена шаблона сохраняет общие поля и архивный снимок и проверяет опубликованные правила и активные запуски', () => {
+  const state = createSeed();
+  const funnel = newFunnel(state);
+  const lead = cohort(state, funnel.id)[0];
+  const primary = funnel.templateId;
+  const alternative = funnelTemplates(state, funnel.programId).find(card => card.id.endsWith(':screening'))!;
+  const passport = demoFieldId('passportDate');
+  configureField(state, funnel.id, demoFieldId('contactTime'), funnel.startStageId, true);
+  lead.snapshot = snapshotLead(state, lead);
+  const previous = structuredClone(state.candidates[lead.candidateId].values);
+  const waiting = chain(['lead-created', {}], ['wait-field', { field: passport, fieldWaitMode: 'changed' }], ['end', {}]);
+  const published = publishAutomation(state, funnel.id, waiting, null);
+  assert.throws(() => setFunnelTemplate(state, funnel.id, alternative.id), new RegExp(published.name));
+  const before = structuredClone(state);
+  changeFunnelStatus(funnel, 'active');
+  reconcileAutomations(before, state);
+  assert.ok(Object.values(state.runs!).some(run => run.automationId === waiting.id && run.simulation.status === 'waiting'));
+  funnel.automations = [];
+  assert.throws(() => setFunnelTemplate(state, funnel.id, alternative.id), new RegExp(published.name));
+  state.runs = {};
+  setFunnelTemplate(state, funnel.id, alternative.id);
+  assert.equal(funnel.templateId, alternative.id);
+  assert.ok(!processFields(state, funnel.id).some(field => field.value === passport));
+  assert.deepEqual(state.candidates[lead.candidateId].values, previous);
+  assert.ok(lead.snapshot.groups?.some(group => group.fieldIds.includes(passport)));
+  assert.equal(funnel.bindings.find(binding => binding.fieldId === demoFieldId('contactTime'))?.required, true);
+  setFunnelTemplate(state, funnel.id, primary);
+  assert.ok(processFields(state, funnel.id).some(field => field.value === passport));
+  assert.deepEqual(state.candidates[lead.candidateId].values, previous);
 });

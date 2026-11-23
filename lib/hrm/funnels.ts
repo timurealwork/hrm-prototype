@@ -1,10 +1,12 @@
 import type { FunnelConfig, HrmState } from './model.ts';
 import { cloneAutomation } from '../automation/clone.ts';
 import { isEmploymentFunnel } from './funnel-kind.ts';
+import { candidateTemplateGroups, funnelFieldBindings } from './compat.ts';
+import { automationFieldNodes, processFields } from './custom-fields.ts';
 import { HRM_PROGRAMS } from './programs.ts';
 import { ensureProgramFunnels, programFunnelConfigs } from './seed.ts';
 import { createStageGraph } from './stage-transitions.ts';
-import { demoCandidateTemplate, demoCandidateTemplateId, ensureDemoCandidateTemplate, populateFunnel } from './demo-funnels.ts';
+import { demoCandidateTemplate, demoCandidateTemplateId, ensureDemoCandidateTemplate, populateFunnel, screeningCandidateTemplate } from './demo-funnels.ts';
 
 export const funnelStatuses = { draft: 'Черновик', active: 'Активная', archived: 'Архивная' } as const;
 export type FunnelStatus = keyof typeof funnelStatuses;
@@ -19,11 +21,56 @@ export function funnelCatalog(state: HrmState) {
     state.funnels.some(funnel => funnel.programId === id) ? [] : programFunnelConfigs(state, id))];
 }
 
-export type FunnelDetails = { title: string; description: string; status?: FunnelStatus; templateId?: string };
+export type FunnelDetails = { title: string; description: string; status?: FunnelStatus };
 
 export function funnelTemplates(state: HrmState, programId: string) {
   const templates = state.templates.filter(card => card.programId === programId);
-  return templates.some(card => card.id === demoCandidateTemplateId(programId)) ? templates : [...templates, demoCandidateTemplate(programId)];
+  const defaults = [demoCandidateTemplate(programId)];
+  if (HRM_PROGRAMS.some(program => program.id === programId && program.demo)) defaults.push(screeningCandidateTemplate(programId));
+  return [...templates, ...defaults.filter(option => !templates.some(card => card.id === option.id))];
+}
+
+export function setFunnelTemplate(state: HrmState, funnelId: string, templateId: string) {
+  const current = state.funnels.find(funnel => funnel.id === funnelId);
+  if (!current || current.archived) throw new Error('Воронка недоступна для редактирования.');
+  if (current.templateId === templateId) return;
+  if (!funnelTemplates(state, current.programId).some(card => card.id === templateId)) {
+    throw new Error('Выберите шаблон карточки из выбранного процесса.');
+  }
+
+  const next: FunnelConfig = { ...current, templateId };
+  const preview = { ...state, templates: [...state.templates], definitions: { ...state.definitions },
+    funnels: state.funnels.map(funnel => funnel.id === funnelId ? next : funnel) };
+  const standard = demoCandidateTemplateId(current.programId);
+  if (templateId === standard || templateId === standard + ':screening') {
+    ensureDemoCandidateTemplate(preview, current.programId);
+    if (!preview.templates.some(card => card.id === templateId)) preview.templates.push(screeningCandidateTemplate(current.programId));
+  }
+  const oldTemplateFields = new Set(candidateTemplateGroups(state, current).flatMap(group => group.fieldIds));
+  const nextTemplateFields = new Set(candidateTemplateGroups(preview, next).flatMap(group => group.fieldIds));
+  next.bindings = current.bindings.filter(binding => !oldTemplateFields.has(binding.fieldId)
+    || nextTemplateFields.has(binding.fieldId) || state.definitions[binding.fieldId]?.source === 'custom');
+
+  const available = new Set(processFields(preview, funnelId).map(field => field.value));
+  const nextBindings = new Set(funnelFieldBindings(preview, next).filter(binding => binding.enabled).map(binding => binding.fieldId));
+  const removed = processFields(state, funnelId).filter(field => !available.has(field.value)
+    || field.definition && oldTemplateFields.has(field.definition.id) && !nextBindings.has(field.definition.id));
+  const published = (current.automations ?? []).flatMap(rule => rule.published ? [rule.published] : []);
+  const active = Object.values(state.runs ?? {}).flatMap(run => run.funnelId === funnelId
+    && (run.simulation.status === 'running' || run.simulation.status === 'waiting') ? [run.simulation.process] : []);
+  const conflicts = new Set<string>();
+  const inUse = [...published, ...active];
+  for (const field of removed) {
+    const aliases = [field.value, field.definition?.id].filter((alias): alias is string => !!alias);
+    for (const rule of inUse) {
+      if (aliases.some(alias => automationFieldNodes(rule, alias).length)) conflicts.add('«' + field.label + '» — «' + rule.name + '»');
+    }
+  }
+  if (conflicts.size) throw new Error('Смена шаблона уберёт поля из действующих правил: ' + [...conflicts].join('; '));
+
+  state.definitions = preview.definitions;
+  state.templates = preview.templates;
+  Object.assign(current, { templateId, bindings: next.bindings, updatedAt: new Date().toISOString() });
 }
 
 export function changeFunnelStatus(funnel: FunnelConfig, status: FunnelStatus) {
@@ -53,19 +100,14 @@ export function saveFunnel(state: HrmState, details: FunnelDetails, programId: s
   if (!HRM_PROGRAMS.some(program => program.id === programId)) throw new Error('Выберите доступный процесс.');
   const title = details.title.trim();
   const updatedAt = new Date().toISOString();
-  const availableTemplates = funnelTemplates(state, programId);
   const current = id ? funnelCatalog(state).find(item => item.id === id) : undefined;
-  const demoTemplate = demoCandidateTemplateId(programId);
-  const templateId = details.templateId ?? current?.templateId ?? demoTemplate;
-  if (!availableTemplates.some(card => card.id === templateId)
-    && !(current?.templateId === templateId && (details.templateId === undefined || current.programId === programId))) {
-    throw new Error('Выберите шаблон карточки из выбранного процесса.');
-  }
+  const templateId = current?.templateId
+    ?? state.templates.find(card => card.programId === programId && card.active)?.id
+    ?? demoCandidateTemplateId(programId);
   if (id) {
     const funnel = current;
     if (!funnel) throw new Error('Воронка не найдена.');
     ensureProgramFunnels(state, funnel.programId);
-    if (templateId === demoTemplate) ensureDemoCandidateTemplate(state, programId);
     const saved = state.funnels.find(item => item.id === id)!;
     if (details.status) changeFunnelStatus(saved, details.status);
     // Moving the funnel keeps its stable references, including the employment-specific behavior.

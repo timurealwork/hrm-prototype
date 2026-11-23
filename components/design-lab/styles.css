@@ -13,9 +13,6 @@
 .alabuga-lab .lab-actions > :first-child { margin-inline-end: auto; }
 .alabuga-lab .lab-create-actions { display: flex; justify-content: flex-end; width: 100%; }
 .alabuga-lab .lab-funnel-description { min-height: 160px; }
-.alabuga-lab .lab-funnel-details-selects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
-.alabuga-lab .lab-funnel-details-selects > :only-child { grid-column: 1 / -1; }
-@media (max-width: 600px) { .alabuga-lab .lab-funnel-details-selects { grid-template-columns: 1fr; } }
 .alabuga-lab .lab-condition { display: flex; flex-direction: column; gap: 16px; padding: 16px; border: 1px solid var(--border-basic-generic, currentColor); border-radius: 16px; }
 .alabuga-lab .lab-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; width: 100%; }
 .alabuga-lab .lab-select { width: 230px; max-width: 100%; }
@@ -414,6 +411,11 @@
 /* MVP process surfaces are compositions of the installed Alabuga kit. */
 .lab-stack { display: flex; flex-direction: column; gap: var(--generic-spacing-5); }
 .lab-field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: var(--generic-spacing-5); }
+.lab-compact-form .lab-field-grid:has(input), .lab-compact-form .lab-datetime-row,
+.alabuga-lab .lab-preset-modal .lab-filter-condition-header, .alabuga-lab .lab-preset-modal .lab-filter-condition-values {
+  grid-template-columns: minmax(0, 1fr);
+}
+.lab-field-error { color: var(--text-danger-heavy); margin: 0; }
 .lab-datetime-row { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem; gap: var(--generic-spacing-5); align-items: start; }
 .lab-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--generic-spacing-3); }
 .lab-task { display: flex; flex-direction: column; gap: var(--generic-spacing-3); }

@@ -13,7 +13,7 @@ export const HRM_PROGRAMS: HrmProgram[] = [
   { id: 'p-alabuga', title: 'Алабуга Старт' },
   { id: 'p-profnabor', title: 'Профнабор' },
   { id: 'demo-mass-recruiting', title: 'Демо: массовый подбор', demo: true },
-  { id: 'demo-office-recruiting', title: 'Демо: офисный найм', demo: true },
+  { id: 'demo-office-recruiting', title: 'Демо процесс', demo: true },
   { id: 'demo-intern-recruiting', title: 'Демо: стажировка', demo: true },
 ];
 

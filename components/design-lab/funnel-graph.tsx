@@ -546,9 +546,6 @@ export function FunnelGraph({ draft, leadCounts, onChange, onAddStage, onInsertS
                   </Chips>
                 ))}
               </div>
-              {selectedStage.archiveStage && <Text variant={TextVariant.B3} shade={TextShade.Secondary}>
-                Лида можно перевести сюда с любого этапа через смену статуса.
-              </Text>}
             </section>
             <section className="fe-inspector-section">
               <Text as="h3" variant={TextVariant.H4} weight={TextWeight.Medium} shade={TextShade.Primary}>Цвет этапа</Text>

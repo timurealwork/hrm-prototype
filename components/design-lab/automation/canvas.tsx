@@ -106,11 +106,11 @@ type FlowNode = Node<
 >;
 const branchingKinds = new Set<BlockKind>(['condition', 'approval', 'switch', 'parallel-split']);
 
-/** One output on ordinary nodes. Branching keeps its routes, but not the «Иначе» port. */
+/** Branching nodes keep their named routes. Show «Иначе» only when it is the sole output. */
 function shownOutputs(node: AutomationNode) {
   const all = ports(node);
   const withoutElse = all.filter(port => port.id !== 'default' && outputBranch(node, port.id) !== 'default' && port.title !== 'Иначе');
-  if (branchingKinds.has(node.kind)) return withoutElse.length ? withoutElse : all.slice(0, 1);
+  if (branchingKinds.has(node.kind) || node.kind === 'lead' && withoutElse.length > 1) return withoutElse.length ? withoutElse : all.slice(0, 1);
   return (withoutElse.length ? withoutElse : all).slice(0, 1);
 }
 
