@@ -13,7 +13,8 @@ export type HrmNotification = { id: string; leadId: number; runId: string; nodeI
 export type ProcessRun = { id: string; leadId: number; funnelId: string; automationId: string; createdAt: string; simulation: Omit<Simulation, 'fired'> & { fired: string[] } };
 export type FieldValue = { value: unknown; confirmed?: boolean; origin?: string; previous?: { value: unknown; confirmed?: boolean; origin?: string; date: string }[] };
 export type Candidate = { id: number; accountId?: string; mergedInto?: number; values: Record<string, FieldValue> };
-export type LeadRecord = { id: number; candidateId: number; funnelId: string; stageId: string; owner: string; created: string; lastActivity?: string; active: boolean; archived: boolean; technical: boolean; previous: string; reason: string; closureReason?: 'transferred'; closedAt?: string; transferredToLeadId?: number; values: Record<string, FieldValue>; snapshot?: { candidateValues?: Record<string, FieldValue>; definitions: FieldDefinition[]; bindings: FieldBinding[] } };
+export type CardFieldGroup = { title: string; fieldIds: string[] };
+export type LeadRecord = { id: number; candidateId: number; funnelId: string; stageId: string; owner: string; created: string; lastActivity?: string; active: boolean; archived: boolean; technical: boolean; previous: string; reason: string; closureReason?: 'transferred'; closedAt?: string; transferredToLeadId?: number; values: Record<string, FieldValue>; automationOnActivation?: true; snapshot?: { candidateValues?: Record<string, FieldValue>; definitions: FieldDefinition[]; bindings: FieldBinding[]; groups?: CardFieldGroup[]; stageOrder?: Record<string, number> } };
 export type StageDefinition = { id: string; title: string; order: number; transferEntry?: boolean; color?: string; archiveStage?: boolean };
 export type ProcessNode = { id: string; kind: 'stage'; stageId: string; x: number; y: number };
 export type ProcessEdge = { id: string; source: string; target: string; title: string };
@@ -40,6 +41,7 @@ export type HrmState = {
   templates: Card[]; trash: { card: Card; deletedAt: string }[]; connections: Record<string, string[]>; processWarnings: Record<string, Record<string, string>>;
   views: Record<string, string>; decisions: Record<string, MatchDecision>; operations: Record<string, MergeOperation>;
   mergeDrafts?: Record<string, MergeSelectionDraft>;
+  demoCandidatePools?: Record<string, number[]>;
   kanbanOrder?: Record<string, number[]>;
   runs?: Record<string, ProcessRun>;
   tasks?: Record<string, HrmTask>;

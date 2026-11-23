@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, Color, DatePicker, FieldHint, FieldWrapper, Input, InputFiles, InputNumber, InputPhone, MultiSelect, Select, Size, Text, TextArea, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import type { FieldDefinition, HrmState, MoneyValue, StoredFile } from '@/lib/hrm/model';
+import type { Education } from '@/app/proto/lidy/crud-lidov/employment';
 import { fieldOptions, formatFieldValue, present } from '@/lib/hrm/custom-fields';
 import { DEFAULT_ACCEPT, readFile, saveFile, validateUpload } from '@/lib/hrm/files';
 import { owners } from '@/app/proto/lidy/crud-lidov/data';
@@ -12,33 +13,52 @@ export function employeeOptions(state?: HrmState) {
   return [...new Set([HRM_USER.fullName, ...owners, ...Object.values(state?.leads ?? {}).map(lead => lead.owner)].filter(Boolean))].map(value => ({ value, label: value }));
 }
 function calendarDay(date: Date) { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; }
-function moscowParts(value: string) {
+function moscowParts(value: string, withSeconds: boolean) {
   if (!value || !Number.isFinite(Date.parse(value))) return ['', ''];
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(value)).map(item => [item.type, item.value]));
-  return [`${parts.year}-${parts.month}-${parts.day}`, `${parts.hour}:${parts.minute}`];
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(value)).map(item => [item.type, item.value]));
+  return [`${parts.year}-${parts.month}-${parts.day}`, withSeconds ? `${parts.hour}:${parts.minute}:${parts.second}` : `${parts.hour}:${parts.minute}`];
 }
-function maskTime(raw: string) {
-  const digits = raw.replace(/\D/g, '').slice(0, 4);
-  return digits.length > 2 ? `${digits.slice(0, 2)}:${digits.slice(2)}` : digits;
+function maskTime(raw: string, withSeconds: boolean) {
+  return (raw.replace(/\D/g, '').slice(0, withSeconds ? 6 : 4).match(/.{1,2}/g) ?? []).join(':');
 }
-function validTime(value: string) {
-  return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+function validTime(value: string, withSeconds: boolean) {
+  return (withSeconds ? /^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/ : /^([01]\d|2[0-3]):[0-5]\d$/).test(value);
 }
-function TimeField({ label, value, onChange, disabled, size }: { label: string; value: string; onChange: (value: string) => void; disabled?: boolean; size?: Size }) {
+function TimeField({ label, value, onChange, disabled, size, withSeconds = false }: { label: string; value: string; onChange: (value: string) => void; disabled?: boolean; size?: Size; withSeconds?: boolean }) {
   const [text, setText] = useState(value);
   useEffect(() => { setText(value); }, [value]);
-  return <Input size={size} label={label} disabled={disabled} placeholder="ЧЧ:ММ" inputMode="numeric" value={text} onChange={event => {
-    const shown = maskTime(event.target.value);
+  return <Input size={size} label={label} disabled={disabled} placeholder={withSeconds ? 'ЧЧ:ММ:СС' : 'ЧЧ:ММ'} inputMode="numeric" value={text} onChange={event => {
+    const shown = maskTime(event.target.value, withSeconds);
     setText(shown);
-    if (validTime(shown)) onChange(shown);
+    if (validTime(shown, withSeconds)) onChange(shown);
     else if (!shown) onChange('');
-  }} onBlur={() => { if (!validTime(text)) setText(value); }} />;
+  }} onBlur={() => { if (!validTime(text, withSeconds)) setText(value); }} />;
 }
-export function DateTimeField({ label, value, onChange, disabled, size }: { label: string; value?: string; onChange: (value: string) => void; disabled?: boolean; size?: Size }) {
-  const [day, time] = moscowParts(value ?? '');
+export function DateTimeField({ label, value, onChange, disabled, size, withSeconds = false }: { label: string; value?: string; onChange: (value: string) => void; disabled?: boolean; size?: Size; withSeconds?: boolean }) {
+  const [day, time] = moscowParts(value ?? '', withSeconds);
   const [partial, setPartial] = useState({ day, time });
-  function change(date: string, clock: string) { setPartial({ day: date, time: clock }); if (date && clock) onChange(new Date(`${date}T${clock}:00+03:00`).toISOString()); else onChange(''); }
-  return <div className="lab-datetime-row"><DatePicker size={size} label={label} value={day || partial.day} format="yyyy-MM-dd" disabled={disabled} onChangeDate={date => change(date ? calendarDay(date) : '', time || partial.time)} onClear={() => change('', '')} /><TimeField size={size} label="Время" value={time || partial.time} disabled={disabled} onChange={next => change(day || partial.day, next)} /></div>;
+  function change(date: string, clock: string) {
+    setPartial({ day: date, time: clock });
+    onChange(date && clock ? new Date(`${date}T${clock}${withSeconds ? '' : ':00'}+03:00`).toISOString() : '');
+  }
+  return <div className="lab-datetime-row"><DatePicker size={size} label={label} value={day || partial.day} format="yyyy-MM-dd" disabled={disabled} onChangeDate={date => change(date ? calendarDay(date) : '', time || partial.time)} onClear={() => change('', '')} /><TimeField size={size} label={withSeconds ? 'Время (ЧЧ:ММ:СС)' : 'Время'} withSeconds={withSeconds} value={time || partial.time} disabled={disabled} onChange={next => change(day || partial.day, next)} /></div>;
+}
+
+function maskedNumber(raw: string, mask: string) {
+  const prefix = mask.split('X', 1)[0];
+  const prefixDigits = prefix.replace(/\D/g, '');
+  const rawDigits = raw.replace(/\D/g, '');
+  const placeholders = mask.match(/X/g)?.length ?? 0;
+  const includesPrefix = raw.startsWith(prefix) || rawDigits.length > placeholders && rawDigits.startsWith(prefixDigits);
+  const digits = includesPrefix ? rawDigits.slice(prefixDigits.length) : rawDigits;
+  if (!digits.length) return '';
+  let index = 0;
+  let result = prefix;
+  for (const character of mask.slice(prefix.length)) {
+    if (index === digits.length) break;
+    result += character === 'X' ? digits[index++] : character;
+  }
+  return result;
 }
 function inlineMarkdown(text: string): ReactNode[] {
   return text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/g).map((piece, index) => {
@@ -76,6 +96,23 @@ export function FieldValueEditor({ definition: def, value, onChange, disabled = 
   if (def.type === 'datetime') return <DateTimeField size={size} label={caption} value={string} disabled={disabled} onChange={next => onChange(next || null)} />;
   if (def.type === 'employee') return frame(<Select {...props} value={string || null} options={employeeOptions(state)} clearable onValueChange={onChange} />);
   if (def.type === 'entity') return frame(<Select {...props} value={value == null ? null : String(value)} options={Object.values(state?.candidates ?? {}).filter(candidate => !candidate.mergedInto).map(candidate => ({ value: String(candidate.id), label: String(candidate.values['system:name']?.value ?? 'Кандидат') + ` · ${candidate.id}` }))} clearable onValueChange={next => onChange(next == null ? null : Number(next))} />);
+  if (def.type === 'masked' && def.mask) return frame(<Input {...props} inputMode="numeric" placeholder={def.mask.replaceAll('X', '_')} value={string}
+    onChange={event => onChange(maskedNumber(event.target.value, def.mask!))} />);
+  if (def.type === 'repeat') {
+    const entries = Array.isArray(value) ? value as Education[] : [];
+    return frame(<div className="lab-stack">
+      {!externalLabel && <Text weight="bold">{caption}</Text>}
+      {entries.map((item, index) => <div className="lab-actions" key={item.id}>
+        <Select size={size} label={`Документ об образовании ${index + 1}`} value={item.kind || null}
+          disabled={disabled} options={fieldOptions(def)} onValueChange={kind => onChange(entries.map(entry => entry.id === item.id ? { ...entry, kind: kind ?? '' } : entry))} />
+        {!disabled && <Button size={Size.Xs} type={Type.Flat} color={Color.Danger}
+          onClick={() => onChange(entries.filter(entry => entry.id !== item.id))}>Удалить</Button>}
+      </div>)}
+      {!disabled && <Button size={size} type={Type.Flat} color={Color.Secondary}
+        onClick={() => onChange([...entries, { id: crypto.randomUUID(), kind: '' }])}>Добавить документ</Button>}
+      {error && <FieldHint size={size} error>{error}</FieldHint>}
+    </div>);
+  }
   if (def.type === 'file') {
     const files: StoredFile[] = Array.isArray(value) ? value : value && typeof value === 'object' ? [value as StoredFile] : [];
     return frame(<div className="lab-stack"><InputFiles {...props} value={null} multiple={def.multiple} maxFiles={def.multiple ? 10 : 1} accept={def.settings?.accept || DEFAULT_ACCEPT} maxSize={def.settings?.maxSize ?? 10 * 1024 * 1024} isLoading={busy} onValidationError={issue => setUploadError(issue.message ?? 'Файл не прошёл проверку.')} onChange={async selected => {

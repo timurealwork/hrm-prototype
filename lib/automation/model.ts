@@ -86,6 +86,7 @@ export type BlockConfig = {
   condition?: ConditionGroup;
   cases?: { id: string; value: string; title: string }[];
   waitMode?: 'duration' | 'date' | 'condition' | 'event';
+  durationSeconds?: number;
   minutes?: number;
   scheduledAt?: string;
   joinId?: string;
@@ -152,6 +153,19 @@ export const eventOptions: { value: EventKind; label: string }[] = [
   { value: 'field-filled', label: 'Поле заполнено' },
   { value: 'time', label: 'Наступило время' },
 ];
+
+export function waitDurationSeconds(config: Pick<BlockConfig, 'durationSeconds' | 'minutes'>) {
+  return config.durationSeconds ?? (config.minutes === undefined ? undefined : config.minutes * 60);
+}
+
+export function formatWaitDuration(config: Pick<BlockConfig, 'durationSeconds' | 'minutes'>) {
+  const duration = waitDurationSeconds(config);
+  if (!duration) return '0 сек.';
+  const hours = Math.floor(duration / 3600);
+  const minutes = Math.floor(duration % 3600 / 60);
+  const seconds = duration % 60;
+  return [hours ? `${hours} ч` : '', minutes ? `${minutes} мин.` : '', seconds ? `${seconds} сек.` : ''].filter(Boolean).join(' ');
+}
 export type ProcessField = { value: string; label: string; type: FieldType | 'stage'; definition?: FieldDefinition };
 export const fields: ProcessField[] = [
   { value: 'name', label: 'ФИО', type: 'text' },

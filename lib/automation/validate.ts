@@ -10,6 +10,7 @@ import {
   defaultOutputPorts,
   hasOutputBranches,
   outputBranch,
+  waitDurationSeconds,
   type Automation,
   type BlockKind,
   type BlockConfig,
@@ -296,7 +297,10 @@ function configIssues(
       if (config.field === 'stage' && !stageIds.includes(config.value ?? ''))
         fail('выберите существующий этап.');
       const definition = processFields.find(field => field.value === config.field)?.definition;
-      if (definition?.source === 'custom') { const error = validateFieldValue(definition, config.typedValue ?? config.value, false); if (error) fail(error); }
+      if (definition && (config.typedValue !== undefined || definition.source === 'custom')) {
+        const error = validateFieldValue(definition, config.typedValue !== undefined ? config.typedValue : config.value, false);
+        if (error) fail(error);
+      }
     }
     if (config.action === 'assign-owner' && !config.owner?.trim()) fail('укажите ответственного.');
     if (['task', 'notify'].includes(config.action ?? '') && !config.message?.trim() && !config.subject?.trim())
@@ -323,8 +327,12 @@ function configIssues(
     if (!['duration', 'date', 'condition', 'event'].includes(config.waitMode ?? '')) fail('выберите режим ожидания.');
     if (config.waitMode === 'date' && !Number.isFinite(Date.parse(config.scheduledAt ?? ''))) fail('укажите дату ожидания.');
     if (config.waitMode === 'condition') for (const message of config.condition ? validateConditions(config.condition, 0, processFields, stageIds) : ['Настройте условие ожидания.']) fail(message);
-    if (config.waitMode === 'duration' && (!Number.isFinite(config.minutes) || config.minutes! <= 0))
-      fail('укажите положительное число минут.');
+    if (config.waitMode === 'duration') {
+      const duration = waitDurationSeconds(config);
+      if (duration === undefined || !Number.isFinite(duration) || duration <= 0
+        || config.durationSeconds !== undefined && !Number.isSafeInteger(duration))
+        fail('укажите положительную длительность ожидания.');
+    }
     if (config.waitMode === 'event' && !config.event) fail('выберите ожидаемое событие.');
   }
   if (kind === 'approval' && (!config.owner?.trim() || !config.message?.trim()))

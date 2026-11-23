@@ -21,6 +21,7 @@ import {
   inputPorts,
   defaultOutputPorts,
   hasOutputBranches,
+  waitDurationSeconds,
   type Automation,
   type AutomationNode,
   type BlockConfig,
@@ -35,6 +36,21 @@ import { describeFieldValue, fieldWaitDescription } from '@/lib/automation/field
 import { clearActionKindSelection, clearSetFieldSelection } from '@/lib/automation/workspace-ui';
 
 const conditionHelp = 'Условие проверяет значение в момент выполнения. Если нужно дождаться решения в карточке, добавьте перед ним «Ожидать заполнения поля».';
+
+function WaitDurationEditor({ config, onChange }: { config: BlockConfig; onChange: (seconds: number) => void }) {
+  const duration = Math.max(0, Math.round(waitDurationSeconds(config) ?? 0));
+  const amount = [Math.floor(duration / 3600), Math.floor(duration % 3600 / 60), duration % 60];
+  const units = [3600, 60, 1];
+  return <div className="bp-stack">
+    {['Часы', 'Минуты', 'Секунды'].map((label, index) => <EditorNumber key={label} label={label}
+      min={0} max={index === 0 ? undefined : 59} step={1} value={amount[index]}
+      onChange={value => {
+        const next = Math.max(0, Math.floor(value ?? 0));
+        const normalized = index === 0 ? next : Math.min(59, next);
+        onChange(duration + (normalized - amount[index]) * units[index]);
+      }} />)}
+  </div>;
+}
 
 export function NodeProperties({
   funnelId,
@@ -372,7 +388,7 @@ export function NodeProperties({
                 ]}
                 onChange={(mode) => patch({ waitMode: mode as BlockConfig['waitMode'], ...(mode === 'condition' && !config.condition ? { condition: newGroup() } : {}) })}
               />
-              {config.waitMode === 'date' ? <DateTimeField size={Size.Sm} label="Продолжить в" value={config.scheduledAt} onChange={scheduledAt => patch({ scheduledAt })} /> : config.waitMode === 'condition' ? <ConditionEditor appearance="cards" group={config.condition ?? newGroup()} processFields={processFields} stages={stages} onChange={condition => patch({ condition })} /> : config.waitMode === 'event' ? (
+              {config.waitMode === 'date' ? <DateTimeField size={Size.Sm} label="Продолжить в" withSeconds value={config.scheduledAt} onChange={scheduledAt => patch({ scheduledAt })} /> : config.waitMode === 'condition' ? <ConditionEditor appearance="cards" group={config.condition ?? newGroup()} processFields={processFields} stages={stages} onChange={condition => patch({ condition })} /> : config.waitMode === 'event' ? (
                 <EditorChoice
                   label="Событие"
                   value={config.event ?? ''}
@@ -380,12 +396,7 @@ export function NodeProperties({
                   onChange={(event) => patch({ event: event as BlockConfig['event'] })}
                 />
               ) : (
-                <EditorNumber
-                  label="Длительность, минуты"
-                  min={1}
-                  value={config.minutes}
-                  onChange={(minutes) => patch({ minutes })}
-                />
+                <WaitDurationEditor config={config} onChange={durationSeconds => patch({ durationSeconds, minutes: undefined })} />
               )}
             </section>
           )}

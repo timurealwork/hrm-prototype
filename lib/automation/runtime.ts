@@ -6,6 +6,8 @@ import {
   operators,
   executionKind,
   outputBranch,
+  formatWaitDuration,
+  waitDurationSeconds,
   type BlockConfig,
   type Automation,
   type AutomationEdge,
@@ -525,13 +527,13 @@ export function stepSimulation(previous: Simulation, stageModel?: StageModel): S
           nodeId: node.id,
           token,
           kind: kind === 'date' ? 'duration' : kind as Pending['kind'],
-          due: kind === 'date' ? Date.parse(node.config.scheduledAt!) : kind === 'duration' ? run.clock + node.config.minutes! * 60000 : undefined,
+          due: kind === 'date' ? Date.parse(node.config.scheduledAt!) : kind === 'duration' ? run.clock + waitDurationSeconds(node.config)! * 1000 : undefined,
           event: node.config.event,
           message:
             node.kind === 'approval'
               ? `${node.config.owner} — ${node.config.message}`
-              : kind === 'date' ? `Ожидание до ${new Date(node.config.scheduledAt!).toLocaleString('ru-RU')}` : kind === 'duration'
-                ? `Ожидание ${node.config.minutes} мин.`
+              : kind === 'date' ? `Ожидание до ${new Date(node.config.scheduledAt!).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' })}` : kind === 'duration'
+                ? `Ожидание ${formatWaitDuration(node.config)}`
                 : `Ожидание события «${eventOptions.find((option) => option.value === node.config.event)?.label}»`,
         });
         selected = [];
@@ -582,7 +584,7 @@ export function resumePending(
     pending.kind === 'approval'
       ? `Решение — ${decision === 'approved' ? 'Согласовано' : 'Отклонено'}`
       : pending.kind === 'task' ? 'Задача завершена.' : pending.kind === 'duration'
-        ? 'Виртуальное время перемотано. Ожидание завершено.'
+        ? 'Время ожидания истекло. Продолжаем выполнение.'
         : `Тестовое событие «${eventOptions.find((option) => option.value === pending.event)?.label}» получено.`,
   );
   status(run);

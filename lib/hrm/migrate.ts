@@ -7,12 +7,13 @@ import { DEFAULT_PROGRAM_ID, HRM_PROGRAMS } from './programs.ts';
 import type { TemplateState } from '../../app/proto/kartochka-kandidata/vybor-protsessov-1s/data.ts';
 import type { HrmState } from './model.ts';
 import type { Card } from '../../app/proto/kartochka-kandidata/crud-kartochki-kandidata/hr/data.ts';
+import { unpackWorkspace } from './storage.ts';
 export const STORAGE_KEY = 'hrm:workspace:v1';
 export const LEGACY_KEYS = ['hrm:t39:kk:v3', 'hrm:t58:biblioteka:v1', 'hrm:t58:processes:v1'] as const;
 export function migrateLegacy(read: (key: string) => string | null): HrmState {
   const saved = read(STORAGE_KEY);
   if (saved) {
-    const state = JSON.parse(saved) as HrmState;
+    const state = unpackWorkspace(saved);
     if (state.version !== 1 || !state.candidates || !state.leads || !state.definitions || !state.funnels || !state.templates) throw new Error('Не удалось прочитать сохранённые данные. Исходные данные в браузере сохранены.');
     enrichMatchDemo(state);
     importMainState(state, read, true);

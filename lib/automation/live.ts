@@ -1,7 +1,6 @@
 import type { HrmState, LeadRecord, ProcessRun } from '../hrm/model.ts';
-import { initializeCustomDefaults, processFields, readField, formatFieldValue, present, validateFieldValue } from '../hrm/custom-fields.ts';
-import { importProjection, setField } from '../hrm/commands.ts';
-import { projectLead } from '../hrm/selectors.ts';
+import { initializeCustomDefaults, processFields, readField, formatFieldValue, present } from '../hrm/custom-fields.ts';
+import { setField } from '../hrm/commands.ts';
 import { applyLeadAction } from '../../components/design-lab/lead-model.ts';
 import { entryNodes, executionKind, type Automation, type ProcessField, type SimulationEvent, type TestLead } from './model.ts';
 import { resumePending, startSimulation, stepSimulation, updateSimulationField, updateSimulationStage, type RuntimeEffect, type Simulation } from './runtime.ts';
@@ -23,32 +22,57 @@ function requiredFields(state: HrmState, funnel: HrmState['funnels'][number]) {
     return { field: definition?.source === 'custom' ? fieldId : definition?.key ?? fieldId, fromStageId };
   });
 }
-function leadContext(state: HrmState, lead: LeadRecord): TestLead {
-  return { id: String(lead.id), name: String(readField(state, lead, 'name') ?? ''), stageId: lead.stageId,
-    fields: Object.fromEntries(processFields(state, lead.funnelId).map(field => [field.value, readField(state, lead, field.value)])), tasks: [], notifications: [] };
+function fieldValue(state: HrmState, lead: LeadRecord, field: ProcessField) {
+  return readField(state, lead, field.definition?.id ?? field.value);
 }
-export function domainChanges(before: HrmState, after: HrmState, origin: Pick<SimulationEvent, 'source' | 'sourceRunId' | 'sourceNodeId'> = { source: 'manual' }): { leadId: number; event: SimulationEvent }[] {
-  const result: { leadId: number; event: SimulationEvent }[] = [];
+function leadContext(state: HrmState, lead: LeadRecord, fields = processFields(state, lead.funnelId)): TestLead {
+  return { id: String(lead.id), name: String(readField(state, lead, 'name') ?? ''), stageId: lead.stageId,
+    fields: Object.fromEntries(fields.map(field => [field.value, fieldValue(state, lead, field)])), tasks: [], notifications: [] };
+}
+type EventOrigin = Pick<SimulationEvent, 'source' | 'sourceRunId' | 'sourceNodeId'>;
+type DomainChange = { leadId: number; event: SimulationEvent };
+
+function observeLead(state: HrmState, lead: LeadRecord, fields: ProcessField[]) {
+  return { active: lead.active, stageId: lead.stageId,
+    fields: Object.fromEntries(fields.map(field => [field.value, fieldValue(state, lead, field)])) };
+}
+
+function created(leadId: number, at: string, origin: EventOrigin): DomainChange {
+  return { leadId, event: { kind: 'lead-created', field: '', at, ...origin } };
+}
+
+function compareLead(
+  state: HrmState, lead: LeadRecord, before: ReturnType<typeof observeLead>, fields: ProcessField[], at: string, origin: EventOrigin,
+): DomainChange[] {
+  const result: DomainChange[] = [];
+  if (!lead.active || lead.technical) return result;
+  if (lead.stageId && before.stageId !== lead.stageId) result.push({ leadId: lead.id, event: { kind: 'stage-changed', field: 'stage', at, fromStageId: before.stageId, toStageId: lead.stageId, ...origin } });
+  if (!before.active) return result;
+  for (const field of fields) {
+    if (field.value === 'stage') continue;
+    const oldValue = before.fields[field.value], newValue = fieldValue(state, lead, field);
+    if (sameFieldValue(oldValue, newValue, field)) continue;
+    const delta = { field: field.value, at, oldValue: structuredClone(oldValue), newValue: structuredClone(newValue), ...origin };
+    result.push({ leadId: lead.id, event: { kind: 'field-changed', ...delta } });
+    if (present(newValue)) result.push({ leadId: lead.id, event: { kind: 'field-filled', ...delta } });
+  }
+  return result;
+}
+
+export function domainChanges(before: HrmState, after: HrmState, origin: EventOrigin = { source: 'manual' }): DomainChange[] {
+  const result: DomainChange[] = [];
   const fieldsByFunnel = new Map<string, ReturnType<typeof processFields>>();
   const at = new Date().toISOString();
   for (const lead of Object.values(after.leads)) {
-    if (!lead.active || lead.technical) continue;
+    if (!lead.active || lead.technical || lead.automationOnActivation) continue;
     const old = before.leads[lead.id];
-    if (!old) { result.push({ leadId: lead.id, event: { kind: 'lead-created', field: '', at, ...origin } }); continue; }
-    if (lead.stageId && old.stageId !== lead.stageId) result.push({ leadId: lead.id, event: { kind: 'stage-changed', field: 'stage', at, fromStageId: old.stageId, toStageId: lead.stageId, ...origin } });
-    if (!old.active) continue;
+    if (!old) { result.push(created(lead.id, at, origin)); continue; }
     let fields = fieldsByFunnel.get(lead.funnelId);
     if (!fields) {
-      fields = processFields(after, lead.funnelId).filter(field => field.value !== 'stage');
+      fields = processFields(after, lead.funnelId);
       fieldsByFunnel.set(lead.funnelId, fields);
     }
-    for (const field of fields) {
-      const oldValue = readField(before, old, field.value), newValue = readField(after, lead, field.value);
-      if (!sameFieldValue(oldValue, newValue, field)) {
-        result.push({ leadId: lead.id, event: { kind: 'field-changed', field: field.value, at, oldValue: structuredClone(oldValue), newValue: structuredClone(newValue), ...origin } });
-        if (present(newValue)) result.push({ leadId: lead.id, event: { kind: 'field-filled', field: field.value, at, oldValue: structuredClone(oldValue), newValue: structuredClone(newValue), ...origin } });
-      }
-    }
+    result.push(...compareLead(after, lead, observeLead(before, old, fields), fields, at, origin));
   }
   return result;
 }
@@ -78,12 +102,13 @@ function template(text: string | undefined, state: HrmState, record: ProcessRun)
     return def ? formatFieldValue(def, readField(state, lead, key)) : String(readField(state, lead, key) ?? '');
   });
 }
-function applyEffect(state: HrmState, record: ProcessRun, effect: RuntimeEffect) {
+function applyEffect(state: HrmState, record: ProcessRun, effect: RuntimeEffect): { leadId?: number; runId?: string } | undefined {
   const lead = state.leads[record.leadId]; const config = effect.config;
   const id = `${record.id}:${effect.id}`; const now = new Date().toISOString();
   if (config.finishMode === 'funnel') {
-    addCandidateToFunnel(state, lead.candidateId, config.targetFunnelId!, { confirmed: true, stageId: config.targetStageId, expectedSourceLeadId: lead.id, expectedSourceStageId: lead.stageId, comment: `Автоматизация «${record.simulation.process.name}»` });
-    return;
+    const leadId = addCandidateToFunnel(state, lead.candidateId, config.targetFunnelId!, { confirmed: true, stageId: config.targetStageId, expectedSourceLeadId: lead.id, expectedSourceStageId: lead.stageId, comment: `Автоматизация «${record.simulation.process.name}»` });
+    initializeCustomDefaults(state, state.leads[leadId]);
+    return { leadId };
   }
   if (config.finishMode === 'process') {
     const funnel = state.funnels.find(item => item.id === lead.funnelId)!;
@@ -93,7 +118,7 @@ function applyEffect(state: HrmState, record: ProcessRun, effect: RuntimeEffect)
     if (transferPath.includes(process.id)) throw new Error('Обнаружен цикл передачи между процессами.');
     const run = startSimulation(process, leadContext(state, lead), { kind: 'lead-created', field: '', at: now, source: 'automation', sourceRunId: record.id, sourceNodeId: effect.nodeId }, funnel.stages.map(stage => stage.id), { transferred: true, transferPath: [...transferPath, process.id], stages: funnel.stages, fields: processFields(state, lead.funnelId), required: requiredFields(state, funnel) });
     state.runs![id] = { id, leadId: lead.id, funnelId: lead.funnelId, automationId: process.id, createdAt: now, simulation: packRun(run) };
-    return;
+    return { runId: id };
   }
   switch (config.action) {
     case 'assign-owner': {
@@ -113,9 +138,7 @@ function applyEffect(state: HrmState, record: ProcessRun, effect: RuntimeEffect)
       const def = state.definitions[config.field!] ?? Object.values(state.definitions).find(item => item.key === config.field);
       if (!def || def.retired) throw new Error('Поле действия удалено или недоступно.');
       const value = config.typedValue !== undefined ? config.typedValue : def.type === 'number' ? Number(config.value) : config.value ?? '';
-      const error = validateFieldValue(def, value, false); if (error) throw new Error(error);
-      if (def.source === 'custom') setField(state, lead.id, def.id, value);
-      else importProjection(state, { ...projectLead(state, lead), [def.key]: value });
+      setField(state, lead.id, def.id, value, true);
       break;
     }
     case 'task':
@@ -133,107 +156,199 @@ function applyEffect(state: HrmState, record: ProcessRun, effect: RuntimeEffect)
   }
 }
 
-/** Runs inside the existing workspace transaction, before its one atomic localStorage write. */
+/** Runs inside the workspace transaction, before the store writes its next revision. */
 export function reconcileAutomations(before: HrmState, state: HrmState, detectChanges = true) {
-  state.runs ??= {}; state.tasks ??= {}; state.notifications ??= {};
-  if (detectChanges) for (const lead of Object.values(state.leads)) if (!before.leads[lead.id]) initializeCustomDefaults(state, lead);
+  const runs = state.runs ??= {};
+  const tasks = state.tasks ??= {};
+  const notifications = state.notifications ??= {};
+  if (detectChanges) for (const lead of Object.values(state.leads)) {
+    if (!before.leads[lead.id]) initializeCustomDefaults(state, lead);
+  }
   const events = detectChanges ? domainChanges(before, state) : [];
-  let iterations = 0;
-  // One synchronous transaction is one causal chain. Repeating the same trigger
-  // and value in that chain is a cycle, while a later user transaction is a new event.
-  const handledTriggers = new Set<string>();
-  const conditionEntryStarts = new Set<string>();
-  let advance = true;
-  while ((events.length || advance) && iterations++ < 500) {
-    advance = false;
-    const change = events.shift();
-    if (change) {
-      const lead = state.leads[change.leadId];
-      const funnel = state.funnels.find(item => item.id === lead.funnelId);
-      const eventFields = funnel?.automations?.length ? processFields(state, lead.funnelId) : [];
-      if (lead.active && !funnel?.archived) for (const saved of funnel?.automations ?? []) {
-        const process = saved.published;
-        if (!process || !matches(process, change.event, lead, eventFields)) continue;
-        const triggerKey = JSON.stringify([lead.id, process.id, change.event.kind, change.event.field, change.event.fromStageId, change.event.toStageId, change.event.newValue]);
-        if (change.event.source === 'automation' && handledTriggers.has(triggerKey)) {
-          const source = state.runs[change.event.sourceRunId ?? ''];
-          if (source) {
-            source.simulation.status = 'error'; source.simulation.queue = []; source.simulation.pending = [];
-            source.simulation.log.push({ step: source.simulation.log.length + 1, nodeId: change.event.sourceNodeId ?? '', message: `Обнаружен цикл автоматизаций: повторный запуск «${process.name}» для того же изменения. Цепочка остановлена.`, time: Date.now(), lead: structuredClone(source.simulation.lead) });
-          }
-          continue;
-        }
-        if ((entryNodes(process)[0]?.kind === 'lead' || entryNodes(process)[0]?.kind === 'automation' && entryNodes(process)[0].config.triggerMode) && Object.values(state.runs).some(run => run.leadId === lead.id && run.automationId === process.id && ['running', 'waiting'].includes(run.simulation.status))) continue;
-        const conditionRoot = entryNodes(process)[0];
-        const conditionOnly = conditionRoot?.kind === 'lead' && !conditionRoot.config.activation;
-        const conditionKey = `${lead.id}:${process.id}`;
-        if (conditionOnly && conditionEntryStarts.has(conditionKey)) continue;
-        if (conditionOnly) conditionEntryStarts.add(conditionKey);
-        handledTriggers.add(triggerKey);
-        const id = crypto.randomUUID();
-        try {
-          const run = startSimulation(process, leadContext(state, lead), change.event, funnel!.stages.map(stage => stage.id), { stages: funnel!.stages, fields: eventFields, required: requiredFields(state, funnel!) });
-          run.log.push({ step: 1, nodeId: entryNodes(process)[0].id, message: `Запуск «${process.name}» · лид №${lead.id} · участие ${lead.id} · ${change.event.kind}`, time: Date.now(), lead: structuredClone(run.lead) });
-          state.runs[id] = { id, leadId: lead.id, funnelId: lead.funnelId, automationId: process.id, createdAt: change.event.at, simulation: packRun(run) };
-        } catch (error) {
-          // A changed definition cannot roll back a valid lead creation.
-          const root = entryNodes(process)[0];
-          const context = leadContext(state, lead);
-          state.runs[id] = { id, leadId: lead.id, funnelId: lead.funnelId, automationId: process.id, createdAt: change.event.at, simulation: { process: structuredClone(process), stageIds: [], context: {}, stageVisit: 0, fired: [], status: 'error', lead: context, initialLead: context, event: change.event, queue: [], pending: [], arrivals: {}, sequence: 0, clock: Date.now(), traversedEdges: [], completedNodes: [], log: [{ step: 1, nodeId: root?.id ?? '', message: String(error), time: Date.now(), lead: context }] } };
-        }
-      }
-    }
-    for (const record of Object.values(state.runs)) {
-      if (record.simulation.status !== 'running' && record.simulation.status !== 'waiting') continue;
-      let run = unpackRun(record);
-      run.clock = Date.now();
-      const lead = state.leads[record.leadId];
-      try {
-        if (!lead?.active || lead.technical) { run.status = 'stopped'; run.queue = []; run.pending = []; run.log.push({ step: run.log.length + 1, nodeId: run.activeNodeId ?? '', message: 'Участие закрыто. Выполнение остановлено.', time: Date.now(), lead: run.lead }); record.simulation = packRun(run); continue; }
-        const funnel = state.funnels.find(item => item.id === lead.funnelId)!;
-        const currentFields = processFields(state, lead.funnelId);
-        run.context.fields = currentFields;
-        run.context.stages = funnel.stages;
-        run.context.stageGraph = funnel.graph;
-        run.context.required = requiredFields(state, funnel);
-        run.stageIds = funnel.stages.map(stage => stage.id);
-        const issues = validateAutomation(run.process, run.stageIds, currentFields);
-        if (issues.length) throw new Error(issues.map(issue => issue.message).join(' '));
-        for (const pending of run.pending) {
-          const node = run.process.nodes.find(node => node.id === pending.nodeId);
-          if (pending.kind === 'field' && node) pending.message = fieldWaitDescription(node.config, currentFields.find(field => field.value === node.config.field));
-        }
-        for (const field of currentFields) if (field.value !== 'stage') run = updateSimulationField(run, field.value, readField(state, lead, field.value));
-        run = updateSimulationStage(run, lead.stageId);
-        for (const pending of [...run.pending]) {
-          const node = run.process.nodes.find(node => node.id === pending.nodeId);
-          if (pending.kind === 'task' && state.tasks[`${record.id}:${pending.id}`]?.status === 'completed') run = resumePending(run, pending.id, 'continue');
-          if (pending.kind === 'duration' && pending.due! <= Date.now()) run = resumePending(run, pending.id, 'continue');
-          if (pending.kind === 'event' && change?.leadId === lead.id && pending.event === change.event.kind && (!node?.config.field || node.config.field === change.event.field)) run = resumePending(run, pending.id, 'continue');
-        }
-        if (run.status === 'running') {
-          const effectCount = run.effects?.length ?? 0;
-          run = stepSimulation(run);
-          for (const effect of (run.effects ?? []).slice(effectCount)) {
-            const previous = structuredClone(state);
-            applyEffect(state, record, effect);
-            const task = state.tasks[`${record.id}:${effect.id}`];
-            const notification = state.notifications[`${record.id}:${effect.id}`];
-            if (task || notification) run.log.push({ step: run.log.length + 1, nodeId: effect.nodeId, message: task ? `Задача «${task.title}» сохранена. Исполнитель: ${task.assignee}.` : `Уведомление «${notification!.title}» отправлено ${notification!.recipient}: ${notification!.text}`, time: Date.now(), lead: structuredClone(run.lead) });
-            events.push(...domainChanges(previous, state, { source: 'automation', sourceRunId: record.id, sourceNodeId: effect.nodeId }));
-          }
-          advance = true;
-        }
-      } catch (error) {
-        run.status = 'error'; run.queue = [];
-        run.log.push({ step: run.log.length + 1, nodeId: run.activeNodeId ?? '', message: error instanceof Error ? error.message : String(error), time: Date.now(), lead: run.lead });
-      }
-      record.simulation = packRun(run);
+  const funnels = new Map(state.funnels.map(funnel => [funnel.id, funnel]));
+  if (detectChanges) {
+    const activated = new Set(before.funnels.filter(old => {
+      const current = funnels.get(old.id);
+      return (old.draft || old.archived) && current && !current.draft && !current.archived;
+    }).map(funnel => funnel.id));
+    const at = new Date().toISOString();
+    for (const lead of Object.values(state.leads)) {
+      if (!lead.automationOnActivation || !activated.has(lead.funnelId)) continue;
+      delete lead.automationOnActivation;
+      if (lead.active && !lead.technical) events.push(created(lead.id, at, { source: 'manual' }));
     }
   }
-  if (iterations >= 500) for (const record of Object.values(state.runs)) if (record.simulation.status === 'running') {
-    record.simulation.status = 'error'; record.simulation.queue = [];
-    record.simulation.log.push({ step: record.simulation.log.length + 1, nodeId: record.simulation.activeNodeId ?? '', message: 'Превышен лимит обработки событий. Проверьте взаимные изменения полей процессами.', time: Date.now(), lead: record.simulation.lead });
+
+  const catalogs = new Map<string, { fields: ProcessField[]; stageIds: string[]; required: ReturnType<typeof requiredFields> }>();
+  function catalog(funnel: HrmState['funnels'][number]) {
+    let metadata = catalogs.get(funnel.id);
+    if (!metadata) {
+      metadata = { fields: processFields(state, funnel.id), stageIds: funnel.stages.map(stage => stage.id), required: requiredFields(state, funnel) };
+      catalogs.set(funnel.id, metadata);
+    }
+    return metadata;
+  }
+
+  const ready = new Set<string>();
+  const activeByLead = new Map<number, Set<ProcessRun>>();
+  const eventsByRun = new Map<string, SimulationEvent[]>();
+  const handledTriggers = new Set<string>();
+  const conditionEntryStarts = new Set<string>();
+  const candidateSteps = new Map<number, number>();
+
+  function queue(record: ProcessRun) {
+    if (record.simulation.status !== 'running' && record.simulation.status !== 'waiting') return;
+    ready.add(record.id);
+    let active = activeByLead.get(record.leadId);
+    if (!active) activeByLead.set(record.leadId, active = new Set());
+    active.add(record);
+  }
+
+  function markError(record: ProcessRun, message: string, nodeId = record.simulation.activeNodeId ?? '') {
+    const run = record.simulation;
+    run.status = 'error';
+    run.queue = [];
+    run.pending = [];
+    run.log.push({ step: run.log.length + 1, nodeId, message, time: Date.now(), lead: structuredClone(run.lead) });
+    activeByLead.get(record.leadId)?.delete(record);
+  }
+
+  function handleEvent({ leadId, event }: DomainChange) {
+    const lead = state.leads[leadId];
+    if (!lead?.active || lead.technical) return;
+    const funnel = funnels.get(lead.funnelId);
+    if (!funnel || funnel.archived || funnel.draft) return;
+    const active = activeByLead.get(leadId);
+    for (const record of active ?? []) {
+      const waitingForEvent = record.simulation.pending.some(item => item.kind === 'event' && item.event === event.kind);
+      if (waitingForEvent) {
+        const incoming = eventsByRun.get(record.id) ?? [];
+        incoming.push(event);
+        eventsByRun.set(record.id, incoming);
+      }
+      queue(record);
+    }
+
+    const published = (funnel.automations ?? []).flatMap(item => item.published ? [item.published] : []);
+    if (!published.length) return;
+    const { fields, stageIds, required } = catalog(funnel);
+    for (const process of published) {
+      if (!matches(process, event, lead, fields)) continue;
+      const root = entryNodes(process)[0];
+      const triggerKey = JSON.stringify([lead.candidateId, funnel.id, process.id, event.kind, event.field, event.fromStageId, event.toStageId, event.newValue]);
+      if (event.source === 'automation' && handledTriggers.has(triggerKey)) {
+        const source = runs[event.sourceRunId ?? ''];
+        if (source) markError(source, `Обнаружен цикл автоматизаций: повторный запуск «${process.name}» для того же изменения. Цепочка остановлена.`, event.sourceNodeId);
+        continue;
+      }
+      if ((root.kind === 'lead' || root.kind === 'automation' && root.config.triggerMode)
+        && [...active ?? []].some(run => run.automationId === process.id)) continue;
+      const conditionOnly = root.kind === 'lead' && !root.config.activation;
+      const conditionKey = `${leadId}:${process.id}`;
+      if (conditionOnly && conditionEntryStarts.has(conditionKey)) continue;
+      if (conditionOnly) conditionEntryStarts.add(conditionKey);
+      handledTriggers.add(triggerKey);
+      const id = crypto.randomUUID();
+      const context = leadContext(state, lead, fields);
+      const record = { id, leadId, funnelId: lead.funnelId, automationId: process.id, createdAt: event.at };
+      try {
+        const run = startSimulation(process, context, event, stageIds, { stages: funnel.stages, fields, required });
+        run.log.push({ step: 1, nodeId: root.id, message: `Запуск «${process.name}» · лид №${leadId} · участие ${leadId} · ${event.kind}`, time: Date.now(), lead: structuredClone(run.lead) });
+        runs[id] = { ...record, simulation: packRun(run) };
+        queue(runs[id]);
+      } catch (error) {
+        // An invalid published scheme should leave the lead and its creation intact.
+        runs[id] = { ...record, simulation: {
+          process: structuredClone(process), stageIds: [], context: {}, stageVisit: 0, fired: [], status: 'error',
+          lead: context, initialLead: context, event, queue: [], pending: [], arrivals: {}, sequence: 0,
+          clock: Date.now(), traversedEdges: [], completedNodes: [],
+          log: [{ step: 1, nodeId: root.id, message: String(error), time: Date.now(), lead: context }],
+        } };
+      }
+    }
+  }
+
+  function advance(record: ProcessRun) {
+    const incoming = eventsByRun.get(record.id) ?? [];
+    eventsByRun.delete(record.id);
+    let run = unpackRun(record);
+    run.clock = Date.now();
+    const lead = state.leads[record.leadId];
+    const funnel = lead && funnels.get(lead.funnelId);
+    try {
+      if (!lead?.active || lead.technical || !funnel || funnel.archived) {
+        run.status = 'stopped';
+        run.queue = [];
+        run.pending = [];
+        run.log.push({ step: run.log.length + 1, nodeId: run.activeNodeId ?? '', message: 'Участие закрыто. Выполнение остановлено.', time: run.clock, lead: run.lead });
+        return;
+      }
+      const { fields, stageIds, required } = catalog(funnel);
+      Object.assign(run.context, { fields, stages: funnel.stages, stageGraph: funnel.graph, required });
+      run.stageIds = stageIds;
+      const issues = validateAutomation(run.process, stageIds, fields);
+      if (issues.length) throw new Error(issues.map(issue => issue.message).join(' '));
+      for (const pending of run.pending) {
+        const node = run.process.nodes.find(item => item.id === pending.nodeId);
+        if (pending.kind === 'field' && node) pending.message = fieldWaitDescription(node.config, fields.find(field => field.value === node.config.field));
+      }
+      for (const field of fields) if (field.value !== 'stage') run = updateSimulationField(run, field.value, fieldValue(state, lead, field));
+      run = updateSimulationStage(run, lead.stageId);
+      for (const pending of [...run.pending]) {
+        const node = run.process.nodes.find(item => item.id === pending.nodeId);
+        if (pending.kind === 'task' && tasks[`${record.id}:${pending.id}`]?.status === 'completed') run = resumePending(run, pending.id, 'continue');
+        if (pending.kind === 'duration' && pending.due !== undefined && pending.due <= run.clock) run = resumePending(run, pending.id, 'continue');
+        if (pending.kind === 'event' && incoming.some(event => pending.event === event.kind && (!node?.config.field || node.config.field === event.field))) run = resumePending(run, pending.id, 'continue');
+      }
+      if (run.status !== 'running') return;
+      const steps = (candidateSteps.get(lead.candidateId) ?? 0) + 1;
+      candidateSteps.set(lead.candidateId, steps);
+      if (steps > 500) throw new Error('Превышен лимит шагов кандидата. Проверьте взаимные изменения в автоматизациях.');
+      const effectCount = run.effects?.length ?? 0;
+      run = stepSimulation(run);
+      for (const effect of (run.effects ?? []).slice(effectCount)) {
+        const changesLead = effect.config.action === 'assign-owner' || effect.config.action === 'stage-transition' || effect.config.action === 'set-field';
+        const previous = changesLead ? observeLead(state, lead, fields) : undefined;
+        const result = applyEffect(state, record, effect);
+        const at = new Date().toISOString();
+        const origin = { source: 'automation', sourceRunId: record.id, sourceNodeId: effect.nodeId } as const;
+        if (previous) events.push(...compareLead(state, lead, previous, fields, at, origin));
+        if (result?.leadId !== undefined) {
+          const target = state.leads[result.leadId];
+          const targetFunnel = state.funnels.find(item => item.id === target.funnelId)!;
+          funnels.set(targetFunnel.id, targetFunnel);
+          events.push(created(target.id, at, origin));
+          for (const oldRun of activeByLead.get(lead.id) ?? []) if (oldRun.id !== record.id) queue(oldRun);
+        }
+        if (result?.runId) queue(runs[result.runId]);
+        const task = tasks[`${record.id}:${effect.id}`], notification = notifications[`${record.id}:${effect.id}`];
+        if (task || notification) run.log.push({
+          step: run.log.length + 1, nodeId: effect.nodeId, time: run.clock, lead: structuredClone(run.lead),
+          message: task ? `Задача «${task.title}» сохранена. Исполнитель: ${task.assignee}.`
+            : `Уведомление «${notification!.title}» отправлено ${notification!.recipient}: ${notification!.text}`,
+        });
+      }
+    } catch (error) {
+      run.status = 'error';
+      run.queue = [];
+      run.pending = [];
+      run.log.push({ step: run.log.length + 1, nodeId: run.activeNodeId ?? '', message: error instanceof Error ? error.message : String(error), time: Date.now(), lead: run.lead });
+    } finally {
+      record.simulation = packRun(run);
+      if (run.status === 'running') queue(record);
+      else if (run.status !== 'waiting') activeByLead.get(record.leadId)?.delete(record);
+    }
+  }
+
+  for (const record of Object.values(runs)) queue(record);
+  let eventIndex = 0;
+  while (eventIndex < events.length || ready.size) {
+    if (eventIndex < events.length) handleEvent(events[eventIndex++]);
+    const id = ready.values().next().value;
+    if (id === undefined) continue;
+    ready.delete(id);
+    const record = runs[id];
+    if (record.simulation.status === 'running' || record.simulation.status === 'waiting') advance(record);
   }
 }
 export function completeTask(state: HrmState, id: string) {

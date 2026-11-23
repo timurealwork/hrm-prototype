@@ -1,0 +1,178 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createNode, type Automation, type AutomationNode } from '../../../../lib/automation/model.ts';
+import { publishAutomation } from '../../../../lib/automation/storage.ts';
+import { reconcileAutomations, unpackRun } from '../../../../lib/automation/live.ts';
+import { startSimulation, stepSimulation } from '../../../../lib/automation/runtime.ts';
+import { assertInvariants, configureField, setField } from '../../../../lib/hrm/commands.ts';
+import { processFields, readField } from '../../../../lib/hrm/custom-fields.ts';
+import { demoFieldId } from '../../../../lib/hrm/demo-funnels.ts';
+import { changeFunnelStatus, saveFunnel } from '../../../../lib/hrm/funnels.ts';
+import { migrateLegacy, STORAGE_KEY } from '../../../../lib/hrm/migrate.ts';
+import type { FieldType, HrmState } from '../../../../lib/hrm/model.ts';
+import { createSeed } from '../../../../lib/hrm/seed.ts';
+import { candidateCardFields } from '../../../../lib/hrm/selectors.ts';
+import { createStageGraph } from '../../../../lib/hrm/stage-transitions.ts';
+import { packWorkspace } from '../../../../lib/hrm/storage.ts';
+import { applyLeadAction } from '../../../../components/design-lab/lead-model.ts';
+
+const mass = 'demo-mass-recruiting';
+const office = 'demo-office-recruiting';
+const resultField = demoFieldId('documentStatus');
+const owner = 'Борис Ромашов';
+const cohort = (state: HrmState, funnelId: string) => Object.values(state.leads).filter(lead => lead.funnelId === funnelId);
+const reload = (state: HrmState) => migrateLegacy(key => key === STORAGE_KEY ? JSON.stringify(packWorkspace(state)) : null);
+const newFunnel = (state: HrmState, program = mass, random = 0.99) =>
+  saveFunnel(state, { title: 'Подбор персонала', description: '' }, program, undefined, () => random);
+
+function chain(...items: [AutomationNode['kind'], AutomationNode['config']][]): Automation {
+  const nodes = items.map(([kind, config], index) => {
+    const node = createNode(kind, { x: 0, y: index * 180 });
+    return { ...node, config: { ...node.config, ...config } };
+  });
+  return {
+    id: crypto.randomUUID(), name: 'Проверка автоматизации', version: 1,
+    viewport: { x: 0, y: 0, zoom: 1 },
+    nodes, edges: nodes.slice(1).map((target, index) => ({
+      id: crypto.randomUUID(), source: nodes[index].id, target: target.id, branch: 'next', title: '',
+    })),
+  };
+}
+
+test('новая воронка получает 40–60 кандидатов своего процесса без пересечений, пул пополняется', () => {
+  const state = createSeed();
+  const first = newFunnel(state), second = newFunnel(state), other = newFunnel(state, office, 0);
+  assert.equal(state.demoCandidatePools![mass].length, 120);
+  assert.equal(state.demoCandidatePools![office].length, 120);
+  const replenished = newFunnel(state);
+  assert.equal(state.demoCandidatePools![mass].length, 240);
+  for (const [funnel, count] of [[first, 60], [second, 60], [other, 40], [replenished, 60]] as const) {
+    const leads = cohort(state, funnel.id);
+    assert.equal(leads.length, count);
+    assert.ok(leads.every(lead => lead.stageId === funnel.startStageId && lead.automationOnActivation
+      && state.demoCandidatePools![funnel.programId].includes(lead.candidateId)));
+  }
+  assertInvariants(state);
+  const restored = reload(state);
+  assert.deepEqual(restored.demoCandidatePools, state.demoCandidatePools);
+  assert.deepEqual(cohort(restored, first.id), cohort(state, first.id));
+  saveFunnel(restored, { title: 'Обновлённая воронка', description: '' }, mass, first.id);
+  assert.equal(cohort(restored, first.id).length, 60);
+});
+
+test('блоки карточки содержат все типы полей и сохраняют их значения по ID на карте и в автоматизации', () => {
+  const state = createSeed();
+  const funnel = newFunnel(state, mass, 0);
+  const lead = cohort(state, funnel.id)[0];
+  const groups = candidateCardFields(state, lead);
+  assert.deepEqual(groups.map(group => group.title), ['Личные данные', 'Контакты', 'Паспорт', 'Образование и опыт', 'Документы и согласия', 'Проверка HR']);
+  assert.deepEqual(groups[2].fields.map(field => field.definition.label),
+    ['Серия паспорта', 'Номер паспорта', 'Дата выдачи', 'Кем выдан', 'Код подразделения', 'Адрес регистрации', 'Скан паспорта']);
+  const sample: Record<FieldType, unknown> = {
+    text: 'Пример', masked: '000000', date: '2000-06-15', time: '20:35',
+    datetime: '2026-11-23T12:10:05.000Z', url: 'https://example.test/profile', enum: 'Проверен', choice: 'Мужской',
+    boolean: false, file: [{ id: 'demo-file', name: 'example.txt', size: 10, mime: 'text/plain' }],
+    comment: 'Комментарий', repeat: [{ id: 'education-entry', kind: 'Диплом СПО' }], number: 0,
+    textarea: 'Первая строка\nВторая строка', richtext: '**Итог**', address: 'Демо-улица, 10',
+    money: { amount: 64000, currency: 'RUB' }, email: 'test@example.test', phone: '+70000000001',
+    employee: owner, entity: cohort(state, funnel.id)[1].candidateId,
+  };
+  const fields = groups.flatMap(group => group.fields);
+  assert.deepEqual(new Set(fields.map(field => field.definition.type)), new Set(Object.keys(sample)));
+  const catalog = processFields(state, funnel.id);
+  for (const key of Object.keys(sample) as FieldType[]) {
+    const field = fields.find(item => item.definition.type === key && (
+      key === 'masked' ? item.definition.id === demoFieldId('passportNumber')
+        : key === 'enum' ? item.definition.id === resultField : true
+    ))!.definition;
+    setField(state, lead.id, field.id, sample[key]);
+    const processField = catalog.find(item => item.definition?.id === field.id)!;
+    assert.deepEqual(readField(state, lead, processField.value), sample[key]);
+    assert.deepEqual(readField(reload(state), lead, field.id), sample[key]);
+  }
+  const skills = demoFieldId('skills');
+  setField(state, lead.id, skills, ['Аналитика', 'Документооборот']);
+  configureField(state, funnel.id, resultField, funnel.startStageId, true);
+  assert.equal(candidateCardFields(state, lead).flatMap(group => group.fields).find(field => field.definition.id === resultField)?.required, true);
+  applyLeadAction(state, { kind: 'archive', ids: [lead.id], value: 'Тест', comment: '' });
+  funnel.templateId = 'kk-1';
+  const restored = reload(state);
+  const archived = candidateCardFields(restored, restored.leads[lead.id]);
+  assert.equal(archived[2].title, 'Паспорт');
+  assert.deepEqual(archived.flatMap(group => group.fields).find(field => field.definition.id === skills)?.value, ['Аналитика', 'Документооборот']);
+});
+
+test('активация двух партий по 60 лидов возобновляет ожидание после загрузки и проводит все рабочие события', t => {
+  let state = createSeed();
+  const allFunnels = [newFunnel(state), newFunnel(state)];
+  const baseline = structuredClone(state);
+  for (const funnel of allFunnels) {
+    const target = { id: funnel.id + ':checked', title: 'Проверен', order: 1 };
+    funnel.stages.push(target);
+    funnel.graph = createStageGraph(funnel.stages);
+    publishAutomation(state, funnel.id, chain(
+      ['lead-created', {}], ['assign-owner', { owner }], ['wait', { durationSeconds: 5 }],
+      ['set-field', { field: resultField, typedValue: 'Проверен' }], ['stage-transition', { stageId: target.id }], ['end', {}],
+    ), null);
+    publishAutomation(state, funnel.id, chain(
+      ['field-changed', { field: resultField }],
+      ['task', { subject: 'Проверить документы', message: 'Документы готовы', owner, creator: owner, waitForTask: false }],
+      ['end', {}],
+    ), null);
+    publishAutomation(state, funnel.id, chain(
+      ['stage-changed', { fromStageId: funnel.startStageId, stageId: target.id }],
+      ['notify', { subject: 'Кандидат проверен', message: `{{${resultField}}}`, recipient: owner }], ['end', {}],
+    ), null);
+  }
+  reconcileAutomations(baseline, state);
+  assert.equal(Object.keys(state.runs!).length, 0);
+
+  const openedAt = Date.now();
+  let clock = openedAt;
+  t.mock.method(Date, 'now', () => clock);
+  const beforeActivation = structuredClone(state);
+  for (const funnel of allFunnels) changeFunnelStatus(funnel, 'active');
+  reconcileAutomations(beforeActivation, state);
+  const activatedRuns = Object.values(state.runs!);
+  assert.equal(activatedRuns.length, 120);
+  assert.ok(activatedRuns.every(run => run.simulation.pending[0]?.due === openedAt + 5000));
+  const packed = packWorkspace(state);
+  assert.ok('automationSchemes' in packed);
+  if ('automationSchemes' in packed) assert.equal(packed.automationSchemes.length, 2);
+  assert.ok(JSON.stringify(packed).length < JSON.stringify({ ...state, events: packed.events }).length);
+  state = reload(state);
+  clock += 4999;
+  reconcileAutomations(state, state, false);
+  assert.ok(Object.values(state.runs!).every(run => run.simulation.status === 'waiting'));
+  clock++;
+  reconcileAutomations(state, state, false);
+  assert.equal(Object.keys(state.runs!).length, 360);
+  assert.equal(Object.keys(state.tasks!).length, 120);
+  assert.equal(Object.keys(state.notifications!).length, 120);
+  for (const funnel of allFunnels) for (const lead of cohort(state, funnel.id)) {
+    assert.equal(lead.owner, owner);
+    assert.equal(lead.stageId, funnel.stages[1].id);
+    assert.equal(readField(state, lead, resultField), 'Проверен');
+    assert.equal(lead.automationOnActivation, undefined);
+  }
+  assert.ok(Object.values(state.runs!).every(run => run.simulation.status === 'completed'));
+  assert.ok(activatedRuns.every(run => unpackRun(state.runs![run.id]).status === 'completed'));
+  state = reload(state);
+  reconcileAutomations(state, state, false);
+  assert.equal(Object.keys(state.runs!).length, 360);
+  assert.equal(Object.keys(state.tasks!).length, 120);
+  assert.equal(Object.keys(state.notifications!).length, 120);
+});
+
+test('ожидание до даты сохраняет секунды, а старое ожидание использует минуты', () => {
+  const at = '2026-11-23T12:00:00.000Z';
+  const lead = { id: '1', name: 'Демо', stageId: 'new', fields: {}, tasks: [], notifications: [] };
+  for (const config of [
+    { waitMode: 'date', scheduledAt: '2026-11-23T12:00:05.000Z' },
+    { waitMode: 'duration', minutes: 1 },
+  ] as const) {
+    const process = chain(['start', {}], ['wait', config], ['end', {}]);
+    const run = stepSimulation(stepSimulation(startSimulation(process, lead, { kind: 'lead-created', field: '', at }, ['new'])));
+    assert.equal(run.pending[0].due! - Date.parse(at), config.waitMode === 'date' ? 5000 : 60000);
+  }
+});

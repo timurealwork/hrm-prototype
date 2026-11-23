@@ -80,7 +80,7 @@ function LeadCard({ lead, actions, dragged, dropEdge, onDrag, onOpen, onOwnerSav
 export function LeadKanban({ funnelId, leads, stages, hideEmptyStages, onOpen, onCreate, startStageId, rowActions, onOwnerSaved }: {
   funnelId: string; leads: Lead[]; stages: StageDefinition[]; onOpen: (id: number) => void;
   hideEmptyStages: boolean;
-  onCreate: () => void; startStageId: string; onOwnerSaved: (message: string, undo?: UndoAction) => void; rowActions: (lead: Lead) => ButtonDropItem[];
+  onCreate?: () => void; startStageId: string; onOwnerSaved: (message: string, undo?: UndoAction) => void; rowActions: (lead: Lead) => ButtonDropItem[];
 }) {
   const { state, transact } = useHrm();
   const [dragged, setDragged] = useState<number | null>(null);
@@ -112,7 +112,7 @@ export function LeadKanban({ funnelId, leads, stages, hideEmptyStages, onOpen, o
         return <KanbanColumn key={stage.id} aria-label={`${stage.title}: ${items.length}`}
           title={stage.title} accent={accent} data-drop-target={isDropColumn || undefined}
           trailing={<><Counter count={items.length} size={Size.Sm} variant={CounterVariant.Neutral} className="lab-preset-counter lab-kanban-column-count" />
-            {stage.id && stage.id === startStageId && <IconButton icon={Plus} size={Size.Sm}
+            {onCreate && stage.id && stage.id === startStageId && <IconButton icon={Plus} size={Size.Sm}
               type="ghost" color={Color.Inverse} scaling={false} className="lab-kanban-add"
               aria-label={`Создать лида: ${stage.title}`} onClick={onCreate} />}</>}
           onDragOver={event => {

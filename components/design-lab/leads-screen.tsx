@@ -10,6 +10,7 @@ import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { useHrmProgram } from '@/components/hrm/hr-program';
 import { closeNotification, showNotification } from '@/components/hrm/show-notification';
 import { ensureProgramWorkspace } from '@/lib/hrm/seed';
+import { HRM_PROGRAMS } from '@/lib/hrm/programs';
 import { projectLeads } from '@/lib/hrm/selectors';
 import { leadActivityTime } from '@/lib/hrm/activity';
 import { columns as baseColumns, labels, owners, type Column, type Lead } from '@/app/proto/lidy/crud-lidov/data';
@@ -20,7 +21,7 @@ import { CreateLead } from './create-lead';
 import { FiltersPanel } from './filter-editor';
 import { allLeadsTab, applyLeadAction, archiveActionLabel, archiveStatus, getPresetTabs, initializeStagePresets, initialWorkspace, leadStatusOptions, nameColumnLabels, presetIncludesArchive, resolveLeadColumnIds, visibleLeads, type LeadAction, type Workspace } from './lead-model';
 import { readWorkspaces, WORKSPACE_KEY } from './workspace-storage';
-import { LAB_LEADS } from './navigation';
+import { funnelLeadsHref, LAB_LEADS } from './navigation';
 import { LeadOwnerCell, LeadStageCell } from './lead-cell-editors';
 import { BulkLeadActions } from './bulk-lead-actions';
 import { FilterSelect } from './filter-select';
@@ -72,13 +73,15 @@ function PresetTabActions({ label, onAction }: { label: string; onAction: (actio
 export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: string; initialLead?: number }) {
   const { state, transact, getState } = useHrm();
   const router = useRouter();
-  const [program] = useHrmProgram();
+  const [program, setProgram] = useHrmProgram();
   const requested = state.funnels.find(f => f.id === initialFunnel);
   const [chosen, setChosen] = useState(initialFunnel ?? '');
   const programId = program;
-  useEffect(() => { if (!state.funnels.some(f => f.programId === programId)) transact(s => ensureProgramWorkspace(s, programId)); }, [programId, state.funnels, transact]);
-  const funnels = state.funnels.filter(f => f.programId === programId && !f.archived);
-  const funnel = funnels.find(f => f.id === chosen && !isEmploymentFunnel(f) && !f.draft) ?? funnels.find(f => !isEmploymentFunnel(f) && !f.draft);
+  const demoProgram = HRM_PROGRAMS.some(item => item.id === programId && item.demo);
+  useEffect(() => { if (!demoProgram && !state.funnels.some(f => f.programId === programId)) transact(s => ensureProgramWorkspace(s, programId)); }, [demoProgram, programId, state.funnels, transact]);
+  const funnels = state.funnels.filter(f => f.programId === programId && !f.archived && !isEmploymentFunnel(f));
+  const funnel = funnels.find(f => f.id === chosen) ?? funnels.find(f => !f.draft) ?? funnels.find(f => Object.values(state.leads).some(lead => lead.funnelId === f.id));
+  const canCreate = !!funnel && !funnel.draft && !demoProgram;
   const [settings, setSettings] = useState<Record<string, Workspace>>({});
   const [ready, setReady] = useState(false);
   const [storageError, setStorageError] = useState(false);
@@ -125,15 +128,20 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
   const actionNotification = useRef<string | null>(null);
   const warnedAboutStorage = useRef(false);
   const missingFunnel = useRef<string | null>(null);
+  const openedDirectLink = useRef(false);
   useEffect(() => {
     const chosenProgram = state.funnels.find(f => f.id === chosen)?.programId;
+    if (!openedDirectLink.current && initialFunnel === chosen && chosenProgram) {
+      openedDirectLink.current = true;
+      if (chosenProgram !== program) { setProgram(chosenProgram); return; }
+    }
     if (chosen && chosenProgram && chosenProgram !== program) {
       setChosen('');
       setViewed(null);
       setFilterDraft(null);
       router.replace(LAB_LEADS);
     }
-  }, [program, chosen, state.funnels, router]);
+  }, [program, chosen, initialFunnel, state.funnels, router, setProgram]);
   useEffect(() => {
     if (storageError && !warnedAboutStorage.current) {
       warnedAboutStorage.current = true;
@@ -308,7 +316,8 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
     </Popover.Portal>}
   </Popover.Root>;
   // Оболочка — AppShellKit снаружи (screen.tsx): тот же Header/Sidebar, что у шаблона КК.
-  if (!funnel || !ready) return <Text>Загружаем воронки…</Text>;
+  if (!ready) return <Text>Загружаем воронки…</Text>;
+  if (!funnel) return <Text>В этом процессе пока нет воронок с лидами.</Text>;
   const columnOptions = allColumns.map(column => ({ id: String(column.id), label: String(column.header) }));
   const availableColumns = columnOptions.map(column => column.id);
   const baseColumnIds = resolveLeadColumnIds(availableColumns, config.columns);
@@ -322,7 +331,7 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
     {invalidPreset && activePreset && <Button type={Type.Flat} onClick={() => setSettingsPanel({ presetId: activePreset.id })}>Исправить фильтр</Button>}
     {activityError && <Button type={Type.Flat} onClick={openFilters}>Исправить период</Button>}
     {filtered ? <Button type={Type.Flat} onClick={reset}>Показать всех лидов</Button>
-      : <Button iconLeft={Plus} onClick={() => setCreateOpen(true)}>Создать первого лида</Button>}
+      : canCreate && <Button iconLeft={Plus} onClick={() => setCreateOpen(true)}>Создать первого лида</Button>}
   </div>;
   const presetTabs = getPresetTabs(config.presets, config.allTabIndex)
     .filter(({ id }) => !config.hiddenPresetIds?.includes(id))
@@ -394,6 +403,9 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
             {quickFilters}
           </div>
           <div className="lab-leads-toolbar-actions">
+            {funnels.length > 1 && <FilterSelect label="Воронка" size={Size.Sm} value={funnel.id}
+              options={funnels.map(item => ({ value: item.id, label: item.draft ? `${item.title} · черновик` : item.title }))}
+              onChange={id => router.push(funnelLeadsHref(id))} />}
             <RadixTooltip.Provider delayDuration={250}>
               <RadixTooltip.Root>
                 <RadixTooltip.Trigger asChild>
@@ -410,7 +422,7 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
                 </RadixTooltip.Portal>
               </RadixTooltip.Root>
             </RadixTooltip.Provider>
-            <Button size={Size.Sm} type={Type.Fill} color={Color.Brand} onClick={() => setCreateOpen(true)}>Создать лида</Button>
+            {canCreate && <Button size={Size.Sm} type={Type.Fill} color={Color.Brand} onClick={() => setCreateOpen(true)}>Создать лида</Button>}
           </div>
         </div>
       </div>
@@ -448,8 +460,8 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
         enableColumnFilters={false} enableGlobalFilter={false} stickyHeader onRowClick={row => setViewed(row.original.id)} rowActions={row => rowActions(row.original)}
         emptyState={emptyState} />
       : <>{toolbar}{filtered && displayedLeads.length === 0 ? emptyState
-        : <LeadKanban funnelId={funnel.id} leads={displayedLeads} stages={funnel.stages} hideEmptyStages={filtered} onOpen={setViewed} onCreate={() => setCreateOpen(true)} startStageId={funnel.startStageId} rowActions={rowActions} onOwnerSaved={notifyLeadAction} />}</>}
-      {createOpen && <CreateLead funnelId={funnel.id} onClose={() => setCreateOpen(false)} onCreated={finishCreation} onOpen={setViewed} />}
+        : <LeadKanban funnelId={funnel.id} leads={displayedLeads} stages={funnel.stages} hideEmptyStages={filtered} onOpen={setViewed} onCreate={canCreate ? () => setCreateOpen(true) : undefined} startStageId={funnel.startStageId} rowActions={rowActions} onOwnerSaved={notifyLeadAction} />}</>}
+      {canCreate && createOpen && <CreateLead funnelId={funnel.id} onClose={() => setCreateOpen(false)} onCreated={finishCreation} onOpen={setViewed} />}
       {dialog && <ActionDialog key={dialog.kind + dialog.ids.join(',')} {...dialog} statusOptions={leadStatusOptions(state, funnel, dialog.ids)} onClose={() => setDialog(null)} onDone={finishAction} />}
       {settingsPanel && <FiltersPanel key={funnel.id} startCreating={settingsPanel.create} initialEditId={settingsPanel.presetId} initialDeleteId={settingsPanel.deleteId} presets={config.presets} hiddenPresetIds={config.hiddenPresetIds} allTabIndex={config.allTabIndex} active={config.active}
         fields={fields} baseColumns={baseColumnIds} columnOptions={columnOptions} onUpdate={update} onClose={() => {

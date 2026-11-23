@@ -4,7 +4,8 @@ import type { Lead } from '../../app/proto/lidy/crud-lidov/data.ts';
 import type { HrmState, LeadRecord, FieldValue } from './model.ts';
 import { idForKey } from './field-registry.ts';
 import { visibleFields } from './selectors.ts';
-import { validateDefinition, validateFieldValue } from './custom-fields.ts';
+import { processFields, validateDefinition, validateFieldValue } from './custom-fields.ts';
+import { candidateTemplateGroups, funnelFieldBindings } from './compat.ts';
 import { stageRouteError } from './stage-transitions.ts';
 export function assertInvariants(state: HrmState) {
   const active = new Set<number>();
@@ -22,22 +23,31 @@ export function transitionError(state: HrmState, lead: LeadRecord, nextStageId: 
   const missing = visibleFields(state, lead).filter(f => f.required && !isFilled(f.value));
   return missing.length ? 'Заполните обязательные поля: ' + missing.map(f => f.definition.label).join(', ') : null;
 }
-export function snapshotLead(state: HrmState, lead: LeadRecord) { return { candidateValues: structuredClone(state.candidates[lead.candidateId].values), definitions: structuredClone(Object.values(state.definitions)), bindings: structuredClone(state.funnels.find(f => f.id === lead.funnelId)!.bindings) }; }
-export function setField(state: HrmState, leadId: number, fieldId: string, value: unknown) {
+export function snapshotLead(state: HrmState, lead: LeadRecord) {
+  const funnel = state.funnels.find(item => item.id === lead.funnelId)!;
+  return structuredClone({
+    candidateValues: state.candidates[lead.candidateId].values, definitions: Object.values(state.definitions),
+    bindings: funnelFieldBindings(state, funnel), groups: candidateTemplateGroups(state, funnel),
+    stageOrder: Object.fromEntries(funnel.stages.map(stage => [stage.id, stage.order])),
+  });
+}
+export function setField(state: HrmState, leadId: number, fieldId: string, value: unknown, fromAutomation = false) {
   const lead = state.leads[leadId]; const def = state.definitions[fieldId];
   if (!lead || !def || !lead.active || lead.technical || def.retired) throw new Error('Поле доступно только для просмотра.');
-  const field = visibleFields(state, lead).find(f => f.definition.id === fieldId); if (!field || field.readOnly) throw new Error('Поле недоступно на этом этапе.');
-  if (def.source === 'custom') { const error = validateFieldValue(def, value, field.required); if (error) throw new Error(error); }
-  if (def.type === 'number' && value !== '' && !Number.isFinite(Number(value))) throw new Error('Введите число.');
-  if (def.type === 'boolean' && value != null && typeof value !== 'boolean') throw new Error('Выберите Да или Нет.');
-  if (def.type === 'date' && value) { const text = String(value), date = new Date(text + 'T00:00:00Z'); if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || Number.isNaN(date.valueOf()) || date.toISOString().slice(0, 10) !== text) throw new Error('Укажите существующую дату.'); }
-  if (def.source !== 'custom' && def.type === 'file' && value != null && (typeof value !== 'object' || !('name' in value) || typeof value.name !== 'string' || !value.name.trim())) throw new Error('Выберите документ.');
-  if (def.options?.length && value && !def.options.includes(String(value))) throw new Error('Выберите значение из списка.');
+  const field = visibleFields(state, lead, true).find(item => item.definition.id === fieldId);
+  const funnel = state.funnels.find(item => item.id === lead.funnelId)!;
+  const catalogOnly = fromAutomation && !funnelFieldBindings(state, funnel).some(binding => binding.fieldId === fieldId)
+    && processFields(state, lead.funnelId).some(item => item.definition?.id === fieldId);
+  if (field ? field.readOnly : !catalogOnly) throw new Error('Поле недоступно на этом этапе.');
+  const legacyFile = def.source !== 'custom' && !def.id.startsWith('demo:') && def.type === 'file'
+    && value && typeof value === 'object' && 'name' in value && typeof value.name === 'string' && value.name.trim();
+  const error = legacyFile ? '' : validateFieldValue(def, value, field?.required ?? false);
+  if (error) throw new Error(error);
   const owner = def.scope === 'candidate' ? state.candidates[lead.candidateId] : lead; const before = owner.values[fieldId]?.value;
   if (JSON.stringify(before) === JSON.stringify(value)) return;
   if (owner.values[fieldId]?.confirmed) throw new Error('Подтверждённый контакт сохраняется. Выбор другого значения доступен при объединении.');
   replaceValue(owner, fieldId, { value, origin: 'Изменено HR' });
-  state.events.unshift({ id: crypto.randomUUID(), personId: lead.candidateId, ...(def.scope === 'lead' ? { attemptId: 'participation-' + lead.id, process: state.funnels.find(f => f.id === lead.funnelId)!.title } : {}), type: 'fields', categories: ['fields'], date: new Date().toISOString(), author: 'Анна Смирнова', title: 'Изменены данные', changes: [{ field: def.label, before: String(before ?? ''), after: String(value ?? '') }] });
+  state.events.unshift({ id: crypto.randomUUID(), personId: lead.candidateId, ...(def.scope === 'lead' ? { attemptId: 'participation-' + lead.id, process: funnel.title } : {}), type: 'fields', categories: ['fields'], date: new Date().toISOString(), author: fromAutomation ? 'Автоматизация' : 'Анна Смирнова', title: 'Изменены данные', changes: [{ field: def.label, before: String(before ?? ''), after: String(value ?? '') }] });
 }
 export function importProjection(state: HrmState, after: Record<string, unknown>, stageChange?: { id: string; restore?: boolean }) {
   let record = state.leads[Number(after.id)];

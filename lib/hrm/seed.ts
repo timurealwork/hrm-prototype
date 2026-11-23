@@ -40,7 +40,7 @@ export function isExtraDemoFunnel(funnel: FunnelConfig) {
 /** Только конфигурации: просмотр программ не создаёт кандидатов или участий. */
 export function programFunnelConfigs(state: HrmState, programId: string): FunnelConfig[] {
   if (state.funnels.some(f => f.programId === programId)) return state.funnels.filter(f => f.programId === programId);
-  if (!HRM_PROGRAMS.some(p => p.id === programId)) return [];
+  if (!HRM_PROGRAMS.some(p => p.id === programId && !p.demo)) return [];
   const cards = state.templates.filter(c => c.programId === programId);
   const primary = cards.find(c => c.active) ?? cards[0];
   return processes.map((title, index) => {
@@ -169,7 +169,7 @@ export function enrichMatchDemo(state: HrmState) {
 /** Подключает моковый набор программы один раз в тот же реестр, не заменяя записи пользователя. */
 export function ensureProgramWorkspace(state: HrmState, programId: string) {
   const variant = HRM_PROGRAMS.findIndex(p => p.id === programId);
-  if (variant < 1 || state.funnels.some(f => f.programId === programId)) return;
+  if (variant < 1 || HRM_PROGRAMS[variant].demo || state.funnels.some(f => f.programId === programId)) return;
   const seed = createSeed(variant);
   const cards = state.templates.filter(c => c.programId === programId);
   if (!cards.length) {

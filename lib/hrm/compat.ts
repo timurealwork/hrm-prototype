@@ -1,5 +1,5 @@
 import { definitionForLabel, idForKey } from './field-registry.ts';
-import type { HrmState } from './model.ts';
+import type { CardFieldGroup, FunnelConfig, HrmState } from './model.ts';
 import type { TemplateState } from '../../app/proto/kartochka-kandidata/vybor-protsessov-1s/data.ts';
 import type { CardField } from '../../app/proto/kartochka-kandidata/crud-kartochki-kandidata/hr/data.ts';
 export function normalizeTemplates(s: HrmState) {
@@ -36,3 +36,25 @@ export function importTemplates(s: HrmState, templates: TemplateState[]) {
   } normalizeTemplates(s);
 }
 export const templateFieldId = (s: HrmState, f: CardField) => f.fieldId ?? f.libraryId ?? definitionForLabel(s.definitions, f.label)?.id ?? idForKey(f.label);
+
+export function candidateTemplateGroups(state: HrmState, funnel: FunnelConfig): CardFieldGroup[] {
+  const template = state.templates.find(card => card.id === funnel.templateId);
+  const seen = new Set<string>();
+  return (template?.tabs ?? []).flatMap(tab => tab.groups.flatMap(group => {
+    const fieldIds = group.fields.flatMap(field => {
+      const id = templateFieldId(state, field);
+      if (field.removed || seen.has(id) || !state.definitions[id] || state.definitions[id].retired) return [];
+      seen.add(id);
+      return [id];
+    });
+    return fieldIds.length ? [{ title: group.title, fieldIds }] : [];
+  }));
+}
+
+export function funnelFieldBindings(state: HrmState, funnel: FunnelConfig) {
+  const explicit = new Set(funnel.bindings.map(binding => binding.fieldId));
+  const defaults = candidateTemplateGroups(state, funnel).flatMap(group => group.fieldIds
+    .filter(fieldId => !explicit.has(fieldId))
+    .map(fieldId => ({ fieldId, fromStageId: '', required: false, enabled: true })));
+  return [...funnel.bindings, ...defaults];
+}

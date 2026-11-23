@@ -1,5 +1,5 @@
 // Стабильные идентификаторы программ без зависимости от клиентского UI.
-export type HrmProgram = { id: string; title: string };
+export type HrmProgram = { id: string; title: string; demo?: boolean };
 
 export const HRM_PROGRAMS: HrmProgram[] = [
   // id первых четырёх — те, на которые ссылаются моки разделов.
@@ -12,6 +12,9 @@ export const HRM_PROGRAMS: HrmProgram[] = [
   { id: 'p-nastavnik', title: 'Я наставник' },
   { id: 'p-alabuga', title: 'Алабуга Старт' },
   { id: 'p-profnabor', title: 'Профнабор' },
+  { id: 'demo-mass-recruiting', title: 'Демо: массовый подбор', demo: true },
+  { id: 'demo-office-recruiting', title: 'Демо: офисный найм', demo: true },
+  { id: 'demo-intern-recruiting', title: 'Демо: стажировка', demo: true },
 ];
 
 export const DEFAULT_PROGRAM_ID = 'p-stroy';

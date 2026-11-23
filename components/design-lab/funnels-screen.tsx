@@ -19,7 +19,7 @@ import { FunnelTransferDialog } from './funnel-transfer-dialog';
 import { FunnelStatusCell } from './funnel-status-cell';
 import { FunnelStatusConfirmation } from './funnel-status-confirmation';
 import { FilterSelect } from './filter-select';
-import { funnelEditorHref } from './navigation';
+import { funnelEditorHref, funnelLeadsHref } from './navigation';
 import { FunnelAutomationsDialog } from './automation/automations-screen';
 
 type Filters = { project: string; status: string };
@@ -32,8 +32,8 @@ const normalize = (value: string) => value.trim().toLocaleLowerCase('ru-RU').rep
 
 
 export function FunnelsScreen() {
-  const { state, transact } = useHrm();
-  const [program] = useHrmProgram();
+  const { state, transact, getState } = useHrm();
+  const [program, setProgram] = useHrmProgram();
   const router = useRouter();
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState(defaultFilters);
@@ -113,6 +113,12 @@ export function FunnelsScreen() {
         <ButtonDrop iconOnly size={Size.Xs} color={Color.Secondary} type={Type.Ghost}
           contentClassName="data-[state=closed]:animate-none" items={[
           { value: 'open', label: 'Открыть конструктор', onClick: () => router.push(funnelEditorHref(row.original.id)) },
+          ...(leadCounts.get(row.original.id) && !row.original.archived ? [{
+            value: 'leads', label: 'Открыть лидов', onClick: () => {
+              setProgram(row.original.programId);
+              router.push(funnelLeadsHref(row.original.id));
+            },
+          }] : []),
           { value: 'automations', label: 'Автоматизации', onClick: () => setAutomationsFunnelId(row.original.id) },
           { value: 'edit', label: 'Редактировать', onClick: () => setDialog({ funnel: row.original }) },
           ...(row.original.archived ? [{
@@ -181,7 +187,10 @@ export function FunnelsScreen() {
       onSaved={(text, id) => {
         const created = !dialog.funnel;
         setDialog(null); showNotification(text, 'success');
-        if (created) router.push(funnelEditorHref(id));
+        if (created) {
+          setProgram(getState().funnels.find(funnel => funnel.id === id)!.programId);
+          router.push(funnelEditorHref(id));
+        }
       }} />}
     {automationsFunnelId && <FunnelAutomationsDialog funnelId={automationsFunnelId} onClose={() => setAutomationsFunnelId(null)} />}
     {pendingStatus && <FunnelStatusConfirmation {...pendingStatus} onCancel={() => setPendingStatus(null)}

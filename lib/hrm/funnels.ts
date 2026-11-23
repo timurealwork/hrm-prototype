@@ -4,6 +4,7 @@ import { isEmploymentFunnel } from './funnel-kind.ts';
 import { HRM_PROGRAMS } from './programs.ts';
 import { ensureProgramFunnels, programFunnelConfigs } from './seed.ts';
 import { createStageGraph } from './stage-transitions.ts';
+import { demoCandidateTemplate, demoCandidateTemplateId, ensureDemoCandidateTemplate, populateFunnel } from './demo-funnels.ts';
 
 export const funnelStatuses = { draft: 'Черновик', active: 'Активная', archived: 'Архивная' } as const;
 export type FunnelStatus = keyof typeof funnelStatuses;
@@ -18,13 +19,21 @@ export function funnelCatalog(state: HrmState) {
     state.funnels.some(funnel => funnel.programId === id) ? [] : programFunnelConfigs(state, id))];
 }
 
-export type FunnelDetails = { title: string; description: string; status?: FunnelStatus };
+export type FunnelDetails = { title: string; description: string; status?: FunnelStatus; templateId?: string };
+
+export function funnelTemplates(state: HrmState, programId: string) {
+  const templates = state.templates.filter(card => card.programId === programId);
+  return templates.some(card => card.id === demoCandidateTemplateId(programId)) ? templates : [...templates, demoCandidateTemplate(programId)];
+}
 
 export function changeFunnelStatus(funnel: FunnelConfig, status: FunnelStatus) {
   if (!funnelStatusOptions(funnel).some(option => option.value === status)) {
     throw new Error('Активную или архивную воронку нельзя вернуть в черновик.');
   }
   if (funnelStatus(funnel) === status) return;
+  if (status === 'active' && !funnel.stages.some(stage => stage.id === funnel.startStageId && !stage.archiveStage)) {
+    throw new Error('Добавьте стартовый этап перед активацией воронки.');
+  }
   Object.assign(funnel, { draft: status === 'draft', archived: status === 'archived', updatedAt: new Date().toISOString() });
 }
 export const FUNNEL_TITLE_LIMIT = 100;
@@ -36,7 +45,7 @@ export function funnelTitleError(value: string) {
   return '';
 }
 
-export function saveFunnel(state: HrmState, details: FunnelDetails, programId: string, id?: string) {
+export function saveFunnel(state: HrmState, details: FunnelDetails, programId: string, id?: string, random = Math.random) {
   const titleError = funnelTitleError(details.title);
   if (titleError) throw new Error(titleError);
   const description = details.description.trim();
@@ -44,30 +53,38 @@ export function saveFunnel(state: HrmState, details: FunnelDetails, programId: s
   if (!HRM_PROGRAMS.some(program => program.id === programId)) throw new Error('Выберите доступный процесс.');
   const title = details.title.trim();
   const updatedAt = new Date().toISOString();
+  const availableTemplates = funnelTemplates(state, programId);
+  const current = id ? funnelCatalog(state).find(item => item.id === id) : undefined;
+  const demoTemplate = demoCandidateTemplateId(programId);
+  const templateId = details.templateId ?? current?.templateId ?? demoTemplate;
+  if (!availableTemplates.some(card => card.id === templateId)
+    && !(current?.templateId === templateId && (details.templateId === undefined || current.programId === programId))) {
+    throw new Error('Выберите шаблон карточки из выбранного процесса.');
+  }
   if (id) {
-    const funnel = funnelCatalog(state).find(item => item.id === id);
+    const funnel = current;
     if (!funnel) throw new Error('Воронка не найдена.');
     ensureProgramFunnels(state, funnel.programId);
+    if (templateId === demoTemplate) ensureDemoCandidateTemplate(state, programId);
     const saved = state.funnels.find(item => item.id === id)!;
     if (details.status) changeFunnelStatus(saved, details.status);
     // Moving the funnel keeps its stable references, including the employment-specific behavior.
     if (isEmploymentFunnel(saved)) saved.kind = 'employment';
-    Object.assign(saved, { title, description, programId, updatedAt });
+    Object.assign(saved, { title, description, programId, templateId, updatedAt });
     return saved;
   }
   ensureProgramFunnels(state, programId);
-  const cards = state.templates.filter(card => card.programId === programId);
-  const template = cards.find(card => card.active) ?? cards[0];
-  if (!template) throw new Error('Для проекта нужна карточка кандидата.');
   const newId = crypto.randomUUID();
   const startStageId = newId + ':0';
   const stages = [{ id: startStageId, title: 'Новый', order: 0 }];
   const created: FunnelConfig = {
-    id: newId, title, description, programId, templateId: template.id,
+    id: newId, title, description, programId, templateId,
     createdAt: updatedAt, updatedAt, draft: true,
     startStageId, stages, graph: createStageGraph(stages), bindings: [],
   };
   state.funnels.push(created);
+  ensureDemoCandidateTemplate(state, programId);
+  populateFunnel(state, created, random);
   return created;
 }
 

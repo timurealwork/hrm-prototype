@@ -1,6 +1,7 @@
 import type { FieldDefinition, FieldType, HrmState, LeadRecord } from './model.ts';
 import type { Automation, ConditionGroup, ProcessField } from '../automation/model.ts';
 import { fields } from '../automation/model.ts';
+import { funnelFieldBindings } from './compat.ts';
 
 export const customTypes: { value: FieldType; label: string }[] = [
   ['text', 'Строка'], ['textarea', 'Многострочный текст'], ['enum', 'Список'],
@@ -31,10 +32,15 @@ export function readField(state: HrmState, lead: LeadRecord, id: string): unknow
 }
 export function processFields(state: HrmState, funnelId: string): ProcessField[] {
   const funnel = state.funnels.find(item => item.id === funnelId);
-  const result = new Map(fields.filter(field => ['stage', 'owner'].includes(field.value) || Object.values(state.definitions).some(def => def.key === field.value && !def.retired)).map(field => [field.value, field]));
+  const bindings = new Map((funnel ? funnelFieldBindings(state, funnel) : []).map(binding => [binding.fieldId, binding]));
+  const systemFields = new Set(fields.map(field => field.value));
+  const result = new Map(fields.filter(field => ['stage', 'owner'].includes(field.value)).map(field => [field.value, field]));
   for (const definition of Object.values(state.definitions)) {
     if (definition.retired || definition.funnelId && definition.funnelId !== funnelId) continue;
-    if (definition.source !== 'custom' && !funnel?.bindings.some(binding => binding.enabled && binding.fieldId === definition.id) && !fields.some(field => field.value === definition.key)) continue;
+    const binding = bindings.get(definition.id);
+    if (binding?.enabled === false) continue;
+    if (definition.source !== 'custom' && !binding && !systemFields.has(definition.key)) continue;
+    if (definition.key === 'stage' || definition.key === 'owner') continue;
     const field: ProcessField = { value: definition.source === 'custom' ? definition.id : definition.key, label: definition.label, type: definition.type, definition };
     result.set(field.value, field);
   }
@@ -63,10 +69,16 @@ export function validateFieldValue(def: FieldDefinition, value: unknown, require
     const items = Array.isArray(value) ? value : [value];
     return items.some(item => !item || typeof item !== 'object' || !('id' in item) || !('name' in item) || !('size' in item)) ? 'Файл должен быть сохранён в хранилище.' : '';
   }
+  if (def.type === 'repeat') {
+    return Array.isArray(value) && value.every(item => item && typeof item.id === 'string' && typeof item.kind === 'string'
+      && item.kind.trim() && (!def.options || def.options.includes(item.kind)))
+      && new Set(value.map(item => item.id)).size === value.length ? '' : 'Укажите вид документа в каждой записи.';
+  }
   if (typeof value !== 'string' && def.type !== 'entity') return 'Введите текстовое значение.';
   if (settings.maxLength !== undefined && text.length > settings.maxLength) return `Максимальная длина: ${settings.maxLength}.`;
   if (def.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text)) return 'Введите корректный email.';
   if (def.type === 'phone' && (!/^\+?[\d ()-]{7,25}$/.test(text) || text.replace(/\D/g, '').length < 7 || text.replace(/\D/g, '').length > 15)) return 'Введите корректный телефон.';
+  if (def.type === 'masked' && def.mask && text.replace(/\D/g, '').length !== def.mask.replace(/[^X0-9]/g, '').length) return 'Введите полное значение по формату.';
   if (def.type === 'url') { try { if (!['http:', 'https:'].includes(new URL(text).protocol)) return 'Разрешены ссылки http и https.'; } catch { return 'Введите полный URL.'; } }
   if (def.type === 'date') { const date = new Date(text + 'T00:00:00Z'); if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || !Number.isFinite(date.valueOf()) || date.toISOString().slice(0, 10) !== text) return 'Укажите существующую дату.'; }
   if (def.type === 'time' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(text)) return 'Укажите время ЧЧ:ММ.';
@@ -130,6 +142,7 @@ export function formatFieldValue(def: FieldDefinition, value: unknown): string {
   if (def.type === 'enum' || def.type === 'choice') return (Array.isArray(value) ? value : [value]).map(item => fieldOptions(def).find(option => option.value === item)?.label ?? String(item)).join(', ');
   if (def.type === 'money' && typeof value === 'object' && value && 'amount' in value && 'currency' in value) return `${Number(value.amount).toLocaleString('ru-RU', { maximumFractionDigits: def.settings?.precision ?? 2 })} ${value.currency}`;
   if (def.type === 'datetime') return new Date(String(value)).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' });
+  if (def.type === 'repeat' && Array.isArray(value)) return value.map(item => item.kind).filter(Boolean).join(', ');
   if (Array.isArray(value)) return value.map(item => typeof item === 'object' && item && 'name' in item ? item.name : String(item)).join(', ');
   return String(value);
 }
