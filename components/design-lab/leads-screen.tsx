@@ -119,7 +119,7 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
     modeTrigger.current?.focus();
   }, [mode]);
   const [viewed, setViewed] = useState<number | null>(initialLead ?? null);
-  const [dialog, setDialog] = useState<{ kind: LeadAction; ids: number[] } | null>(null);
+  const [dialog, setDialog] = useState<{ kind: LeadAction; ids: number[]; initialStage?: string } | null>(null);
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
   const [settingsPanel, setSettingsPanel] = useState<{ create?: true; presetId?: string; deleteId?: string } | null>(null);
   const settingsMenuAction = useRef(false);
@@ -245,7 +245,7 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
         if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         event.preventDefault(); setViewed(lead.id);
       }}>{lead.name}</a>;
-      if (key === 'stage') return <LeadStageCell lead={lead} onSaved={notifyLeadAction} onArchive={() => openAction('archive', [lead.id])} />;
+      if (key === 'stage') return <LeadStageCell lead={lead} onSaved={notifyLeadAction} onArchive={() => openAction('archive', [lead.id])} onReject={initialStage => setDialog({ kind: 'stage', ids: [lead.id], initialStage })} />;
       if (key === 'owner') return <LeadOwnerCell asSelect size={Size.Xs} lead={lead} onSaved={notifyLeadAction} />;
       if (key === 'phone' || key === 'telegram') {
         const contact = String(lead[key] ?? '').trim();
@@ -449,6 +449,9 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
                   return;
                 }
                 try {
+                  if (kind === 'stage' && funnel.stages.some(stage => stage.id === value && stage.rejectionStage)) {
+                    setDialog({ kind, ids, initialStage: value }); return;
+                  }
                   let result: ReturnType<typeof applyLeadAction> | undefined;
                   const undo = undoableTransaction(getState, transact, next => { result = applyLeadAction(next, { kind, ids, value, comment: '' }); });
                   if (result) finishAction(result, result.done.length ? undo : undefined);
@@ -460,7 +463,7 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
         enableColumnFilters={false} enableGlobalFilter={false} stickyHeader onRowClick={row => setViewed(row.original.id)} rowActions={row => rowActions(row.original)}
         emptyState={emptyState} />
       : <>{toolbar}{filtered && displayedLeads.length === 0 ? emptyState
-        : <LeadKanban funnelId={funnel.id} leads={displayedLeads} stages={funnel.stages} hideEmptyStages={filtered} onOpen={setViewed} onCreate={canCreate ? () => setCreateOpen(true) : undefined} startStageId={funnel.startStageId} rowActions={rowActions} onOwnerSaved={notifyLeadAction} />}</>}
+        : <LeadKanban funnelId={funnel.id} leads={displayedLeads} stages={funnel.stages} hideEmptyStages={filtered} onOpen={setViewed} onCreate={canCreate ? () => setCreateOpen(true) : undefined} startStageId={funnel.startStageId} rowActions={rowActions} onOwnerSaved={notifyLeadAction} onReject={(id, initialStage) => setDialog({ kind: 'stage', ids: [id], initialStage })} />}</>}
       {canCreate && createOpen && <CreateLead funnelId={funnel.id} onClose={() => setCreateOpen(false)} onCreated={finishCreation} onOpen={setViewed} />}
       {dialog && <ActionDialog key={dialog.kind + dialog.ids.join(',')} {...dialog} statusOptions={leadStatusOptions(state, funnel, dialog.ids)} onClose={() => setDialog(null)} onDone={finishAction} />}
       {settingsPanel && <FiltersPanel key={funnel.id} startCreating={settingsPanel.create} initialEditId={settingsPanel.presetId} initialDeleteId={settingsPanel.deleteId} presets={config.presets} hiddenPresetIds={config.hiddenPresetIds} allTabIndex={config.allTabIndex} active={config.active}

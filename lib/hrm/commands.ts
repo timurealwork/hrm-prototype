@@ -49,7 +49,7 @@ export function setField(state: HrmState, leadId: number, fieldId: string, value
   replaceValue(owner, fieldId, { value, origin: 'Изменено HR' });
   state.events.unshift({ id: crypto.randomUUID(), personId: lead.candidateId, ...(def.scope === 'lead' ? { attemptId: 'participation-' + lead.id, process: funnel.title } : {}), type: 'fields', categories: ['fields'], date: new Date().toISOString(), author: fromAutomation ? 'Автоматизация' : 'Анна Смирнова', title: 'Изменены данные', changes: [{ field: def.label, before: String(before ?? ''), after: String(value ?? '') }] });
 }
-export function importProjection(state: HrmState, after: Record<string, unknown>, stageChange?: { id: string; restore?: boolean }) {
+export function importProjection(state: HrmState, after: Record<string, unknown>, stageChange?: { id: string; restore?: boolean; rejectionReason?: string }) {
   let record = state.leads[Number(after.id)];
   if (!record) {
     const f = state.funnels.find(f => f.title === after.process); if (!f) throw new Error('Воронка не найдена.');
@@ -66,8 +66,12 @@ export function importProjection(state: HrmState, after: Record<string, unknown>
   const target = stageChange ? f.stages.find(stage => stage.id === stageChange.id) :
     titleChanged ? f.stages.find(stage => stage.title === after.stage) : undefined;
   const restoring = record.archived && after.archived === false;
+  const rejectionReason = stageChange?.rejectionReason?.trim();
   if (stageChange || titleChanged) {
     if (!target || target.archiveStage) throw new Error('Выберите допустимый этап.');
+    if (target.rejectionStage && target.id !== record.stageId && (!rejectionReason || rejectionReason.length > 512)) {
+      throw new Error('Укажите причину отказа до 512 символов.');
+    }
     if (record.archived && !restoring) throw new Error('Сначала восстановите лида из архива.');
     if (!(restoring && stageChange?.restore)) {
       const error = transitionError(state, restoring ? { ...record, snapshot: undefined } : record, target.id);
@@ -76,7 +80,10 @@ export function importProjection(state: HrmState, after: Record<string, unknown>
   }
   if (!record.active && after.archived === false) { if (Object.values(state.leads).some(l => l.candidateId === record.candidateId && l.active)) throw new Error('У кандидата уже есть активный лид. Используйте передачу.'); if (record.technical) throw new Error('Архивная карточка объединения доступна только для просмотра.'); delete record.snapshot; }
   if (after.archived === true && record.active) record.snapshot = snapshotLead(state, record);
-  if (target) record.stageId = target.id;
+  if (target && target.id !== record.stageId) {
+    if (target.rejectionStage) record.rejectionReason = rejectionReason;
+    record.stageId = target.id;
+  }
   for (const key of ['owner', 'previous', 'reason', 'created', 'lastActivity'] as const) if (key in after) Object.assign(record, { [key]: after[key] });
   if ('archived' in after) { record.archived = !!after.archived; record.active = !record.archived; }
   if ('technical' in after) record.technical = !!after.technical;

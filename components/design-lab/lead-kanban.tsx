@@ -77,9 +77,10 @@ function LeadCard({ lead, actions, dragged, dropEdge, onDrag, onOpen, onOwnerSav
   </Card>;
 }
 
-export function LeadKanban({ funnelId, leads, stages, hideEmptyStages, onOpen, onCreate, startStageId, rowActions, onOwnerSaved }: {
+export function LeadKanban({ funnelId, leads, stages, hideEmptyStages, onOpen, onCreate, startStageId, rowActions, onOwnerSaved, onReject }: {
   funnelId: string; leads: Lead[]; stages: StageDefinition[]; onOpen: (id: number) => void;
   hideEmptyStages: boolean;
+  onReject: (leadId: number, stageId: string) => void;
   onCreate?: () => void; startStageId: string; onOwnerSaved: (message: string, undo?: UndoAction) => void; rowActions: (lead: Lead) => ButtonDropItem[];
 }) {
   const { state, transact } = useHrm();
@@ -138,6 +139,7 @@ export function LeadKanban({ funnelId, leads, stages, hideEmptyStages, onOpen, o
               const insertionIndex = anchorIndex + Number(position.edge === 'after');
               if (insertionIndex === sourceIndex || insertionIndex === sourceIndex + 1) return;
             }
+            if (stage.rejectionStage && state.leads[dragged]?.stageId !== stage.id) { onReject(dragged, stage.id); return; }
             try {
               transact(next => moveKanbanLead(next, funnelId, stage.id, dragged, position));
             } catch (cause) { showNotification((cause as Error).message, 'error'); }

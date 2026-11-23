@@ -38,7 +38,7 @@ export function LeadOwnerCell({ lead, onSaved, size = Size.Sm, asSelect = false 
   return <ResponsiblePicker cell size={size} value={lead.owner} options={options} ariaLabel={ariaLabel} onChange={saveOwner} />;
 }
 
-export function LeadStageCell({ lead, onSaved, onArchive }: CellProps & { onArchive: () => void }) {
+export function LeadStageCell({ lead, onSaved, onArchive, onReject }: CellProps & { onArchive: () => void; onReject: (stageId: string) => void }) {
   const { state, transact, getState } = useHrm();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -61,6 +61,7 @@ export function LeadStageCell({ lead, onSaved, onArchive }: CellProps & { onArch
     }
     setOpen(false);
     if (stageId === record?.stageId) return;
+    if (destinations.some(stage => stage.id === stageId && stage.rejectionStage)) { openingArchive.current = true; onReject(stageId); return; }
     try {
       const undo = undoableTransaction(getState, transact, next => {
         const result = applyLeadAction(next, { kind: 'stage', ids: [lead.id], value: stageId, comment: '' });

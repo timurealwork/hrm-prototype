@@ -46,6 +46,14 @@ export function publishAutomation(state: HrmState, funnelId: string, process: Au
   if (process.example) throw new Error('Учебный снимок можно симулировать. Для публикации создайте процесс с этапами текущей воронки.');
   const issues = validateAutomation(process, funnel.stages.map(stage => stage.id), processFields(state, funnelId));
   if (issues.length) throw new Error(issues.map(issue => issue.message).join('\n'));
+  const rejectionStages = new Set(funnel.stages.filter(stage => stage.rejectionStage).map(stage => stage.id));
+  for (const node of process.nodes) for (const action of [node.config, ...(node.config.actions ?? []), ...(node.config.groups ?? []).flatMap(group => group.actions)]) {
+    const target = action.action === 'set-field' && action.field === 'stage' ? action.value
+      : node.kind === 'stage-transition' || action.action === 'stage-transition' ? action.stageId : undefined;
+    if (target && rejectionStages.has(target) && (!action.rejectionReason?.trim() || action.rejectionReason.trim().length > 512)) {
+      throw new Error(`${node.title}: укажите причину отказа до 512 символов.`);
+    }
+  }
   validateTransferTargets(state, funnelId, process);
   const snapshot = structuredClone(process); delete snapshot.published; delete snapshot.publishedAt;
   const next = { ...process, published: snapshot, publishedAt: new Date().toISOString() };

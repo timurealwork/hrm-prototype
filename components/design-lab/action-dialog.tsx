@@ -11,13 +11,13 @@ import { Choice } from './kit-field';
 import { FilterSelect } from './filter-select';
 
 const titles = { owner: 'Назначить ответственного', stage: 'Изменить статус', restore: 'Восстановить из архива', archive: archiveActionLabel };
-export function ActionDialog({ kind, ids, statusOptions, onClose, onDone }: {
-  kind: LeadAction; ids: number[]; statusOptions: { value: string; label: string }[];
+export function ActionDialog({ kind, ids, statusOptions, initialStage, onClose, onDone }: {
+  kind: LeadAction; ids: number[]; initialStage?: string; statusOptions: { value: string; label: string }[];
   onClose: () => void; onDone: (result: ReturnType<typeof applyLeadAction>, undo?: UndoAction) => void;
 }) {
   const { state, transact, getState } = useHrm();
   const [value, setValue] = useState(() => {
-    if (kind !== 'owner') return '';
+    if (kind !== 'owner') return initialStage ?? '';
     const current = [...new Set(ids.map(id => state.leads[id]?.owner))];
     return current.length === 1 && current[0] !== undefined ? current[0] || '__unassigned' : '__choose';
   });
@@ -26,6 +26,7 @@ export function ActionDialog({ kind, ids, statusOptions, onClose, onDone }: {
   const [commentError, setCommentError] = useState('');
   const [ownerError, setOwnerError] = useState('');
   const archiving = kind === 'archive' || (kind === 'stage' && value === archiveStatus);
+  const rejecting = kind === 'stage' && state.funnels.some(funnel => funnel.stages.some(stage => stage.id === value && stage.rejectionStage));
   const validStage = kind !== 'stage' || statusOptions.some(option => option.value === value);
   function save() {
     if (!validStage) return;
@@ -36,7 +37,7 @@ export function ActionDialog({ kind, ids, statusOptions, onClose, onDone }: {
     try {
       let result: ReturnType<typeof applyLeadAction> | undefined;
       const input: ActionInput = archiving ? { kind: 'archive', ids, value: reason, comment } :
-        { kind, ids, value: kind === 'owner' && value === '__unassigned' ? '' : value, comment: '' };
+        { kind, ids, value: kind === 'owner' && value === '__unassigned' ? '' : value, comment: rejecting ? comment.trim() : '' };
       const undo = undoableTransaction(getState, transact, s => { result = applyLeadAction(s, input); });
       if (result) onDone(result, result.done.length ? undo : undefined);
     } catch (cause) {
@@ -59,7 +60,7 @@ export function ActionDialog({ kind, ids, statusOptions, onClose, onDone }: {
   }
   return <Modal open size={Size.Sm} {...{ ariaLabel: titles[kind] }} title={<Text variant="h4" weight="bold">{titles[kind]}</Text>}
     subtitle={kind === 'archive' ? statusOptions.find(option => option.value === archiveStatus)?.label : undefined}
-    onOpenChange={open => { if (!open) onClose(); }} bottomSlot={<div className="lab-create-actions"><Button size={Size.Sm} type={Type.Flat} color={Color.Secondary} onClick={onClose}>Отмена</Button><Button size={Size.Sm} type={Type.Fill} color={Color.Brand} disabled={!validStage || (archiving && !reason)} onClick={save}>{archiving ? archiveActionLabel : 'Применить'}</Button></div>}>
+    onOpenChange={open => { if (!open) onClose(); }} bottomSlot={<div className="lab-create-actions"><Button size={Size.Sm} type={Type.Flat} color={Color.Secondary} onClick={onClose}>Отмена</Button><Button size={Size.Sm} type={Type.Fill} color={Color.Brand} disabled={!validStage || (archiving && !reason) || (rejecting && !comment.trim())} onClick={save}>{archiving ? archiveActionLabel : 'Применить'}</Button></div>}>
     <div className="lab-stack">
       {ids.length > 1 && <Text>Выбрано лидов: {ids.length}</Text>}
       {kind === 'owner' && <FilterSelect size={Size.Sm} label="Ответственный" placeholder="Выберите ответственного" value={value === '__choose' ? null : value}
@@ -68,6 +69,7 @@ export function ActionDialog({ kind, ids, statusOptions, onClose, onDone }: {
         onChange={owner => { setValue(owner); setOwnerError(''); }} />}
       {kind === 'stage' && <Choice label="Статус" value={value} options={statusOptions} onChange={value => { setValue(value); setCommentError(''); }} />}
       {archiving && <Choice label="Причина архива" value={reason} options={archiveReasons} onChange={value => { setReason(value); setCommentError(''); }} />}
+      {rejecting && <TextArea label="Причина отказа" required value={comment} maxLength={512} onChange={e => setComment(e.target.value)} />}
       {archiving && <TextArea label="Комментарий" value={comment} error={!!commentError} hintError={commentError || undefined} maxLength={512} onChange={e => { setComment(e.target.value); setCommentError(''); }} />}
     </div>
   </Modal>;

@@ -389,7 +389,12 @@ export function LeadActionEditor({ action, stages, fields, onChange, presentatio
       <EditorChoice size={fieldSize} label="Поле" placeholder={card ? 'Выбрать из списка' : undefined} value={action.field ?? ''} options={fieldChoices(fields.filter(item => item.value !== 'stage'))} onChange={field => patch({ field, typedValue: undefined, value: '' })} />
       {field && <FieldValueEditor size={fieldSize} key={field.value} label={card ? 'Значение' : 'Новое значение'} state={state} definition={{ ...(field.definition ?? { id: field.value, key: field.value, label: field.label, type: field.type === 'stage' ? 'text' : field.type, scope: 'lead', source: 'system', section: '' }), required: false }} value={action.typedValue ?? action.value} onChange={typedValue => patch({ typedValue })} />}
     </>}
-    {action.action === 'stage-transition' && <EditorChoice size={fieldSize} label="Целевой этап" value={action.stageId ?? ''} options={stages.map(stage => ({ value: stage.id, label: stage.title }))} onChange={stageId => patch({ stageId })} />}
+    {action.action === 'stage-transition' && <>
+      <EditorChoice size={fieldSize} label="Целевой этап" value={action.stageId ?? ''} options={stages.map(stage => ({ value: stage.id, label: stage.title }))} onChange={stageId => patch({ stageId })} />
+      {stages.some(stage => stage.id === action.stageId && stage.rejectionStage) &&
+        <EditorTextArea size={fieldSize} label="Причина отказа" required maxLength={512} value={action.rejectionReason ?? ''}
+          onChange={event => patch({ rejectionReason: event.target.value })} />}
+    </>}
     {action.action === 'notify' && <>
       <EditorInput size={fieldSize} label="Заголовок уведомления" value={action.subject ?? ''} onChange={event => patch({ subject: event.target.value })} />
       <EditorSelect size={fieldSize} label="Получатель в HRM" value={action.recipient || null} options={employees} onValueChange={recipient => patch({ recipient: recipient ?? '' })} />

@@ -202,8 +202,14 @@ export function applyLeadAction(state: HrmState, input: ActionInput) {
       if (!stageId) { failures.push(`${before.name}: Сначала добавьте рабочий этап в воронку.`); continue; }
       const result = prepareLeadStageChange(state, before, stageId, restore);
       if (result.error) { failures.push(`${before.name}: ${result.error}`); continue; }
+      const target = state.funnels.find(funnel => funnel.id === record.funnelId)?.stages.find(stage => stage.id === stageId);
+      const rejectionReason = restore ? record.rejectionReason : input.comment.trim();
+      if (target?.rejectionStage && stageId !== record.stageId && !rejectionReason) {
+        failures.push(`${before.name}: Укажите причину отказа до 512 символов.`);
+        continue;
+      }
       after = result.lead;
-      stageChange = { id: stageId, restore };
+      stageChange = { id: stageId, restore, rejectionReason };
     } else if (input.kind === 'owner') after.owner = input.value;
     else after = { ...before, archived: true, stage: 'Архив', previous: before.stage, reason: input.value + (input.comment.trim() ? ' · ' + input.comment.trim() : '') };
     // Changes and event go through the same domain functions as the original screen.

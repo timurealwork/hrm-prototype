@@ -250,14 +250,17 @@ export function NodeProperties({
                     options={processFields}
                     onChange={(field) => patch(clearSetFieldSelection(field))}
                   />
-                  {config.field === 'stage' ? (
+                  {config.field === 'stage' ? (<>
                     <EditorChoice
                       label="Значение этапа"
                       value={config.value ?? ''}
                       options={stageOptions}
                       onChange={(value) => patch({ value })}
                     />
-                  ) : setField ? (
+                    {stages.some(stage => stage.id === config.value && stage.rejectionStage) &&
+                      <EditorTextArea label="Причина отказа" required maxLength={512} value={config.rejectionReason ?? ''}
+                        onChange={event => patch({ rejectionReason: event.target.value })} />}
+                  </>) : setField ? (
                     <FieldValueEditor size={Size.Sm} label="Новое значение"
                       state={state}
                       definition={{ ...(setField.definition ?? { id: config.field ?? '', key: config.field ?? '', label: 'Значение', type: config.field === 'age' ? 'number' : 'text', scope: 'lead', source: 'system', section: '' }), required: false }}
@@ -282,14 +285,17 @@ export function NodeProperties({
                   onChange={(event) => patch({ message: event.target.value })}
                 />
               )}
-              {(node.kind === 'stage-transition' || action === 'stage-transition') && (
+              {(node.kind === 'stage-transition' || action === 'stage-transition') && (<>
                 <EditorChoice
                   label="Целевой этап"
                   value={config.stageId ?? ''}
                   options={stageOptions}
                   onChange={(stageId) => patch({ stageId })}
                 />
-              )}
+                {stages.some(stage => stage.id === config.stageId && stage.rejectionStage) &&
+                  <EditorTextArea label="Причина отказа" required maxLength={512} value={config.rejectionReason ?? ''}
+                    onChange={event => patch({ rejectionReason: event.target.value })} />}
+              </>)}
             </section>
           )}
           {node.kind === 'condition' && (

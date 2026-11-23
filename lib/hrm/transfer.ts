@@ -13,7 +13,7 @@ import { funnelCatalog as transferCatalog } from './funnels.ts';
 export { transferCatalog };
 export type TransferOptions = { confirmed?: boolean; stageId?: string; expectedSourceLeadId?: number; expectedSourceStageId?: string; comment?: string };
 export function availableTransferStages(f: FunnelConfig) {
-  return f.stages.filter(st => st.transferEntry !== false && !(isEmploymentFunnel(f) && ['Утверждены', 'Не утверждены'].includes(st.title))).sort((a, b) => a.order - b.order);
+  return f.stages.filter(st => !st.rejectionStage && st.transferEntry !== false && !(isEmploymentFunnel(f) && ['Утверждены', 'Не утверждены'].includes(st.title))).sort((a, b) => a.order - b.order);
 }
 export function sourceTransferBlocker(s: HrmState, sourceLeadId: number): string | null {
   const source = s.leads[sourceLeadId];

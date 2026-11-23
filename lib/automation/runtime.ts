@@ -274,6 +274,10 @@ function applyAction(run: Simulation, node: AutomationNode, token?: Token) {
   if (config.action === 'stage-transition' || (config.action === 'set-field' && config.field === 'stage')) {
     const target = (config.action === 'stage-transition' ? config.stageId : config.value) ?? '';
     const source = run.lead.stageId;
+    if (source !== target && run.context.stages?.some(stage => stage.id === target && stage.rejectionStage)
+      && (!config.rejectionReason?.trim() || config.rejectionReason.trim().length > 512)) {
+      throw new Error('Укажите причину отказа до 512 символов.');
+    }
     const message = transition(run, target);
     if (source !== target) (run.effects ??= []).push({ id: `effect-${++run.sequence}`, nodeId: node.id, config: structuredClone(config) });
     return message;

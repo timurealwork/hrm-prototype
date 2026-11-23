@@ -38,6 +38,7 @@ export type ActionConfig = {
   value?: string;
   owner?: string;
   stageId?: string;
+  rejectionReason?: string;
   message?: string;
   typedValue?: unknown;
   subject?: string;
@@ -82,6 +83,7 @@ export type BlockConfig = {
   action?: ActionKind;
   owner?: string;
   stageId?: string;
+  rejectionReason?: string;
   message?: string;
   condition?: ConditionGroup;
   cases?: { id: string; value: string; title: string }[];

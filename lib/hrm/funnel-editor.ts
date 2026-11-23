@@ -6,16 +6,16 @@ import { isEmploymentFunnel } from './funnel-kind.ts';
 
 // An undefined role follows the stage order. Null records a role the user cleared.
 export type EditorDraft = { stages: StageDefinition[]; graph: ProcessGraph; redirects: Record<string, string>; startStageId?: string | null; finalStageId?: string | null };
-export type StageRole = 'start' | 'final' | 'archive';
-const firstOrdinaryStage = (stages: StageDefinition[]) => stages.find(stage => !stage.archiveStage);
+export type StageRole = 'start' | 'final' | 'archive' | 'rejection';
+const firstOrdinaryStage = (stages: StageDefinition[]) => stages.find(stage => !stage.archiveStage && !stage.rejectionStage);
 export function startStageId(draft: EditorDraft) {
   if (draft.startStageId !== undefined) return draft.startStageId ?? undefined;
-  return draft.stages.find(stage => !stage.archiveStage && stage.id !== draft.finalStageId)?.id;
+  return draft.stages.find(stage => !stage.archiveStage && !stage.rejectionStage && stage.id !== draft.finalStageId)?.id;
 }
 export function finalStageId(draft: EditorDraft) {
   if (draft.finalStageId !== undefined) return draft.finalStageId ?? undefined;
   const start = startStageId(draft);
-  return draft.stages.findLast(stage => !stage.archiveStage && stage.id !== start)?.id;
+  return draft.stages.findLast(stage => !stage.archiveStage && !stage.rejectionStage && stage.id !== start)?.id;
 }
 export const editorEntryStageId = (draft: EditorDraft) => startStageId(draft) ?? firstOrdinaryStage(draft.stages)?.id ?? draft.stages[0]?.id ?? '';
 export function stageTitleError(stage: StageDefinition, stages: StageDefinition[]) {
@@ -32,8 +32,8 @@ export const editorFingerprint = (funnel: FunnelConfig) => JSON.stringify([funne
 export function editorDraft(funnel: FunnelConfig): EditorDraft {
   const stages = structuredClone(funnel.stages).sort((a, b) => a.order - b.order);
   const graph = funnel.graph ? structuredClone(funnel.graph) : createStageGraph(stages);
-  const hasOrdinaryStage = (id: string | null | undefined) => stages.some(stage => stage.id === id && !stage.archiveStage);
-  const automaticStart = stages.find(stage => !stage.archiveStage && stage.id !== funnel.finalStageId) ?? firstOrdinaryStage(stages);
+  const hasOrdinaryStage = (id: string | null | undefined) => stages.some(stage => stage.id === id && !stage.archiveStage && !stage.rejectionStage);
+  const automaticStart = stages.find(stage => !stage.archiveStage && !stage.rejectionStage && stage.id !== funnel.finalStageId) ?? firstOrdinaryStage(stages);
   const manualStart = funnel.manualStartStage || funnel.startStageId !== automaticStart?.id;
   const start = funnel.manualStartStage === null ? null : manualStart && hasOrdinaryStage(funnel.startStageId) ? funnel.startStageId : undefined;
   const final = funnel.finalStageId === null || (funnel.finalStageId !== start && hasOrdinaryStage(funnel.finalStageId)) ? funnel.finalStageId : undefined;
@@ -49,7 +49,7 @@ export function syncStages(draft: EditorDraft, stages: StageDefinition[]): Edito
     nodes.push({ id: stage.id, stageId: stage.id, kind: 'stage', x: right, y: 1 });
   }
   const nodeIds = new Set(nodes.map(node => node.id));
-  const keepsRole = (id: string | null | undefined) => id === null || stages.some(stage => stage.id === id && !stage.archiveStage);
+  const keepsRole = (id: string | null | undefined) => id === null || stages.some(stage => stage.id === id && !stage.archiveStage && !stage.rejectionStage);
   return { ...draft, startStageId: keepsRole(draft.startStageId) ? draft.startStageId : undefined,
     finalStageId: keepsRole(draft.finalStageId) ? draft.finalStageId : undefined,
     stages: stages.map((stage, order) => ({ ...stage, order })), graph: {
@@ -87,11 +87,11 @@ export function toggleStageRole(draft: EditorDraft, id: string, role: StageRole)
   if (!selectedStage) return draft;
   const start = startStageId(draft);
   const final = finalStageId(draft);
-  const active = { start: start === id, final: final === id, archive: !!selectedStage.archiveStage };
+  const active = { start: start === id, final: final === id, archive: !!selectedStage.archiveStage, rejection: !!selectedStage.rejectionStage };
   if (active[role]) {
     const next: EditorDraft = {
       ...draft,
-      stages: role === 'archive' ? draft.stages.map(stage => stage.id === id ? { ...stage, archiveStage: undefined } : stage) : draft.stages,
+      stages: role === 'archive' || role === 'rejection' ? draft.stages.map(stage => stage.id === id ? { ...stage, archiveStage: undefined, rejectionStage: undefined } : stage) : draft.stages,
       startStageId: role === 'start' ? null : draft.startStageId,
       finalStageId: role === 'final' ? null : draft.finalStageId,
     };
@@ -100,8 +100,9 @@ export function toggleStageRole(draft: EditorDraft, id: string, role: StageRole)
     return next;
   }
   const stages = draft.stages.map(stage => {
-    if (stage.id === id) return { ...stage, archiveStage: role === 'archive' || undefined };
+    if (stage.id === id) return { ...stage, archiveStage: role === 'archive' || undefined, rejectionStage: role === 'rejection' || undefined };
     if (role === 'archive' && stage.archiveStage) return { ...stage, archiveStage: undefined };
+    if (role === 'rejection' && stage.rejectionStage) return { ...stage, rejectionStage: undefined };
     return stage;
   });
   return {
@@ -146,6 +147,7 @@ export function saveEditor(state: HrmState, id: string, draft: EditorDraft, expe
   const current = funnelCatalog(state).find(funnel => funnel.id === id);
   if (!current) throw new Error('Воронка не найдена.');
   if (editorFingerprint(current) !== expected) throw new Error('Воронка изменена в другом окне. Откройте редактор заново перед сохранением.');
+  if (draft.stages.filter(stage => stage.rejectionStage).length > 1) throw new Error('В воронке может быть только один этап отказа.');
   if (draft.stages.filter(stage => stage.archiveStage).length > 1) throw new Error('В воронке может быть только один архивный этап.');
   if (draft.startStageId && draft.startStageId === draft.finalStageId) throw new Error('У этапа может быть только одна роль.');
   for (const stage of draft.stages) {
@@ -153,7 +155,7 @@ export function saveEditor(state: HrmState, id: string, draft: EditorDraft, expe
     if (error) throw new Error(error);
   }
   for (const roleId of [draft.startStageId, draft.finalStageId]) {
-    if (roleId && !draft.stages.some(stage => stage.id === roleId && !stage.archiveStage)) throw new Error('Старт и финал можно назначить только обычным этапам.');
+    if (roleId && !draft.stages.some(stage => stage.id === roleId && !stage.archiveStage && !stage.rejectionStage)) throw new Error('Старт и финал можно назначить только обычным этапам.');
   }
   if (new Set(draft.stages.map(stage => stage.id)).size !== draft.stages.length) throw new Error('Идентификаторы этапов повторяются.');
   const errors = graphErrors(draft.graph);

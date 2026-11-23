@@ -6,6 +6,7 @@ import { packWorkspace, restoreSeedEvents } from '@/lib/hrm/storage';
 import { assertInvariants } from '@/lib/hrm/commands';
 import type { HrmState } from '@/lib/hrm/model';
 import { reconcileAutomations } from '@/lib/automation/live';
+import { ensureOfficeHiring } from '@/lib/automation/office-hiring';
 import { showNotification } from './show-notification';
 type Store = { get: () => HrmState; subscribe: (fn: () => void) => () => void; transact: (recipe: (s: HrmState) => void, options?: { undo?: boolean }) => void; hydrate: (fromStorageEvent?: boolean) => void; ready: boolean; error: string };
 function createStore(): Store {
@@ -25,6 +26,7 @@ function createStore(): Store {
         const persisted = localStorage.getItem(STORAGE_KEY);
         const next = migrateLegacy(key => key === STORAGE_KEY ? persisted : sessionStorage.getItem(key));
         restoreSeedEvents(next);
+        if (!fromStorageEvent) ensureOfficeHiring(next);
         assertInvariants(next);
         // A write here during a storage event would notify the originating tab again.
         if (!fromStorageEvent) {

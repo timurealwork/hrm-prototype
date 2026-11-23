@@ -104,3 +104,17 @@ export function getForwardTransitionPath(source: XYPosition, target: XYPosition,
   const [labelStart, labelEnd] = points.length === 2 ? points : points.slice(1, 3);
   return [`M${source.x},${source.y} ${curves.join(' ')}`, (labelStart.x + labelEnd.x) / 2, (labelStart.y + labelEnd.y) / 2];
 }
+
+export function getLowerTransitionPath(source: XYPosition, target: XYPosition, lane: number): [string, number, number] | undefined {
+  const y = target.y - 22 - lane * 30;
+  const start = source.x + 40;
+  const end = target.x - 86 + lane * 14;
+  if (y <= source.y + 44 || end < start + 24) return;
+  const path = [
+    `M${source.x},${source.y}`,
+    `C${start},${source.y} ${source.x},${y} ${start},${y}`,
+    `L${end},${y}`,
+    `C${end + 34},${y} ${target.x - 36},${target.y} ${target.x},${target.y}`,
+  ].join(' ');
+  return [path, (start + end) / 2, y];
+}

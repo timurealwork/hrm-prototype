@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createNode, type Automation, type AutomationNode } from '../../../../lib/automation/model.ts';
 import { publishAutomation } from '../../../../lib/automation/storage.ts';
-import { reconcileAutomations, unpackRun } from '../../../../lib/automation/live.ts';
+import { completeTask, reconcileAutomations, unpackRun } from '../../../../lib/automation/live.ts';
+import { ensureOfficeHiring, OFFICE_HIRING_ID } from '../../../../lib/automation/office-hiring.ts';
 import { startSimulation, stepSimulation } from '../../../../lib/automation/runtime.ts';
 import { assertInvariants, configureField, setField } from '../../../../lib/hrm/commands.ts';
 import { processFields, readField } from '../../../../lib/hrm/custom-fields.ts';
@@ -175,4 +176,111 @@ test('ожидание до даты сохраняет секунды, а ст�
     const run = stepSimulation(stepSimulation(startSimulation(process, lead, { kind: 'lead-created', field: '', at }, ['new'])));
     assert.equal(run.pending[0].due! - Date.parse(at), config.waitMode === 'date' ? 5000 : 60000);
   }
+});
+
+test('готовый процесс найма запускает только своих кандидатов и сохраняет примеры на разных этапах', () => {
+  const state = createSeed();
+  const unrelated = newFunnel(state);
+  ensureOfficeHiring(state);
+  const funnel = state.funnels.find(item => item.id === OFFICE_HIRING_ID)!;
+  assert.equal(funnel.draft, false);
+  assert.equal(funnel.automations?.length, 7);
+  assert.ok(funnel.automations?.every(process => process.published));
+  const leads = cohort(state, funnel.id);
+  assert.ok(leads.length >= 40 && leads.length <= 60);
+  for (const stage of funnel.stages.slice(1).filter(stage => !stage.archiveStage)) assert.ok(leads.some(lead => lead.stageId === stage.id), stage.title);
+  const archive = funnel.stages.find(stage => stage.archiveStage);
+  assert.ok(archive);
+  assert.ok(funnel.graph?.nodes.some(node => node.stageId === archive.id));
+  assert.ok(funnel.graph?.edges.every(edge => edge.source !== archive.id && edge.target !== archive.id));
+  assert.ok(cohort(state, unrelated.id).every(lead => lead.automationOnActivation));
+  assert.ok(Object.values(state.runs!).every(run => run.funnelId === funnel.id && run.simulation.status !== 'error'));
+  assert.ok(leads.filter(lead => lead.stageId.endsWith(':closed')).every(lead =>
+    typeof readField(state, lead, `${funnel.id}:field:close-reason`) === 'string'));
+  assertInvariants(state);
+
+  const restored = reload(state);
+  restored.funnels.find(item => item.id === funnel.id)!.title = 'Мой найм';
+  const before = structuredClone(restored);
+  ensureOfficeHiring(restored);
+  assert.deepEqual(restored, before);
+});
+
+test('в готовом процессе незаполненный ответ на оффер вызывает одно напоминание после перезагрузки', t => {
+  let state = createSeed();
+  ensureOfficeHiring(state);
+  const candidate = cohort(state, OFFICE_HIRING_ID).find(lead => lead.stageId.endsWith(':offer'))!;
+  const task = Object.values(state.tasks!).find(task => task.leadId === candidate.id && task.status === 'open')!;
+  const offerRun = Object.values(state.runs!).find(run => run.leadId === candidate.id && run.automationId.endsWith(':offer'))!;
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const before = structuredClone(state);
+  completeTask(state, task.id);
+  reconcileAutomations(before, state);
+  assert.equal(state.runs![offerRun.id].simulation.pending[0]?.due, now + 10_000);
+  state = reload(state);
+  now += 9999;
+  reconcileAutomations(state, state, false);
+  assert.equal(Object.values(state.notifications!).filter(item => item.leadId === candidate.id && item.title === 'Уточните ответ на оффер').length, 0);
+  now++;
+  reconcileAutomations(state, state, false);
+  reconcileAutomations(state, state, false);
+  assert.equal(Object.values(state.notifications!).filter(item => item.leadId === candidate.id && item.title === 'Уточните ответ на оффер').length, 1);
+
+  const withReminder = structuredClone(state);
+  setField(state, candidate.id, `${OFFICE_HIRING_ID}:field:offer`, false);
+  reconcileAutomations(withReminder, state);
+  assert.equal(state.leads[candidate.id].stageId, `${OFFICE_HIRING_ID}:closed`);
+  assert.equal(readField(state, state.leads[candidate.id], `${OFFICE_HIRING_ID}:field:close-reason`), 'Кандидат отклонил оффер');
+});
+
+test('первичная проверка ждёт обе задачи и сохранённое решение HR, затем завершает обе развилки', () => {
+  const state = createSeed();
+  ensureOfficeHiring(state);
+  const candidates = cohort(state, OFFICE_HIRING_ID).filter(lead => lead.stageId.endsWith(':screening')).slice(0, 2);
+  for (const [index, candidate] of candidates.entries()) {
+    const tasks = Object.values(state.tasks!).filter(task => task.leadId === candidate.id && task.status === 'open');
+    assert.deepEqual(tasks.map(task => task.title).sort(), ['Проверить документы', 'Проверить резюме']);
+    const run = Object.values(state.runs!).find(run => run.leadId === candidate.id && run.automationId.endsWith(':intake'))!;
+    let before = structuredClone(state);
+    const approved = index === 0;
+    setField(state, candidate.id, `${OFFICE_HIRING_ID}:field:screening`, approved);
+    completeTask(state, tasks[index].id);
+    reconcileAutomations(before, state);
+    assert.equal(candidate.stageId, `${OFFICE_HIRING_ID}:screening`);
+    assert.equal(run.simulation.status, 'waiting');
+    before = structuredClone(state);
+    completeTask(state, tasks[1 - index].id);
+    reconcileAutomations(before, state);
+    assert.equal(candidate.stageId, `${OFFICE_HIRING_ID}:${approved ? 'schedule' : 'closed'}`);
+    assert.equal(run.simulation.status, 'completed');
+    assert.ok(Object.values(state.notifications!).some(item => item.leadId === candidate.id
+      && item.title === (approved ? 'Сообщить о прохождении проверки' : 'Уведомление об отказе')));
+    if (approved) {
+      before = structuredClone(state);
+      setField(state, candidate.id, demoFieldId('interviewAt'), '2026-11-23T13:15:00.000Z');
+      reconcileAutomations(before, state);
+      assert.equal(candidate.stageId, `${OFFICE_HIRING_ID}:interview`);
+      assert.equal(readField(state, candidate, `${OFFICE_HIRING_ID}:field:outcome`), 'Собеседование назначено');
+    }
+  }
+});
+
+test('отказ требует причину и сохраняет её и для ручного перехода, и для действия', () => {
+  const state = createSeed();
+  ensureOfficeHiring(state);
+  const funnel = state.funnels.find(item => item.id === OFFICE_HIRING_ID)!;
+  const target = funnel.stages.find(stage => stage.rejectionStage)!;
+  const lead = cohort(state, funnel.id).find(item => item.stageId.endsWith(':screening'))!;
+  const previous = lead.stageId;
+  const rejected = applyLeadAction(state, { kind: 'stage', ids: [lead.id], value: target.id, comment: '  ' });
+  assert.match(rejected.failures[0], /Укажите причину отказа/);
+  assert.equal(lead.stageId, previous);
+  const result = applyLeadAction(state, { kind: 'stage', ids: [lead.id], value: target.id, comment: 'Не совпали ожидания по графику' });
+  assert.deepEqual(result.done, [lead.id]);
+  assert.equal(lead.rejectionReason, 'Не совпали ожидания по графику');
+  assert.ok(cohort(state, funnel.id).some(item => item.stageId === target.id && item.rejectionReason === 'Не прошёл первичную проверку'));
+
+  const unconfigured = chain(['lead-created', {}], ['stage-transition', { stageId: target.id }], ['end', {}]);
+  assert.throws(() => publishAutomation(state, funnel.id, unconfigured, null), /причину отказа/);
 });

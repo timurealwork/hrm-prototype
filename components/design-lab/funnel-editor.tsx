@@ -82,7 +82,7 @@ function Editor({ funnel, embedded, toolbarHost, mode, onSettings }: { funnel: F
       const ending = ' ' + suffix++;
       title = base.slice(0, 100 - ending.length) + ending;
     }
-    return { ...source, id: crypto.randomUUID(), title: title.slice(0, 100), order: index, archiveStage: undefined };
+    return { ...source, id: crypto.randomUUID(), title: title.slice(0, 100), order: index, archiveStage: undefined, rejectionStage: undefined };
   }
   function add(index: number, source?: StageDefinition) {
     const stages = [...draft.stages];

@@ -86,6 +86,7 @@ export function CandidateDialog({ leadId, onClose }: { leadId: number; onClose: 
       <Choice label="Участие кандидата" value={String(selectedId)} options={participants.map(item => ({ value: String(item.id), label: `${state.funnels.find(funnel => funnel.id === item.funnelId)?.title} · №${item.id}${item.active ? ' · активное' : ' · архив'}` }))} onChange={id => { setSelectedId(Number(id)); setBasic({}); setDraft({}); setFieldIssue(null); }} />
       {readonly && <Text>Участие доступно для просмотра. Действия архива и восстановления доступны в списке лидов.</Text>}
       <Text>Этап: {lead.stage} · Ответственный: {lead.owner || 'Не назначен'}</Text>
+      {record?.rejectionReason && <Text>Причина отказа: {record.rejectionReason}</Text>}
       {sections.map((section, index) => <AccordionBlock key={`${selectedId}:${index}`} title={section.title}
         variant={BlockVariant.Secondary} defaultOpen={index === 0} size={Size.Sm}>
         <div className="lab-stack">{section.fields.map(item => <div className="lab-stack" key={item.definition.id}>

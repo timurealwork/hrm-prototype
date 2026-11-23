@@ -168,6 +168,8 @@
 .alabuga-lab .fe-edge-settings { min-block-size: 100%; }
 .alabuga-lab .fe-edge-settings-footer { display: flex; justify-content: flex-end; margin-block-start: auto; }
 .alabuga-lab .fe-flow-arc { color: var(--xy-edge-stroke); }
+.alabuga-lab .fe-flow-arc[data-rejection] { color: var(--text-danger-heavy); }
+.alabuga-lab .fe-flow-arc[data-rejection] .fe-flow-arc-line { stroke-dasharray: 5 4; }
 .alabuga-lab .fe-graph .react-flow__edge .fe-flow-arc .fe-flow-arc-line { stroke: currentColor; stroke-width: var(--xy-edge-stroke-width, var(--generic-spacing-05)); fill: none; }
 .alabuga-lab .fe-flow-arc-hit { stroke: transparent; stroke-width: var(--generic-spacing-7); fill: none; }
 .alabuga-lab .fe-flow-arc[data-hovered], .alabuga-lab .react-flow__edge:focus-visible .fe-flow-arc { color: var(--text-basic-secondary); }

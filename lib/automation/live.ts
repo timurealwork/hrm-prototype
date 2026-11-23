@@ -128,7 +128,7 @@ function applyEffect(state: HrmState, record: ProcessRun, effect: RuntimeEffect)
     }
     case 'stage-transition': {
       if (!config.stageId) throw new Error('Целевой этап отсутствует.');
-      const result = applyLeadAction(state, { kind: 'stage', ids: [lead.id], value: config.stageId, comment: '' });
+      const result = applyLeadAction(state, { kind: 'stage', ids: [lead.id], value: config.stageId, comment: config.rejectionReason ?? '' });
       if (result.failures.length) throw new Error(result.failures.join(' '));
       break;
     }

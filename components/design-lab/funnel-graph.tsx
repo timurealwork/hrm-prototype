@@ -12,7 +12,7 @@ import { ChevronDown, Plus, TriangleAlert, Trash2, Waypoints } from 'lucide-reac
 import { Collapsible } from 'radix-ui';
 import { finalStageId, graphErrors, unreachableStages, stageTitleError, startStageId, toggleStageRole, type EditorDraft, type StageRole } from '@/lib/hrm/funnel-editor';
 import type { ProcessEdge, ProcessGraph, StageDefinition } from '@/lib/hrm/model';
-import { getForwardTransitionPath, shiftCardsForStageInsertion } from '@/lib/hrm/transition-path';
+import { getForwardTransitionPath, getLowerTransitionPath, shiftCardsForStageInsertion } from '@/lib/hrm/transition-path';
 import {
   advanceFocusFitPlan,
   fitViewFrameFromMeasurements,
@@ -33,14 +33,15 @@ import './canvas/canvas-surface.css';
 
 type StageNode = Node<{ stage: StageDefinition; accent: string; start: boolean; final: boolean; automationCount?: number }, 'stage'>;
 type InsertStage = (edgeId: string, position: XYPosition, shifted: ReadonlyMap<string, XYPosition>) => string | undefined;
-type ArcEdge = Edge<{ offsetIndex: number; title: string; showLabel: boolean; onInsert?: InsertStage }, 'transition-arc'>;
+type ArcEdge = Edge<{ offsetIndex: number; title: string; showLabel: boolean; rejection?: boolean; lowerLane?: number; onInsert?: InsertStage }, 'transition-arc'>;
 type Selection = { kind: 'node' | 'edge'; id: string } | null;
 const stageRoles = {
   start: { title: 'Старт', color: Color.Positive },
   final: { title: 'Финал', color: Color.Brand },
+  rejection: { title: 'Отказ', color: Color.Danger },
   archive: { title: 'Архив', color: Color.Warning },
 };
-const stageRoleOptions: StageRole[] = ['start', 'final', 'archive'];
+const stageRoleOptions: StageRole[] = ['start', 'final', 'rejection', 'archive'];
 const stageRoleSize = Size.Sm;
 
 function StageNameHeading({ stage, stages, onRename }: {
@@ -98,6 +99,7 @@ function StageNodeView({ id, data, selected }: NodeProps<StageNode>) {
     actions={<>
       {data.start && <Label size={stageRoleSize} type={Type.Flat} color={stageRoles.start.color}>{stageRoles.start.title}</Label>}
       {data.final && <Label size={stageRoleSize} type={Type.Flat} color={stageRoles.final.color}>{stageRoles.final.title}</Label>}
+      {data.stage.rejectionStage && <Label size={stageRoleSize} type={Type.Flat} color={stageRoles.rejection.color}>{stageRoles.rejection.title}</Label>}
       {data.stage.archiveStage && <Label size={stageRoleSize} type={Type.Flat} color={stageRoles.archive.color}>{stageRoles.archive.title}</Label>}
     </>}
     meta={data.automationCount ? <Text variant={TextVariant.C2}>Автоматизаций: {data.automationCount}</Text> : undefined}
@@ -166,7 +168,8 @@ function TransitionArcEdge({ id, source, target, sourceX, sourceY, targetX, targ
     ].join(' ');
     return [path, middle, apex];
   }, (previous, next) => previous?.[0] === next?.[0]);
-  const [path, labelX, labelY] = bypass ?? getBezierPath({
+  const lower = data?.lowerLane === undefined ? undefined : getLowerTransitionPath({ x: sourceX, y: sourceY }, { x: targetX, y: targetY }, data.lowerLane);
+  const [path, labelX, labelY] = lower ?? bypass ?? getBezierPath({
     sourceX, sourceY, targetX, targetY,
     sourcePosition: Position.Right, targetPosition: Position.Left,
     curvature: 0.25 + (data?.offsetIndex ?? 0) * 0.1,
@@ -191,7 +194,7 @@ function TransitionArcEdge({ id, source, target, sourceX, sourceY, targetX, targ
     data?.onInsert?.(id, { x, y }, shiftCardsForStageInsertion({ x, y, width, height }, cards, axis));
   }
   const markerId = `transition-arrow-${id}`.replace(/[^a-zA-Z0-9_-]/g, '-');
-  return <g className="fe-flow-arc" data-selected={selected} data-hovered={hovered || undefined}
+  return <g className="fe-flow-arc" data-rejection={data?.rejection || undefined} data-selected={selected} data-hovered={hovered || undefined}
     onPointerEnter={showInsert} onPointerLeave={hideInsert}>
     <defs><marker id={markerId} markerWidth="8" markerHeight="8" viewBox="0 0 8 8" refX="7" refY="4" orient="auto-start-reverse"><path d="M 0 0 L 8 4 L 0 8 z" fill="currentColor" /></marker></defs>
     <path d={path} className="react-flow__edge-interaction fe-flow-arc-hit" />
@@ -294,7 +297,8 @@ export function FunnelGraph({ draft, leadCounts, onChange, onAddStage, onInsertS
   const edges = useMemo<ArcEdge[]>(() => ordinaryEdges.map(edge => {
     const reverse = ordinaryEdges.some(other => other.source === edge.target && other.target === edge.source);
     return { ...edge, type: 'transition-arc', sourceHandle: 'source', targetHandle: 'target', selected: selection?.kind === 'edge' && selection.id === edge.id,
-      data: { offsetIndex: reverse ? (edge.source < edge.target ? -1 : 1) : 0, showLabel: showLabels,
+      data: { offsetIndex: reverse ? (edge.source < edge.target ? -1 : 1) : 0, showLabel: showLabels, lowerLane: edge.lowerLane,
+        rejection: draft.stages.some(stage => stage.rejectionStage && stage.id === draft.graph.nodes.find(node => node.id === edge.target)?.stageId),
         title: edge.title?.trim() ?? '',
         onInsert: !unit || shortcutsBlocked ? undefined : (edgeId, position, shifted) => {
           const id = onInsertStage(edgeId, { x: position.x / unit, y: position.y / unit },
@@ -303,11 +307,12 @@ export function FunnelGraph({ draft, leadCounts, onChange, onAddStage, onInsertS
           return id;
         } },
     };
-  }), [ordinaryEdges, selection, showLabels, shortcutsBlocked, onInsertStage, unit]);
+  }), [ordinaryEdges, draft.graph.nodes, draft.stages, selection, showLabels, shortcutsBlocked, onInsertStage, unit]);
   const selectedNode = draft.graph.nodes.find(node => selection?.kind === 'node' && node.id === selection.id);
   const selectedStage = draft.stages.find(stage => stage.id === selectedNode?.stageId);
   const selectedRole = !selectedStage ? undefined
     : selectedStage.archiveStage ? 'archive'
+    : selectedStage.rejectionStage ? 'rejection'
     : selectedStage.id === startId ? 'start'
     : selectedStage.id === finalId ? 'final' : undefined;
   const selectedEdge = ordinaryEdges.find(edge => selection?.kind === 'edge' && edge.id === selection.id);
@@ -440,6 +445,7 @@ export function FunnelGraph({ draft, leadCounts, onChange, onAddStage, onInsertS
             const node = sidebarNodes.get(id)!;
             const stage = sidebarStages.get(node.stageId);
             const role = stage?.archiveStage ? stageRoles.archive
+              : stage?.rejectionStage ? stageRoles.rejection
               : node.stageId === startId ? stageRoles.start
               : node.stageId === finalId ? stageRoles.final : undefined;
             const count = leadCounts[node.stageId] ?? 0;
