@@ -1,7 +1,6 @@
 'use client';
 
 import { UIKitProvider, useTheme } from '@games-alabuga/ui-kit-dev-redesign';
-import '@games-alabuga/ui-kit-dev-redesign/styles.css';
 import { useEffect, type ReactNode } from 'react';
 import './notification-stack.css';
 
@@ -55,7 +54,7 @@ function SyncKitHtmlTheme({ children }: { children: ReactNode }) {
   return children;
 }
 
-/** Provider и CSS kit только для `/proto`. */
+/** Provider UI Kit для `/proto`. */
 export function ProtoUiKitProvider({ children }: { children: ReactNode }) {
   return (
     <UIKitProvider>

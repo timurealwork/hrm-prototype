@@ -25,22 +25,24 @@ import { createStageGraph, stageRouteError, type StageModel } from '../hrm/stage
 import { present } from '../hrm/custom-fields.ts';
 import { describeFieldValue, fieldWaitDescription, fieldWaitReady, sameFieldValue } from './field-wait.ts';
 import { eventMatchesActivation } from './standard-node.ts';
+import { scheduledTime, taskDeadline } from './task-schedule.ts';
 import { activationOperatorLabel } from './field-activation.ts';
 
 type Frame = { group: string; joinId: string; branch: string; expected: number };
-export type Token = { nodeId: string; frames: Frame[]; activationState?: { initialValue?: unknown; accepted: boolean }; automationVisit?: number; automationStep?: number; leadStep?: { groupIds: string[]; groupIndex: number; actionIndex: number } };
+export type Token = { nodeId: string; frames: Frame[]; taskCreationReady?: true; activationState?: { initialValue?: unknown; accepted: boolean }; automationVisit?: number; automationStep?: number; leadStep?: { groupIds: string[]; groupIndex: number; actionIndex: number } };
 export type Pending = {
   id: string;
   nodeId: string;
   token: Token;
   kind: 'duration' | 'event' | 'approval' | 'automation' | 'field' | 'task' | 'condition' | 'node';
   due?: number;
+  resumeAction?: true;
   event?: string;
   initialFieldValue?: unknown;
   message: string;
 };
 export type LogEntry = { step: number; nodeId: string; message: string; time: number; lead: TestLead; input?: TestLead };
-export type RuntimeEffect = { id: string; nodeId: string; config: BlockConfig };
+export type RuntimeEffect = { id: string; nodeId: string; config: BlockConfig; taskCreatedAt?: number };
 type SimulationContext = {
   transferred?: boolean;
   transferPath?: string[];
@@ -282,7 +284,7 @@ function applyAction(run: Simulation, node: AutomationNode, token?: Token) {
     if (source !== target) (run.effects ??= []).push({ id: `effect-${++run.sequence}`, nodeId: node.id, config: structuredClone(config) });
     return message;
   }
-  const effect = { id: `effect-${++run.sequence}`, nodeId: node.id, config: structuredClone(config) };
+  const effect: RuntimeEffect = { id: `effect-${++run.sequence}`, nodeId: node.id, config: structuredClone(config) };
   (run.effects ??= []).push(effect);
   switch (config.action) {
     case 'set-field':
@@ -292,6 +294,8 @@ function applyAction(run: Simulation, node: AutomationNode, token?: Token) {
       changeField(run, 'owner', config.owner!);
       return `Ответственный — ${config.owner}`;
     case 'task':
+      effect.taskCreatedAt = run.clock;
+      effect.config.deadline = taskDeadline(config, run.clock);
       run.lead.tasks.push(config.subject || config.message!);
       if (config.waitForTask && token) run.pending.push({ id: effect.id, nodeId: node.id, token: structuredClone(token), kind: 'task', message: `Ожидание завершения задачи «${config.subject || config.message}»` });
       return `Создана задача — ${config.subject || config.message}`;
@@ -302,6 +306,19 @@ function applyAction(run: Simulation, node: AutomationNode, token?: Token) {
       throw new Error('Неизвестное действие.');
   }
 }
+function executeAction(run: Simulation, node: AutomationNode, retry: Token, continuation: Token, creationReady: boolean) {
+  const { config } = node;
+  if (config.action === 'task' && !creationReady && config.taskCreation && config.taskCreation.mode !== 'immediate') {
+    const due = scheduledTime(config.taskCreation, run.clock);
+    if (due !== undefined && due > run.clock) {
+      const message = `Создание задачи «${config.subject || config.message}» запланировано на ${new Date(due).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' })} (МСК).`;
+      run.pending.push({ id: `pending-${++run.sequence}`, nodeId: node.id, token: retry, kind: 'duration', due, resumeAction: true, message });
+      return { message, waiting: 'creation' as const };
+    }
+  }
+  return { message: applyAction(run, node, continuation), waiting: config.action === 'task' && config.waitForTask ? 'completion' as const : null };
+}
+
 export function stepSimulation(previous: Simulation, stageModel?: StageModel): Simulation {
   if (previous.status !== 'running') return previous;
   const run = structuredClone(previous);
@@ -315,6 +332,8 @@ export function stepSimulation(previous: Simulation, stageModel?: StageModel): S
     status(run);
     return run;
   }
+  const creationReady = !!token.taskCreationReady;
+  delete token.taskCreationReady;
   const node = run.process.nodes.find((item) => item.id === token.nodeId);
   if (!node || run.log.length >= 500) {
     run.status = 'error';
@@ -371,9 +390,12 @@ export function stepSimulation(previous: Simulation, stageModel?: StageModel): S
           const group = groups[groupIndex];
           for (let index = groupIndex === progress.groupIndex ? progress.actionIndex : 0; index < group.actions.length; index++) {
             const action = group.actions[index];
-            const continuation = { ...token, leadStep: { groupIds: progress.groupIds, groupIndex, actionIndex: index + 1 } };
-            record(run, node.id, `${group.title} · действие ${index + 1}. ${applyAction(run, { ...node, config: action }, continuation)}`);
-            if (action.action === 'task' && action.waitForTask) {
+            const retry = { ...token, leadStep: { groupIds: progress.groupIds, groupIndex, actionIndex: index } };
+            const continuation = { ...retry, leadStep: { ...retry.leadStep, actionIndex: index + 1 } };
+            const result = executeAction(run, { ...node, config: action }, retry, continuation,
+              creationReady && groupIndex === progress.groupIndex && index === progress.actionIndex);
+            record(run, node.id, `${group.title} · действие ${index + 1}. ${result.message}`);
+            if (result.waiting) {
               status(run);
               return run;
             }
@@ -424,9 +446,11 @@ export function stepSimulation(previous: Simulation, stageModel?: StageModel): S
         for (let index = token.automationStep ?? 0; index < actions.length; index++) {
           const action = actions[index];
           try {
-            const result = applyAction(run, { ...node, kind: 'action', config: action }, { ...token, automationStep: index + 1 });
-            record(run, node.id, `Действие ${index + 1}. ${result}`);
-            if (action.action === 'task' && action.waitForTask) {
+            const result = executeAction(run, { ...node, kind: 'action', config: action },
+              { ...token, automationStep: index }, { ...token, automationStep: index + 1 },
+              creationReady && index === (token.automationStep ?? 0));
+            record(run, node.id, `Действие ${index + 1}. ${result.message}`);
+            if (result.waiting) {
               status(run);
               return run;
             }
@@ -458,10 +482,17 @@ export function stepSimulation(previous: Simulation, stageModel?: StageModel): S
         message = `Вариант — ${node.config.cases!.find((item) => item.id === branch)?.title ?? 'Иначе'}`;
         break;
       }
-      case 'action':
-        message = applyAction(run, node, token);
-        if (run.pending.some(item => item.nodeId === node.id && item.kind === 'task')) selected = [];
+      case 'action': {
+        const result = executeAction(run, node, token, token, creationReady);
+        message = result.message;
+        if (result.waiting === 'creation') {
+          record(run, node.id, message);
+          status(run);
+          return run;
+        }
+        if (result.waiting === 'completion') selected = [];
         break;
+      }
       case 'stage-transition':
         message = applyAction(run, { ...node, config: { ...node.config, action: 'stage-transition' } }, token);
         break;
@@ -579,7 +610,8 @@ export function resumePending(
   const edges = run.process.edges.filter(
     (edge) => edge.source === pending.nodeId && (pending.kind !== 'approval' || outputBranch(run.process.nodes.find(node => node.id === pending.nodeId)!, edge.branch) === decision),
   );
-  if (pending.kind === 'task' && (pending.token.leadStep || pending.token.automationStep !== undefined)) run.queue.push(pending.token);
+  if (pending.resumeAction) run.queue.push({ ...pending.token, taskCreationReady: true });
+  else if (pending.kind === 'task' && (pending.token.leadStep || pending.token.automationStep !== undefined)) run.queue.push(pending.token);
   else follow(run, pending.token, edges);
   run.activeNodeId = pending.nodeId;
   record(
@@ -588,7 +620,7 @@ export function resumePending(
     pending.kind === 'approval'
       ? `Решение — ${decision === 'approved' ? 'Согласовано' : 'Отклонено'}`
       : pending.kind === 'task' ? 'Задача завершена.' : pending.kind === 'duration'
-        ? 'Время ожидания истекло. Продолжаем выполнение.'
+        ? pending.resumeAction ? 'Наступило время создания задачи.' : 'Время ожидания истекло. Продолжаем выполнение.'
         : `Тестовое событие «${eventOptions.find((option) => option.value === pending.event)?.label}» получено.`,
   );
   status(run);

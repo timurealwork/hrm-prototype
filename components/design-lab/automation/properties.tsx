@@ -1,5 +1,7 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { DurationFields } from './duration-fields';
+import { TaskScheduleFields } from './task-schedule-fields';
 import { ConditionEditor } from './condition-editor';
 import { InsertFieldButton, LeadProperties, messageFieldChoices, TaskOptionCheckboxes, TaskSecondarySettings, TaskTagsField, taskSecondaryOpen } from './lead-properties';
 import { availableTransferStages } from '@/lib/hrm/transfer';
@@ -37,21 +39,6 @@ import { clearActionKindSelection, clearSetFieldSelection } from '@/lib/automati
 
 const conditionHelp = 'Условие проверяет значение в момент выполнения. Если нужно дождаться решения в карточке, добавьте перед ним «Ожидать заполнения поля».';
 
-function WaitDurationEditor({ config, onChange }: { config: BlockConfig; onChange: (seconds: number) => void }) {
-  const duration = Math.max(0, Math.round(waitDurationSeconds(config) ?? 0));
-  const amount = [Math.floor(duration / 3600), Math.floor(duration % 3600 / 60), duration % 60];
-  const units = [3600, 60, 1];
-  return <div className="bp-stack">
-    {['Часы', 'Минуты', 'Секунды'].map((label, index) => <EditorNumber key={label} label={label}
-      min={0} max={index === 0 ? undefined : 59} step={1} value={amount[index]}
-      onChange={value => {
-        const next = Math.max(0, Math.floor(value ?? 0));
-        const normalized = index === 0 ? next : Math.min(59, next);
-        onChange(duration + (normalized - amount[index]) * units[index]);
-      }} />)}
-  </div>;
-}
-
 export function NodeProperties({
   funnelId,
   node,
@@ -64,6 +51,8 @@ export function NodeProperties({
   onPortsChange,
   onEntry,
   onSave,
+  showErrors,
+  scheduleErrorFocus,
 }: {
   funnelId: string;
   node: AutomationNode;
@@ -76,9 +65,15 @@ export function NodeProperties({
   onPortsChange?: (node: AutomationNode, edges: AutomationEdge[]) => void;
   onEntry?: () => void;
   onSave?: () => void;
+  showErrors?: boolean;
+  scheduleErrorFocus?: number;
 }) {
   const { state } = useHrm();
   const [selectedSection, setSelectedSection] = useState<{ id: string; section: 'about' | 'settings' }>({ id: node.id, section: 'settings' });
+  const [formVersion, setFormVersion] = useState(0);
+  useEffect(() => {
+    if (scheduleErrorFocus !== undefined) setSelectedSection({ id: node.id, section: 'settings' });
+  }, [node.id, scheduleErrorFocus]);
   const savedTunnels = outgoingTunnels(state, funnelId);
   const config = node.config;
   const patch = (updates: Partial<BlockConfig>) => onChange({ ...node, config: { ...config, ...updates } });
@@ -132,9 +127,9 @@ export function NodeProperties({
           <EditorTextArea size={Size.Xs} label="Описание" value={node.description} onChange={event => onChange({ ...node, description: event.target.value })} />
         </div>
       ) : node.kind === 'lead' ? (
-        <LeadProperties key={node.id} node={node} process={process} stages={stages} fields={processFields} funnelId={funnelId} onEntry={onEntry} onChange={(next, edges) => onPortsChange ? onPortsChange(next, edges) : onChange(next)} />
+        <LeadProperties key={formVersion} node={node} process={process} stages={stages} fields={processFields} funnelId={funnelId} showErrors={showErrors} onEntry={onEntry} onChange={(next, edges) => onPortsChange ? onPortsChange(next, edges) : onChange(next)} />
       ) : (
-        <div className="bp-stack bp-node-rules">
+        <div key={formVersion} className="bp-stack bp-node-rules">
           {node.kind === 'field-changed' && (
             <section className="bp-stack bp-sidebar-section bp-rule-fields" aria-label="Поле события">
               <EditorChoice label="Поле события" value={config.field ?? ''} options={processFields} onChange={field => patch({ field })} />
@@ -188,13 +183,11 @@ export function NodeProperties({
                 )}
                 <EditorTextArea label="Текст действия" value={config.message ?? ''} onChange={(event) => patch({ message: event.target.value })} />
                 <InsertFieldButton options={insertOptions} onInsert={field => patch({ message: (config.message ?? '') + `{{${field}}}` })} />
-                {node.kind === 'task' && <DateTimeField size={Size.Sm} label="Крайний срок" value={config.deadline} onChange={deadline => patch({ deadline: deadline || undefined })} />}
+                {node.kind === 'task' && <TaskScheduleFields config={config} onChange={patch} showErrors={showErrors} />}
               </div>
               {node.kind === 'task' && (
                 <TaskSecondarySettings open={taskSecondaryOpen(config)}>
                   <EditorSelect label="Постановщик" value={config.creator || null} options={employeeOptions(state)} onValueChange={creator => patch({ creator: creator ?? '' })} />
-                  <DateTimeField size={Size.Sm} label="Начало" value={config.startsAt} onChange={startsAt => patch({ startsAt: startsAt || undefined })} />
-                  <DateTimeField size={Size.Sm} label="Окончание" value={config.endsAt} onChange={endsAt => patch({ endsAt: endsAt || undefined })} />
                   <TaskOptionCheckboxes flags={config} onChange={patch} />
                   <div className="lab-field-grid"><EditorNumber label="Плановые часы" min={0} value={Math.floor((config.plannedMinutes ?? 0) / 60)} onChange={hours => patch({ plannedMinutes: (hours ?? 0) * 60 + (config.plannedMinutes ?? 0) % 60 })} /><EditorNumber label="Минуты" min={0} max={59} value={(config.plannedMinutes ?? 0) % 60} onChange={minutes => patch({ plannedMinutes: Math.floor((config.plannedMinutes ?? 0) / 60) * 60 + (minutes ?? 0) })} /></div>
                   <TaskTagsField funnelId={funnelId} value={config.tags} onChange={tags => patch({ tags })} />
@@ -206,6 +199,7 @@ export function NodeProperties({
             <AutomationProperties
               funnelId={funnelId}
               config={config}
+              showErrors={showErrors}
               stages={stages}
               fields={processFields}
               onChange={(next) => onChange({ ...node, config: next })}
@@ -290,6 +284,7 @@ export function NodeProperties({
                   onChange={(event) => patch({ message: event.target.value })}
                 />
               )}
+              {node.kind === 'action' && action === 'task' && <TaskScheduleFields config={config} onChange={patch} showErrors={showErrors} />}
               {(node.kind === 'stage-transition' || action === 'stage-transition') && (<>
                 <EditorChoice
                   label="Целевой этап"
@@ -407,7 +402,7 @@ export function NodeProperties({
                   onChange={(event) => patch({ event: event as BlockConfig['event'] })}
                 />
               ) : (
-                <WaitDurationEditor config={config} onChange={durationSeconds => patch({ durationSeconds, minutes: undefined })} />
+                <DurationFields value={waitDurationSeconds(config)} onChange={durationSeconds => patch({ durationSeconds, minutes: undefined })} />
               )}
             </section>
           )}
@@ -443,7 +438,7 @@ export function NodeProperties({
         </div>
       )}
       <div className="bp-node-inspector-footer">
-        <Button type={Type.Flat} color={Color.Secondary} size={Size.Sm} onClick={() => onChange(opened.current)}>Отмена</Button>
+        <Button type={Type.Flat} color={Color.Secondary} size={Size.Sm} onClick={() => { onChange(opened.current); setFormVersion(version => version + 1); }}>Отмена</Button>
         <Button type={Type.Fill} color={Color.Brand} size={Size.Sm} onClick={onSave}>Сохранить</Button>
       </div>
     </div>

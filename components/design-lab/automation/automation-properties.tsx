@@ -47,9 +47,11 @@ export function AutomationProperties({
   stages,
   fields,
   onChange,
+  showErrors,
 }: {
   funnelId?: string;
   config: BlockConfig;
+  showErrors?: boolean;
   stages: StageDefinition[];
   fields: ProcessField[];
   onChange: (config: BlockConfig) => void;
@@ -208,7 +210,7 @@ export function AutomationProperties({
               first={index === 0}
               last={index === actions.length - 1}
             >
-              <LeadActionEditor funnelId={funnelId} action={action} stages={stages} fields={fields} onChange={actionChange} />
+              <LeadActionEditor funnelId={funnelId} showErrors={showErrors} action={action} stages={stages} fields={fields} onChange={actionChange} />
             </RuleSection>
           );
         })}

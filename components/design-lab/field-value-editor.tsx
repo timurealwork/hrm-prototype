@@ -26,24 +26,24 @@ function maskTime(raw: string, withSeconds: boolean) {
 function validTime(value: string, withSeconds: boolean) {
   return (withSeconds ? /^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/ : /^([01]\d|2[0-3]):[0-5]\d$/).test(value);
 }
-function TimeField({ label, value, onChange, disabled, size, withSeconds = false }: { label: string; value: string; onChange: (value: string) => void; disabled?: boolean; size?: Size; withSeconds?: boolean }) {
+function TimeField({ label, value, onChange, disabled, size, error, withSeconds = false }: { label: string; value: string; onChange: (value: string) => void; disabled?: boolean; size?: Size; error?: boolean; withSeconds?: boolean }) {
   const [text, setText] = useState(value);
   useEffect(() => { setText(value); }, [value]);
-  return <Input size={size} label={label} disabled={disabled} placeholder={withSeconds ? 'ЧЧ:ММ:СС' : 'ЧЧ:ММ'} inputMode="numeric" value={text} onChange={event => {
+  return <Input size={size} label={label} disabled={disabled} error={error} placeholder={withSeconds ? 'ЧЧ:ММ:СС' : 'ЧЧ:ММ'} inputMode="numeric" value={text} onChange={event => {
     const shown = maskTime(event.target.value, withSeconds);
     setText(shown);
     if (validTime(shown, withSeconds)) onChange(shown);
     else if (!shown) onChange('');
   }} onBlur={() => { if (!validTime(text, withSeconds)) setText(value); }} />;
 }
-export function DateTimeField({ label, value, onChange, disabled, size, withSeconds = false }: { label: string; value?: string; onChange: (value: string) => void; disabled?: boolean; size?: Size; withSeconds?: boolean }) {
+export function DateTimeField({ label, value, onChange, disabled, size, error, withSeconds = false }: { label: string; value?: string; onChange: (value: string) => void; disabled?: boolean; size?: Size; error?: boolean; withSeconds?: boolean }) {
   const [day, time] = moscowParts(value ?? '', withSeconds);
   const [partial, setPartial] = useState({ day, time });
   function change(date: string, clock: string) {
     setPartial({ day: date, time: clock });
     onChange(date && clock ? new Date(`${date}T${clock}${withSeconds ? '' : ':00'}+03:00`).toISOString() : '');
   }
-  return <div className="lab-datetime-row"><DatePicker size={size} label={label} value={day || partial.day} format="yyyy-MM-dd" disabled={disabled} onChangeDate={date => change(date ? calendarDay(date) : '', time || partial.time)} onClear={() => change('', '')} /><TimeField size={size} label={withSeconds ? 'Время (ЧЧ:ММ:СС)' : 'Время'} withSeconds={withSeconds} value={time || partial.time} disabled={disabled} onChange={next => change(day || partial.day, next)} /></div>;
+  return <div className="lab-datetime-row"><DatePicker size={size} label={label} value={day || partial.day} format="yyyy-MM-dd" disabled={disabled} error={error} onChangeDate={date => change(date ? calendarDay(date) : '', time || partial.time)} onClear={() => change('', '')} /><TimeField size={size} label={withSeconds ? 'Время (ЧЧ:ММ:СС)' : 'Время'} withSeconds={withSeconds} value={time || partial.time} disabled={disabled} error={error} onChange={next => change(day || partial.day, next)} /></div>;
 }
 
 function maskedNumber(raw: string, mask: string) {

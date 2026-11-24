@@ -1,4 +1,4 @@
-import { closeSync, existsSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readFileSync, writeFileSync } from 'node:fs'
 import { execFileSync, spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
@@ -26,7 +26,7 @@ async function attemptStart(nextBin, port) {
   let child
   try {
     const preload = process.platform === 'win32' ? ['--require', join(projectDir, 'scripts', 'server-windows.cjs')] : []
-    child = spawn(process.execPath, [...preload, nextBin, 'dev', '--webpack', '--hostname', host, '--port', String(port)], {
+    child = spawn(process.execPath, [...preload, nextBin, 'dev', '--hostname', host, '--port', String(port)], {
       cwd: projectDir, env: { ...process.env, HRM_MANAGED_SERVER: '1' },
       detached: true, stdio: ['ignore', log, log], windowsHide: true,
     })
@@ -95,12 +95,8 @@ async function main() {
     }
 
     for (let port = firstPort; port <= lastPort; port++) {
-      if (await canBind(port)) {
-        // This directory is reserved for this manager. Clear it only after
-        // checking the saved process, while holding the project operation lock.
-        rmSync(join(projectDir, '.next', 'managed'), { recursive: true, force: true })
-        if (await attemptStart(nextBin, port)) return
-      }
+      // Keep Turbopack's filesystem cache in .next/managed across restarts.
+      if (await canBind(port) && await attemptStart(nextBin, port)) return
     }
     throw new Error(`No free local port in ${firstPort}–${lastPort}. Existing servers were left running.`)
   } finally {

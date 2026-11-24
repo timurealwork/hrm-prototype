@@ -145,6 +145,7 @@ function Workspace({ funnel, processId, active, toolbarHost }: { funnel: FunnelC
   );
   const [selected, setSelected] = useState<Selected>(null);
   const [showIssues, setShowIssues] = useState(false);
+  const [scheduleErrorFocus, setScheduleErrorFocus] = useState<{ nodeId: string; attempt: number }>();
   const issuesPanelId = useId();
   const [showJson, setShowJson] = useState(false);
   const [showSimulation, setShowSimulation] = useState(false);
@@ -329,6 +330,15 @@ function Workspace({ funnel, processId, active, toolbarHost }: { funnel: FunnelC
     }
   }
   function publish() {
+    if (issues.length) {
+      setShowIssues(true);
+      const scheduleIssue = issues.find(issue => issue.nodeId && /«(?:Когда создать задачу|Крайний срок)»/.test(issue.message));
+      if (scheduleIssue?.nodeId) {
+        const nodeId = scheduleIssue.nodeId;
+        focusNode(nodeId);
+        setScheduleErrorFocus(previous => ({ nodeId, attempt: (previous?.attempt ?? 0) + 1 }));
+      }
+    }
     try {
       let published: Automation | undefined;
       transact(next => { published = publishAutomation(next, funnel.id, process, expected.current); });
@@ -643,6 +653,8 @@ function Workspace({ funnel, processId, active, toolbarHost }: { funnel: FunnelC
                   onCopy={copy}
                   onDelete={requestDeleteSelection}
                   onSave={save}
+                  showErrors={showIssues}
+                  scheduleErrorFocus={scheduleErrorFocus?.nodeId === editingNode.id ? scheduleErrorFocus.attempt : undefined}
                   onPortsChange={(node, edges) => { const updated = reconcilePortBranches(node, edges); change({ ...process, nodes: process.nodes.map(item => item.id === node.id ? updated.node : item), edges: updated.edges }); }}
                 />
               </>

@@ -1,3 +1,4 @@
+import { taskScheduleIssues } from './task-schedule.ts';
 import {
   blockCatalog,
   entryNodes,
@@ -309,8 +310,13 @@ function configIssues(
     if (originalKind === 'task') {
       if (!config.subject?.trim() || !config.owner?.trim() || !config.creator?.trim()) fail('укажите название, постановщика и исполнителя задачи.');
       if (config.plannedMinutes !== undefined && (!Number.isFinite(config.plannedMinutes) || config.plannedMinutes < 0)) fail('плановое время не может быть отрицательным.');
-      for (const date of [config.startsAt, config.endsAt, config.deadline]) if (date && !Number.isFinite(Date.parse(date))) fail('укажите корректную дату задачи.');
+      for (const date of [config.startsAt, config.endsAt]) if (date && !Number.isFinite(Date.parse(date))) fail('укажите корректную дату задачи.');
       if (config.startsAt && config.endsAt && config.startsAt > config.endsAt) fail('окончание задачи раньше начала.');
+    }
+    if (originalKind === 'task' || config.action === 'task') {
+      const schedule = taskScheduleIssues(config);
+      if (schedule.creation) fail(`«Когда создать задачу». ${schedule.creation}`);
+      if (schedule.deadline) fail(`«Крайний срок». ${schedule.deadline}`);
     }
   }
   if (

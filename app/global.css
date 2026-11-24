@@ -1,5 +1,6 @@
 @import 'tailwindcss' source(none);
 @import './theme-fallbacks.css';
+@import '@games-alabuga/ui-kit-dev-redesign/styles.css';
 
 @source '.';
 @source '../components';

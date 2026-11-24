@@ -9,6 +9,7 @@ import type { StageDefinition } from '@/lib/hrm/model';
 import { OptionPopoverList } from '../option-popover-list';
 import { DateTimeField, employeeOptions, FieldValueEditor } from '../field-value-editor';
 import { EditorChoice, EditorInput, EditorNumber, EditorSelect, EditorTextArea, fieldChoices } from './editor-field';
+import { TaskScheduleFields } from './task-schedule-fields';
 import { ConditionEditor } from './condition-editor';
 import { FieldActivationEditor } from './field-activation-editor';
 
@@ -28,8 +29,6 @@ export function messageFieldChoices(fields: readonly ProcessField[]) {
 /** Open the secondary task block when a value beyond the default owner placeholder is already stored. */
 export function taskSecondaryOpen(value: {
   creator?: string;
-  startsAt?: string;
-  endsAt?: string;
   important?: boolean;
   allowDeadlineChange?: boolean;
   waitForTask?: boolean;
@@ -38,8 +37,6 @@ export function taskSecondaryOpen(value: {
 }) {
   return Boolean(
     (value.creator && value.creator !== '{{owner}}')
-    || value.startsAt
-    || value.endsAt
     || value.important
     || value.allowDeadlineChange
     || value.waitForTask === false
@@ -136,9 +133,9 @@ export function TaskTagsField({ funnelId, value = [], onChange }: {
   </MultiTag>;
 }
 
-export function LeadProperties({ node, process, stages, fields, funnelId, onChange, onEntry }: {
+export function LeadProperties({ node, process, stages, fields, funnelId, onChange, onEntry, showErrors }: {
   node: AutomationNode; process: Automation; stages: StageDefinition[]; fields: ProcessField[]; funnelId: string;
-  onChange: (node: AutomationNode, edges: AutomationEdge[]) => void; onEntry?: () => void;
+  onChange: (node: AutomationNode, edges: AutomationEdge[]) => void; onEntry?: () => void; showErrors?: boolean;
 }) {
   const groups = node.config.groups ?? [];
   const [openSeedId, setOpenSeedId] = useState<string | null>(groups[0]?.id ?? null);
@@ -323,7 +320,7 @@ export function LeadProperties({ node, process, stages, fields, funnelId, onChan
                         </div>
                       </div>
                       <div className="bp-rule-row-fields">
-                        <LeadActionEditor presentation="card" funnelId={funnelId} action={{ id: `draft:${item.id}` }} stages={stages} fields={fields} onChange={next => patchGroup(item.id, { actions: [{ ...next, id: crypto.randomUUID() }] })} />
+                        <LeadActionEditor presentation="card" funnelId={funnelId} showErrors={showErrors} action={{ id: `draft:${item.id}` }} stages={stages} fields={fields} onChange={next => patchGroup(item.id, { actions: [{ ...next, id: crypto.randomUUID() }] })} />
                       </div>
                     </Card>
                   )}
@@ -370,7 +367,7 @@ export function LeadProperties({ node, process, stages, fields, funnelId, onChan
                         <Button iconOnly={X} type={Type.Ghost} color={Color.Secondary} size={Size.Sm} aria-label={`Удалить: Действие ${actionIndex + 1}`} onClick={(event) => { event.stopPropagation(); patchGroup(item.id, { actions: item.actions.filter(value => value.id !== action.id) }); }} />
                       </div>
                       <div className="bp-rule-row-fields">
-                        <LeadActionEditor presentation="card" funnelId={funnelId} action={action} stages={stages} fields={fields} onChange={next => patchGroup(item.id, { actions: item.actions.map(value => value.id === action.id ? next : value) })} />
+                        <LeadActionEditor presentation="card" funnelId={funnelId} showErrors={showErrors} action={action} stages={stages} fields={fields} onChange={next => patchGroup(item.id, { actions: item.actions.map(value => value.id === action.id ? next : value) })} />
                       </div>
                     </Card>
                   ))}
@@ -427,8 +424,8 @@ export function LeadProperties({ node, process, stages, fields, funnelId, onChan
   </div>;
 }
 
-export function LeadActionEditor({ action, stages, fields, funnelId, onChange, presentation = 'form' }: {
-  action: ActionConfig; stages: StageDefinition[]; fields: ProcessField[]; funnelId?: string; onChange: (action: ActionConfig) => void; presentation?: 'form' | 'card';
+export function LeadActionEditor({ action, stages, fields, funnelId, onChange, showErrors, presentation = 'form' }: {
+  action: ActionConfig; stages: StageDefinition[]; fields: ProcessField[]; funnelId?: string; onChange: (action: ActionConfig) => void; presentation?: 'form' | 'card'; showErrors?: boolean;
 }) {
   const { state } = useHrm();
   const patch = (next: Partial<ActionConfig>) => onChange({ ...action, ...next });
@@ -461,11 +458,9 @@ export function LeadActionEditor({ action, stages, fields, funnelId, onChange, p
       <EditorSelect size={fieldSize} label="Исполнитель" value={action.owner || null} options={employees} onValueChange={owner => patch({ owner: owner ?? '' })} />
       <EditorTextArea size={fieldSize} label="Описание задачи" value={action.message ?? ''} onChange={event => patch({ message: event.target.value })} />
       <InsertFieldButton options={insertOptions} onInsert={key => patch({ message: (action.message ?? '') + `{{${key}}}` })} />
-      <DateTimeField size={fieldSize} label="Крайний срок" value={action.deadline} onChange={deadline => patch({ deadline })} />
+      <TaskScheduleFields config={action} onChange={patch} showErrors={showErrors} />
       <TaskSecondarySettings open={taskSecondaryOpen(action)}>
         <EditorSelect size={fieldSize} label="Постановщик" value={action.creator || null} options={employees} onValueChange={creator => patch({ creator: creator ?? '' })} />
-        <DateTimeField size={fieldSize} label="Начало" value={action.startsAt} onChange={startsAt => patch({ startsAt })} />
-        <DateTimeField size={fieldSize} label="Окончание" value={action.endsAt} onChange={endsAt => patch({ endsAt })} />
         <TaskOptionCheckboxes flags={action} onChange={patch} />
         <div className="lab-field-grid"><EditorNumber size={fieldSize} label="Плановые часы" min={0} value={Math.floor((action.plannedMinutes ?? 0) / 60)} onChange={hours => patch({ plannedMinutes: (hours ?? 0) * 60 + (action.plannedMinutes ?? 0) % 60 })} /><EditorNumber size={fieldSize} label="Минуты" min={0} max={59} value={(action.plannedMinutes ?? 0) % 60} onChange={minutes => patch({ plannedMinutes: Math.floor((action.plannedMinutes ?? 0) / 60) * 60 + (minutes ?? 0) })} /></div>
         <TaskTagsField funnelId={funnelId} value={action.tags} onChange={tags => patch({ tags })} />

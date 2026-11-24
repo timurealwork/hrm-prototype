@@ -453,3 +453,8 @@
 }
 .alabuga-lab .bp-task-option > :first-child { flex: none; }
 .alabuga-lab .bp-task-option label[for] { cursor: pointer; }
+
+.alabuga-lab .bp-task-schedule-field { container: task-schedule / inline-size; }
+@container task-schedule (max-width: 320px) {
+  .alabuga-lab .bp-task-schedule-field .lab-datetime-row { grid-template-columns: minmax(0, 1fr); }
+}

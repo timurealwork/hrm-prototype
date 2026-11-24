@@ -150,7 +150,7 @@ function applyEffect(state: HrmState, record: ProcessRun, effect: RuntimeEffect)
         title: template(config.subject || config.message, state, record), description: template(config.message, state, record),
         creator: config.creator && config.creator !== '{{owner}}' ? config.creator : lead.owner, assignee: config.owner && config.owner !== '{{owner}}' ? config.owner : lead.owner, startsAt: config.startsAt, endsAt: config.endsAt,
         deadline: config.deadline, important: !!config.important, allowDeadlineChange: !!config.allowDeadlineChange,
-        plannedMinutes: config.plannedMinutes ?? 0, tags: (config.tags ?? []).map(tag => tag.trim()).filter(Boolean), status: 'open', createdAt: now };
+        plannedMinutes: config.plannedMinutes ?? 0, tags: (config.tags ?? []).map(tag => tag.trim()).filter(Boolean), status: 'open', createdAt: effect.taskCreatedAt === undefined ? now : new Date(effect.taskCreatedAt).toISOString() };
       break;
     case 'notify':
       if (!state.notifications![id]) state.notifications![id] = { id, leadId: lead.id, runId: record.id, nodeId: effect.nodeId,

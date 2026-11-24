@@ -22,7 +22,7 @@ import { CreateLead } from './create-lead';
 import { FiltersPanel } from './filter-editor';
 import { allLeadsTab, applyLeadAction, archiveActionLabel, archiveStatus, getPresetTabs, initializeStagePresets, initialWorkspace, leadStatusOptions, nameColumnLabels, presetIncludesArchive, resolveLeadColumnIds, visibleLeads, type LeadAction, type Workspace } from './lead-model';
 import { readWorkspaces, WORKSPACE_KEY } from './workspace-storage';
-import { funnelLeadsHref, LAB_LEADS } from './navigation';
+import { LAB_LEADS } from './navigation';
 import { LeadOwnerCell, LeadStageCell } from './lead-cell-editors';
 import { BulkLeadActions } from './bulk-lead-actions';
 import { FilterSelect } from './filter-select';
@@ -407,9 +407,6 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
             {quickFilters}
           </div>
           <div className="lab-leads-toolbar-actions">
-            {funnels.length > 1 && <FilterSelect label="Воронка" size={Size.Sm} value={funnel.id}
-              options={funnels.map(item => ({ value: item.id, label: item.draft ? `${item.title} · черновик` : item.title }))}
-              onChange={id => router.push(funnelLeadsHref(id))} />}
             <RadixTooltip.Provider delayDuration={250}>
               <RadixTooltip.Root>
                 <RadixTooltip.Trigger asChild>

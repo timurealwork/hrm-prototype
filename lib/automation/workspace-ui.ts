@@ -182,6 +182,8 @@ export function clearActionKindSelection(action: ActionKind): Partial<BlockConfi
     message: undefined,
     stageId: undefined,
     deadline: undefined,
+    taskCreation: undefined,
+    taskDeadline: undefined,
   };
 }
 

@@ -31,7 +31,13 @@ export type ConditionGroup = {
   children: (Predicate | ConditionGroup)[];
 };
 export type TriggerConfig = { id: string; event?: EventKind; field?: string; scheduledAt?: string; fromStageId?: string; stageId?: string };
-export type ActionConfig = {
+export type ScheduledTime = { mode: 'duration'; seconds?: number } | { mode: 'date'; at?: string };
+export type TaskSchedule = {
+  taskCreation?: { mode: 'immediate' } | ScheduledTime;
+  taskDeadline?: { mode: 'none' } | ScheduledTime;
+  deadline?: string;
+};
+export type ActionConfig = TaskSchedule & {
   id: string;
   action?: ActionKind;
   field?: string;
@@ -44,7 +50,6 @@ export type ActionConfig = {
   subject?: string;
   recipient?: string;
   creator?: string;
-  deadline?: string;
   waitForTask?: boolean;
   startsAt?: string;
   endsAt?: string;
@@ -61,7 +66,7 @@ export type LeadGroup = {
   outputId: string;
   outputPortId?: string;
 };
-export type BlockConfig = {
+export type BlockConfig = TaskSchedule & {
   standard?: boolean;
   activation?: NodeActivation;
   onNoMatch?: 'else' | 'wait';
@@ -100,7 +105,6 @@ export type BlockConfig = {
   creator?: string;
   startsAt?: string;
   endsAt?: string;
-  deadline?: string;
   important?: boolean;
   allowDeadlineChange?: boolean;
   plannedMinutes?: number;
