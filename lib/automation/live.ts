@@ -1,6 +1,8 @@
 import type { HrmState, LeadRecord, ProcessRun } from '../hrm/model.ts';
 import { initializeCustomDefaults, processFields, readField, formatFieldValue, present } from '../hrm/custom-fields.ts';
 import { setField } from '../hrm/commands.ts';
+import { funnelConfiguredFields } from '../hrm/compat.ts';
+import { fieldRequirementStart } from '../hrm/field-requirements.ts';
 import { applyLeadAction } from '../../components/design-lab/lead-model.ts';
 import { entryNodes, executionKind, type Automation, type ProcessField, type SimulationEvent, type TestLead } from './model.ts';
 import { resumePending, startSimulation, stepSimulation, updateSimulationField, updateSimulationStage, type RuntimeEffect, type Simulation } from './runtime.ts';
@@ -17,9 +19,11 @@ export function packRun(run: Simulation): ProcessRun['simulation'] {
   return { ...structuredClone({ ...run, context }), fired: [...run.fired] };
 }
 function requiredFields(state: HrmState, funnel: HrmState['funnels'][number]) {
-  return funnel.bindings.filter(binding => binding.enabled && binding.required).map(({ fieldId, fromStageId }) => {
-    const definition = state.definitions[fieldId];
-    return { field: definition?.source === 'custom' ? fieldId : definition?.key ?? fieldId, fromStageId };
+  return funnelConfiguredFields(state, funnel).flatMap(({ binding, definition }) => {
+    const fromStageId = fieldRequirementStart(binding);
+    return fromStageId === undefined ? [] : [{
+      field: definition.source === 'custom' ? binding.fieldId : definition.key, fromStageId,
+    }];
   });
 }
 function fieldValue(state: HrmState, lead: LeadRecord, field: ProcessField) {

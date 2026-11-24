@@ -9,6 +9,7 @@ import { Columns3, EllipsisVertical, Pencil, Plus, Settings, SlidersHorizontal, 
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { useHrmProgram } from '@/components/hrm/hr-program';
 import { closeNotification, showNotification } from '@/components/hrm/show-notification';
+import { OFFICE_HIRING_ID } from '@/lib/automation/office-hiring';
 import { ensureProgramWorkspace } from '@/lib/hrm/seed';
 import { HRM_PROGRAMS } from '@/lib/hrm/programs';
 import { projectLeads } from '@/lib/hrm/selectors';
@@ -81,7 +82,7 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
   useEffect(() => { if (!demoProgram && !state.funnels.some(f => f.programId === programId)) transact(s => ensureProgramWorkspace(s, programId)); }, [demoProgram, programId, state.funnels, transact]);
   const funnels = state.funnels.filter(f => f.programId === programId && !f.archived && !isEmploymentFunnel(f));
   const funnel = funnels.find(f => f.id === chosen) ?? funnels.find(f => !f.draft) ?? funnels.find(f => Object.values(state.leads).some(lead => lead.funnelId === f.id));
-  const canCreate = !!funnel && !funnel.draft && !demoProgram;
+  const canCreate = !!funnel && !funnel.draft && (!demoProgram || funnel.id === OFFICE_HIRING_ID);
   const [settings, setSettings] = useState<Record<string, Workspace>>({});
   const [ready, setReady] = useState(false);
   const [storageError, setStorageError] = useState(false);

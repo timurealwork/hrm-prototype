@@ -158,6 +158,13 @@ export function duplicateFunnel(state: HrmState, sourceId: string) {
       nodes: source.graph.nodes.map(node => ({ ...node, id: id + ':' + node.id, stageId: stageIds.get(node.stageId)! })),
       edges: source.graph.edges.map(edge => ({ ...edge, id: id + ':' + edge.id, source: id + ':' + edge.source, target: id + ':' + edge.target })),
     } : undefined,
-    bindings: source.bindings.map(binding => ({ ...binding, fieldId: fieldIds.get(binding.fieldId) ?? binding.fieldId, fromStageId: stageIds.get(binding.fromStageId) ?? binding.fromStageId })),
+    bindings: source.bindings.map(binding => ({
+      ...binding,
+      fieldId: fieldIds.get(binding.fieldId) ?? binding.fieldId,
+      fromStageId: stageIds.get(binding.fromStageId) ?? binding.fromStageId,
+      ...(binding.requiredFromStageId && {
+        requiredFromStageId: stageIds.get(binding.requiredFromStageId) ?? binding.requiredFromStageId,
+      }),
+    })),
   });
 }

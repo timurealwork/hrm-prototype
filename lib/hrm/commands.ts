@@ -6,6 +6,7 @@ import { idForKey } from './field-registry.ts';
 import { visibleFields } from './selectors.ts';
 import { processFields, validateDefinition, validateFieldValue } from './custom-fields.ts';
 import { candidateTemplateGroups, funnelFieldBindings } from './compat.ts';
+import { fieldRequirementStart } from './field-requirements.ts';
 import { stageRouteError } from './stage-transitions.ts';
 export function assertInvariants(state: HrmState) {
   const active = new Set<number>();
@@ -27,7 +28,10 @@ export function snapshotLead(state: HrmState, lead: LeadRecord) {
   const funnel = state.funnels.find(item => item.id === lead.funnelId)!;
   return structuredClone({
     candidateValues: state.candidates[lead.candidateId].values, definitions: Object.values(state.definitions),
-    bindings: funnelFieldBindings(state, funnel), groups: candidateTemplateGroups(state, funnel),
+    bindings: funnelFieldBindings(state, funnel).map(binding => ({
+      ...binding, fromStageId: '', requiredFromStageId: fieldRequirementStart(binding),
+    })),
+    groups: candidateTemplateGroups(state, funnel),
     stageOrder: Object.fromEntries(funnel.stages.map(stage => [stage.id, stage.order])),
   });
 }
@@ -130,5 +134,12 @@ export function updateDefinition(state: HrmState, id: string, patch: Partial<Hrm
     for (const owner of [...Object.values(state.candidates), ...Object.values(state.leads)]) if (owner.values[id]) { const error = validateFieldValue(next, owner.values[id].value, false); if (error) throw new Error('Изменение несовместимо с сохранёнными значениями: ' + error); }
   }
   state.definitions[id] = next;
-  if (patch.required !== undefined) for (const funnel of state.funnels) for (const binding of funnel.bindings) if (binding.fieldId === id) binding.required = patch.required;
+  if (patch.required !== undefined && patch.required !== current.required) {
+    for (const funnel of state.funnels) for (const binding of funnel.bindings) {
+      if (binding.fieldId === id) {
+        binding.required = patch.required;
+        if (!patch.required) delete binding.requiredFromStageId;
+      }
+    }
+  }
 }

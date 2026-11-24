@@ -10,3 +10,5 @@
 @media (max-width: 1000px) {
   .alabuga-lab .fb-builder[data-automation="true"] .fb-tabs { flex-basis: 100%; }
 }
+
+.alabuga-lab .fb-requirement-cell { display: flex; align-items: center; justify-content: center; }

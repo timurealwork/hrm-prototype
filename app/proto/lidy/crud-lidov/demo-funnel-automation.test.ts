@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createNode, type Automation, type AutomationNode } from '../../../../lib/automation/model.ts';
+import { createNode, nodeLibrary, type Automation, type AutomationNode } from '../../../../lib/automation/model.ts';
 import { publishAutomation } from '../../../../lib/automation/storage.ts';
 import { completeTask, reconcileAutomations, unpackRun } from '../../../../lib/automation/live.ts';
 import { ensureOfficeHiring, OFFICE_HIRING_ID } from '../../../../lib/automation/office-hiring.ts';
 import { startSimulation, stepSimulation } from '../../../../lib/automation/runtime.ts';
-import { assertInvariants, configureField, setField, snapshotLead } from '../../../../lib/hrm/commands.ts';
+import { assertInvariants, configureField, setField, snapshotLead, transitionError } from '../../../../lib/hrm/commands.ts';
 import { processFields, readField } from '../../../../lib/hrm/custom-fields.ts';
+import { emptyDraft } from '../../../../lib/hrm/drafts.ts';
+import { createCandidateLead } from '../../../../lib/hrm/transfer.ts';
 import { demoFieldId } from '../../../../lib/hrm/demo-funnels.ts';
-import { changeFunnelStatus, funnelTemplates, saveFunnel, setFunnelTemplate } from '../../../../lib/hrm/funnels.ts';
+import { changeFunnelStatus, duplicateFunnel, funnelTemplates, saveFunnel, setFunnelTemplate } from '../../../../lib/hrm/funnels.ts';
 import { migrateLegacy, STORAGE_KEY } from '../../../../lib/hrm/migrate.ts';
+import { fieldRequirementStart, setFieldRequirement, resetFieldRequirements } from '../../../../lib/hrm/field-requirements.ts';
 import type { FieldType, HrmState } from '../../../../lib/hrm/model.ts';
 import { createSeed } from '../../../../lib/hrm/seed.ts';
 import { candidateCardFields } from '../../../../lib/hrm/selectors.ts';
@@ -25,6 +28,15 @@ const cohort = (state: HrmState, funnelId: string) => Object.values(state.leads)
 const reload = (state: HrmState) => migrateLegacy(key => key === STORAGE_KEY ? JSON.stringify(packWorkspace(state)) : null);
 const newFunnel = (state: HrmState, program = mass, random = 0.99) =>
   saveFunnel(state, { title: 'Подбор персонала', description: '' }, program, undefined, () => random);
+
+function createHiringLead(state: HrmState, suffix: string) {
+  const before = structuredClone(state);
+  const { leadId } = createCandidateLead(state, OFFICE_HIRING_ID, {
+    ...emptyDraft(), name: 'Тестовый Кандидат', email: `hiring-${suffix}@example.test`,
+  });
+  reconcileAutomations(before, state);
+  return state.leads[leadId];
+}
 
 function chain(...items: [AutomationNode['kind'], AutomationNode['config']][]): Automation {
   const nodes = items.map(([kind, config], index) => {
@@ -178,7 +190,7 @@ test('ожидание до даты сохраняет секунды, а ст�
   }
 });
 
-test('готовый процесс найма запускает только своих кандидатов и сохраняет примеры на разных этапах', () => {
+test('готовый найм показывает заполненные примеры на каждом рабочем этапе без массовых запусков', () => {
   const state = createSeed();
   const unrelated = newFunnel(state);
   ensureOfficeHiring(state);
@@ -192,16 +204,35 @@ test('готовый процесс найма запускает только �
     'Новый отклик', 'Скрининг HR', 'Назначение интервью', 'Собеседование', 'Согласование условий', 'Оффер', 'Отказ', 'Архив',
   ]);
   assert.ok(funnel.automations?.every(rule => rule.nodes[0].kind === 'lead' && rule.nodes[0].config.activation));
+  const libraryKinds = new Set(nodeLibrary.flatMap(category => category.kinds));
+  for (const rule of funnel.automations ?? []) {
+    assert.equal(rule.sourceStageId, undefined);
+    for (const node of rule.nodes) {
+      assert.ok(libraryKinds.has(node.kind), node.title);
+      if (node.kind === 'lead') {
+        assert.equal(node.config.groups?.length, 1);
+        assert.equal(node.config.groups[0].condition, undefined);
+      }
+    }
+  }
+  const intake = funnel.automations?.[0];
+  assert.ok(intake?.nodes.some(node => node.kind === 'wait' && node.config.waitMode === 'condition'));
+  const decision = intake?.nodes.find(node => node.title === 'Подходит?');
+  assert.equal(decision?.kind, 'condition');
+  assert.deepEqual(intake?.edges.filter(edge => edge.source === decision!.id).map(edge => edge.branch), ['true', 'false']);
   assert.equal(funnel.automations?.[0].nodes[0].config.groups?.[0].actions.length, 3);
   const leads = cohort(state, funnel.id);
   assert.ok(leads.length >= 40 && leads.length <= 60);
-  for (const stage of funnel.stages.slice(1).filter(stage => !stage.archiveStage)) assert.ok(leads.some(lead => lead.stageId === stage.id), stage.title);
+  for (const stage of funnel.stages.filter(stage => !stage.archiveStage)) assert.ok(leads.some(lead => lead.stageId === stage.id), stage.title);
   const archive = funnel.stages.find(stage => stage.archiveStage);
   assert.ok(archive);
   assert.ok(funnel.graph?.nodes.some(node => node.stageId === archive.id));
   assert.ok(funnel.graph?.edges.every(edge => edge.source !== archive.id && edge.target !== archive.id));
   assert.ok(cohort(state, unrelated.id).every(lead => lead.automationOnActivation));
-  assert.ok(Object.values(state.runs!).every(run => run.funnelId === funnel.id && run.simulation.status !== 'error'));
+  assert.deepEqual(Object.values(state.runs ?? {}), []);
+  assert.deepEqual(Object.values(state.tasks ?? {}), []);
+  assert.deepEqual(Object.values(state.notifications ?? {}), []);
+  assert.ok(leads.every(lead => !lead.automationOnActivation && readField(state, lead, demoFieldId('experienceSummary'))));
   assert.ok(leads.filter(lead => lead.stageId.endsWith(':closed')).every(lead =>
     typeof readField(state, lead, `${funnel.id}:field:close-reason`) === 'string'));
   assertInvariants(state);
@@ -261,8 +292,11 @@ test('назначение интервью, решения Да / Нет и о�
 test('первичная проверка ждёт обе задачи и сохранённое решение HR, затем завершает обе развилки', () => {
   const state = createSeed();
   ensureOfficeHiring(state);
-  const candidates = cohort(state, OFFICE_HIRING_ID).filter(lead => lead.stageId.endsWith(':screening')).slice(0, 2);
+  const candidates = ['yes', 'no'].map(suffix => createHiringLead(state, suffix));
   for (const [index, candidate] of candidates.entries()) {
+    assert.equal(candidate.stageId, OFFICE_HIRING_ID + ':screening');
+    assert.equal(candidate.owner, owner);
+    assert.equal(Object.values(state.notifications!).filter(item => item.leadId === candidate.id && item.title === 'Новый отклик' && !item.read).length, 1);
     const tasks = Object.values(state.tasks!).filter(task => task.leadId === candidate.id && task.status === 'open');
     assert.deepEqual(tasks.map(task => task.title).sort(), ['Проверить документы', 'Проверить резюме']);
     const run = Object.values(state.runs!).find(run => run.leadId === candidate.id && run.automationId.endsWith(':intake'))!;
@@ -295,6 +329,46 @@ test('первичная проверка ждёт обе задачи и сох
       assert.equal(readField(state, candidate, `${OFFICE_HIRING_ID}:field:outcome`), 'Интервью назначено');
     }
   }
+});
+
+test('обновление демо убирает старые массовые уведомления и сохраняет лидов в работе', () => {
+  let state = createSeed();
+  ensureOfficeHiring(state);
+  const candidates = cohort(state, OFFICE_HIRING_ID).slice(0, 4);
+  const before = structuredClone(state);
+  for (const lead of candidates) {
+    delete before.leads[lead.id];
+    lead.stageId = OFFICE_HIRING_ID + ':application';
+    lead.owner = 'Анна Смирнова';
+    lead.values = {};
+  }
+  reconcileAutomations(before, state);
+  const [inCheck, edited, untouched] = candidates;
+  const task = Object.values(state.tasks!).find(task => task.leadId === inCheck.id)!;
+  completeTask(state, task.id);
+  setField(state, edited.id, demoFieldId('reviewComment'), 'Моя заметка по резюме');
+  const manual = createHiringLead(state, 'manual');
+  const toKeep = [inCheck.id, edited.id, manual.id];
+  const notifications = Object.values(state.notifications!).filter(item => toKeep.includes(item.leadId));
+  assert.equal(notifications.length, toKeep.length);
+  const taskCount = Object.values(state.tasks!).filter(item => toKeep.includes(item.leadId)).length;
+  const ids = cohort(state, OFFICE_HIRING_ID).map(lead => lead.id);
+  delete state.legacy['office-hiring-quiet-demo'];
+  state = reload(state);
+  ensureOfficeHiring(state);
+
+  assert.deepEqual(cohort(state, OFFICE_HIRING_ID).map(lead => lead.id), ids);
+  assert.ok(Object.values(state.runs!).some(run => run.leadId === untouched.id && run.simulation.status === 'stopped'));
+  assert.ok(Object.values(state.runs!).filter(run => toKeep.includes(run.leadId)).every(run => run.simulation.status === 'waiting'));
+  assert.deepEqual(Object.values(state.notifications!), notifications);
+  assert.equal(Object.values(state.tasks!).length, taskCount);
+  assert.equal(state.tasks![task.id].status, 'completed');
+  assert.equal(readField(state, state.leads[edited.id], demoFieldId('reviewComment')), 'Моя заметка по резюме');
+  assert.equal(state.leads[manual.id].stageId, OFFICE_HIRING_ID + ':screening');
+  assertInvariants(state);
+  const after = structuredClone(state);
+  ensureOfficeHiring(state);
+  assert.deepEqual(state, after);
 });
 
 test('отказ требует причину и сохраняет её и для ручного перехода, и для действия', () => {
@@ -345,4 +419,118 @@ test('смена шаблона сохраняет общие поля и арх
   setFunnelTemplate(state, funnel.id, primary);
   assert.ok(processFields(state, funnel.id).some(field => field.value === passport));
   assert.deepEqual(state.candidates[lead.candidateId].values, previous);
+});
+
+test('поля можно заполнять с первого этапа, а обязательность применяется при ручных и автоматических переходах', () => {
+  let state = createSeed();
+  const funnel = newFunnel(state, mass, 0);
+  const lead = cohort(state, funnel.id)[0];
+  const review = { id: funnel.id + ':review', title: 'Проверка', order: 1 };
+  const finish = { id: funnel.id + ':finish', title: 'Финал', order: 2 };
+  funnel.stages.push(review, finish);
+  funnel.graph = createStageGraph(funnel.stages);
+  const field = demoFieldId('profileUrl');
+  const inCard = () => candidateCardFields(state, state.leads[lead.id]).flatMap(group => group.fields)
+    .find(item => item.definition.id === field);
+  configureField(state, funnel.id, field, review.id, false);
+  setFieldRequirement(state, funnel.id, field, review.id);
+  assert.equal(inCard()?.required, false);
+  assert.equal(inCard()?.readOnly, false);
+  setField(state, lead.id, field, 'https://example.test/early');
+  assert.equal(inCard()?.value, 'https://example.test/early');
+  setField(state, lead.id, field, '');
+  assert.equal(transitionError(state, lead, review.id), null);
+
+  const rule = chain(['stage-changed', { stageId: review.id }], ['stage-transition', { stageId: finish.id }], ['end', {}]);
+  rule.entryNodeId = rule.nodes[0].id;
+  publishAutomation(state, funnel.id, rule, null);
+  const beforeActivation = structuredClone(state);
+  changeFunnelStatus(funnel, 'active');
+  reconcileAutomations(beforeActivation, state);
+  state = reload(state);
+  const before = structuredClone(state);
+  const moved = applyLeadAction(state, { kind: 'stage', ids: [lead.id], value: review.id, comment: '' });
+  assert.deepEqual(moved.done, [lead.id]);
+  reconcileAutomations(before, state);
+  assert.equal(state.leads[lead.id].stageId, review.id);
+  assert.equal(inCard()?.required, true);
+  const run = Object.values(state.runs!).find(item => item.leadId === lead.id && item.automationId === rule.id)!;
+  assert.equal(run.simulation.status, 'error');
+  assert.match(run.simulation.log.at(-1)!.message, /заполнить поля/i);
+  assert.match(transitionError(state, state.leads[lead.id], finish.id)!, /обязательные поля/);
+
+  setField(state, lead.id, field, 'https://example.test');
+  assert.equal(transitionError(state, state.leads[lead.id], finish.id), null);
+  setFieldRequirement(state, funnel.id, field, null);
+  assert.equal(inCard()?.required, false);
+});
+
+test('сброс матрицы сохраняет архивный снимок, а копия воронки использует свои ID этапов', () => {
+  const state = createSeed();
+  const funnel = newFunnel(state, mass, 0);
+  const lead = cohort(state, funnel.id)[0];
+  const later = { id: funnel.id + ':later', title: 'Проверка', order: 1 };
+  funnel.stages.push(later);
+  funnel.graph = createStageGraph(funnel.stages);
+  const field = demoFieldId('profileUrl');
+  const legacy = demoFieldId('contactTime');
+  configureField(state, funnel.id, legacy, later.id, true);
+  setFieldRequirement(state, funnel.id, field, later.id);
+  lead.stageId = later.id;
+  applyLeadAction(state, { kind: 'archive', ids: [lead.id], value: 'Тест', comment: '' });
+
+  duplicateFunnel(state, funnel.id);
+  const copy = state.funnels.at(-1)!;
+  for (const id of [field, legacy]) {
+    const binding = copy.bindings.find(item => item.fieldId === id)!;
+    assert.equal(fieldRequirementStart(binding), copy.stages[1].id);
+  }
+  resetFieldRequirements(state, funnel.id);
+  const restored = reload(state);
+  const saved = restored.funnels.find(item => item.id === funnel.id)!;
+  assert.equal(saved.bindings.find(binding => binding.fieldId === legacy)?.fromStageId, later.id);
+  assert.ok(saved.bindings.every(binding => !binding.required && binding.requiredFromStageId === undefined));
+  const archived = candidateCardFields(restored, restored.leads[lead.id]).flatMap(group => group.fields);
+  for (const id of [field, legacy]) assert.equal(archived.find(item => item.definition.id === id)?.required, true);
+});
+
+test('ранняя демосхема с финалом «Вышел на работу» обновляется без потери лидов', () => {
+  const state = createSeed();
+  ensureOfficeHiring(state);
+  const funnel = state.funnels.find(item => item.id === OFFICE_HIRING_ID)!;
+  const id = (key: string) => OFFICE_HIRING_ID + ':' + key;
+  const lead = createHiringLead(state, 'migration');
+  funnel.stages = [
+    ['application', 'Новый отклик'], ['screening', 'Скрининг HR'], ['interview', 'Собеседование'],
+    ['offer', 'Оффер'], ['onboarding', 'Подготовка к выходу'], ['hired', 'Вышел на работу'], ['closed', 'Отказ'],
+  ].map(([key, title], order) => ({ id: id(key), title, order }));
+  funnel.finalStageId = id('hired');
+  funnel.graph = createStageGraph(funnel.stages, [
+    ['application', 'screening'], ['screening', 'interview'], ['interview', 'offer'], ['offer', 'onboarding'],
+    ['onboarding', 'hired'], ['screening', 'closed'], ['interview', 'closed'], ['offer', 'closed'], ['onboarding', 'closed'],
+  ].map(([from, to]) => [id(from), id(to)]));
+  funnel.automations = funnel.automations?.filter(rule => rule.id === id('intake'));
+  const leads = cohort(state, funnel.id);
+  const leadIds = leads.map(lead => lead.id);
+  lead.stageId = id('hired');
+  const values = structuredClone(lead.values);
+  const events = state.events.map(event => event.id);
+  const custom = structuredClone(state);
+  custom.funnels.find(item => item.id === funnel.id)!.graph!.edges[0].title = 'Мой переход';
+  ensureOfficeHiring(custom);
+  assert.equal(custom.funnels.find(item => item.id === funnel.id)?.finalStageId, id('hired'));
+
+  ensureOfficeHiring(state);
+  assert.equal(funnel.finalStageId, id('offer'));
+  assert.equal(funnel.stages.find(stage => stage.id === id('closed'))?.rejectionStage, true);
+  assert.equal(funnel.stages.find(stage => stage.id === id('archive'))?.archiveStage, true);
+  assert.equal(lead.stageId, id('offer'));
+  assert.deepEqual(lead.values, values);
+  assert.deepEqual(cohort(state, funnel.id).map(lead => lead.id), leadIds);
+  assert.ok(events.every(id => state.events.some(event => event.id === id)));
+  assert.ok(Object.values(state.runs!).some(run => run.leadId === lead.id && run.simulation.status === 'stopped'));
+  assert.equal(funnel.automations?.length, 5);
+  const updated = structuredClone(state);
+  ensureOfficeHiring(state);
+  assert.deepEqual(state, updated);
 });

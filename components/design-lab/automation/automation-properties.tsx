@@ -42,11 +42,13 @@ function fieldLabel(fields: ProcessField[], value: string | undefined): string |
 }
 
 export function AutomationProperties({
+  funnelId,
   config,
   stages,
   fields,
   onChange,
 }: {
+  funnelId?: string;
   config: BlockConfig;
   stages: StageDefinition[];
   fields: ProcessField[];
@@ -206,7 +208,7 @@ export function AutomationProperties({
               first={index === 0}
               last={index === actions.length - 1}
             >
-              <LeadActionEditor action={action} stages={stages} fields={fields} onChange={actionChange} />
+              <LeadActionEditor funnelId={funnelId} action={action} stages={stages} fields={fields} onChange={actionChange} />
             </RuleSection>
           );
         })}

@@ -1,11 +1,12 @@
 'use client';
-import { AccordionBlock, BlockVariant, Button, ButtonDrop, Card, CardVariant, CheckBox, Color, IconButton, Input, Label, Modal, Size, Text, TextColor, TextShade, TextVariant, TextWeight, Type } from '@games-alabuga/ui-kit-dev-redesign';
-import { GripVertical, Plus, X } from 'lucide-react';
-import { useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Accordion, Button, ButtonDrop, Card, CardVariant, CheckBox, Color, IconButton, Input, Label, ListItem, Modal, MultiTag, Popover, Size, Text, TextColor, TextShade, TextVariant, TextWeight, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { ChevronDown, GripVertical, Plus, X } from 'lucide-react';
+import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { actionOptions, entryNodes, outputBranch, type ActionConfig, type Automation, type AutomationEdge, type AutomationNode, type ConditionGroup, type LeadGroup, type NodeActivation, type Operator, type Predicate, type ProcessField } from '@/lib/automation/model';
 import { activationOptions } from '@/lib/automation/standard-node';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import type { StageDefinition } from '@/lib/hrm/model';
+import { OptionPopoverList } from '../option-popover-list';
 import { DateTimeField, employeeOptions, FieldValueEditor } from '../field-value-editor';
 import { EditorChoice, EditorInput, EditorNumber, EditorSelect, EditorTextArea, fieldChoices } from './editor-field';
 import { ConditionEditor } from './condition-editor';
@@ -48,37 +49,91 @@ export function taskSecondaryOpen(value: {
 }
 
 export function InsertFieldButton({ options, onInsert }: { options: readonly { value: string; label: string }[]; onInsert: (key: string) => void }) {
-  return (
-    <div className="bp-row bp-section-title">
-      <ButtonDrop
-        type={Type.Ghost}
-        color={Color.Secondary}
-        size={Size.Xs}
-        placeholder="Вставить поле"
-        matchTriggerWidth={false}
-        items={options.map((option) => ({
-          value: option.value,
-          label: option.label,
-          onClick: () => onInsert(option.value),
-        }))}
-      />
-    </div>
-  );
+  const [open, setOpen] = useState(false);
+  return <div className="bp-row bp-section-title">
+    <Popover open={open} onOpenChange={setOpen}>
+      <Popover.Trigger><Button type={Type.Ghost} color={Color.Secondary} size={Size.Xs} iconRight={ChevronDown}>Вставить поле</Button></Popover.Trigger>
+      <Popover.Content align="start" className="lab-stage-popover" aria-label="Вставить поле">
+        <OptionPopoverList options={options} optionLabel={option => option.label} searchLabel="Поиск поля"
+          renderOption={option => <ListItem key={option.value} size={Size.Xs} wrapText={false} title={option.label}
+            onClick={() => { onInsert(option.value); setOpen(false); }} />} />
+      </Popover.Content>
+    </Popover>
+  </div>;
+}
+
+type TaskFlags = Pick<ActionConfig, 'important' | 'allowDeadlineChange' | 'waitForTask'>;
+
+const taskFlagLabels = {
+  important: 'Важная задача',
+  allowDeadlineChange: 'Разрешить изменение крайнего срока',
+  waitForTask: 'Ожидать завершения задачи',
+} satisfies Record<keyof TaskFlags, string>;
+
+export function TaskOptionCheckboxes({ flags, onChange }: { flags: TaskFlags; onChange: (patch: TaskFlags) => void }) {
+  const id = useId();
+  return (Object.keys(taskFlagLabels) as (keyof TaskFlags)[]).map(key => {
+    const inputId = id + '-' + key;
+    return <div className="bp-task-option" key={key}>
+      <CheckBox id={inputId} size={Size.Xs} scaling={false} checked={!!flags[key]}
+        onChange={event => onChange({ [key]: event.currentTarget.checked })} />
+      <label htmlFor={inputId}><Text variant={TextVariant.B2}>{taskFlagLabels[key]}</Text></label>
+    </div>;
+  });
 }
 
 export function TaskSecondarySettings({ open, children }: { open: boolean; children: ReactNode }) {
   return (
-    <AccordionBlock
-      className="bp-rule-accordion"
-      size={Size.Xs}
-      variant={BlockVariant.Secondary}
+    <Accordion position="end"
       title="Дополнительные параметры"
       titleProps={{ variant: TextVariant.B2, weight: TextWeight.Medium }}
       defaultOpen={open}
     >
       <div className="bp-stack bp-rule-fields">{children}</div>
-    </AccordionBlock>
+    </Accordion>
   );
+}
+
+export function TaskTagsField({ funnelId, value = [], onChange }: {
+  funnelId?: string;
+  value?: string[];
+  onChange: (tags: string[]) => void;
+}) {
+  const { state } = useHrm();
+  const [draft, setDraft] = useState('');
+  const rules = state.funnels.find(funnel => funnel.id === funnelId)?.automations ?? [];
+  const savedTags = rules.flatMap(rule => rule.nodes.flatMap(({ config }) => [
+    ...(config.tags ?? []),
+    ...(config.actions ?? []).flatMap(action => action.tags ?? []),
+    ...(config.groups ?? []).flatMap(group => group.actions.flatMap(action => action.tags ?? [])),
+  ]));
+  const selected = [...new Set(value)];
+  const tags = [...new Set([...selected, ...savedTags.filter(tag => tag.trim())])];
+  const nextTag = draft.trim();
+  const canAdd = Boolean(nextTag) && !selected.includes(nextTag);
+  function addTag() {
+    if (!canAdd) return;
+    onChange([...selected, nextTag]);
+    setDraft('');
+  }
+  return <MultiTag size={Size.Sm} label="Теги" clearable value={selected}
+    options={tags.map(tag => ({ value: tag, label: tag }))} onChange={onChange} maxHeight="available"
+    placeholder="Выберите или добавьте тег">
+    <OptionPopoverList className="bp-task-tags-list" options={tags} optionLabel={tag => tag} searchLabel="Поиск тегов"
+      renderOption={tag => <ListItem key={tag} size={Size.Xs} wrapText={false} title={tag} checkbox selected={selected.includes(tag)}
+        onClick={() => onChange(selected.includes(tag) ? selected.filter(item => item !== tag) : [...selected, tag])} />}
+      footer={<div className="bp-task-tag-entry">
+        <Input size={Size.Sm} label="Новый тег" value={draft} onChange={event => setDraft(event.target.value)}
+          onKeyDown={event => {
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              addTag();
+            }
+          }} />
+        <IconButton icon={Plus} type={Type.Flat} color={Color.Brand} size={Size.Sm}
+          aria-label="Добавить тег" title="Добавить тег" disabled={!canAdd} onClick={addTag} />
+      </div>} />
+  </MultiTag>;
 }
 
 export function LeadProperties({ node, process, stages, fields, funnelId, onChange, onEntry }: {
@@ -268,7 +323,7 @@ export function LeadProperties({ node, process, stages, fields, funnelId, onChan
                         </div>
                       </div>
                       <div className="bp-rule-row-fields">
-                        <LeadActionEditor presentation="card" action={{ id: `draft:${item.id}` }} stages={stages} fields={fields} onChange={next => patchGroup(item.id, { actions: [{ ...next, id: crypto.randomUUID() }] })} />
+                        <LeadActionEditor presentation="card" funnelId={funnelId} action={{ id: `draft:${item.id}` }} stages={stages} fields={fields} onChange={next => patchGroup(item.id, { actions: [{ ...next, id: crypto.randomUUID() }] })} />
                       </div>
                     </Card>
                   )}
@@ -315,7 +370,7 @@ export function LeadProperties({ node, process, stages, fields, funnelId, onChan
                         <Button iconOnly={X} type={Type.Ghost} color={Color.Secondary} size={Size.Sm} aria-label={`Удалить: Действие ${actionIndex + 1}`} onClick={(event) => { event.stopPropagation(); patchGroup(item.id, { actions: item.actions.filter(value => value.id !== action.id) }); }} />
                       </div>
                       <div className="bp-rule-row-fields">
-                        <LeadActionEditor presentation="card" action={action} stages={stages} fields={fields} onChange={next => patchGroup(item.id, { actions: item.actions.map(value => value.id === action.id ? next : value) })} />
+                        <LeadActionEditor presentation="card" funnelId={funnelId} action={action} stages={stages} fields={fields} onChange={next => patchGroup(item.id, { actions: item.actions.map(value => value.id === action.id ? next : value) })} />
                       </div>
                     </Card>
                   ))}
@@ -372,8 +427,8 @@ export function LeadProperties({ node, process, stages, fields, funnelId, onChan
   </div>;
 }
 
-export function LeadActionEditor({ action, stages, fields, onChange, presentation = 'form' }: {
-  action: ActionConfig; stages: StageDefinition[]; fields: ProcessField[]; onChange: (action: ActionConfig) => void; presentation?: 'form' | 'card';
+export function LeadActionEditor({ action, stages, fields, funnelId, onChange, presentation = 'form' }: {
+  action: ActionConfig; stages: StageDefinition[]; fields: ProcessField[]; funnelId?: string; onChange: (action: ActionConfig) => void; presentation?: 'form' | 'card';
 }) {
   const { state } = useHrm();
   const patch = (next: Partial<ActionConfig>) => onChange({ ...action, ...next });
@@ -411,11 +466,9 @@ export function LeadActionEditor({ action, stages, fields, onChange, presentatio
         <EditorSelect size={fieldSize} label="Постановщик" value={action.creator || null} options={employees} onValueChange={creator => patch({ creator: creator ?? '' })} />
         <DateTimeField size={fieldSize} label="Начало" value={action.startsAt} onChange={startsAt => patch({ startsAt })} />
         <DateTimeField size={fieldSize} label="Окончание" value={action.endsAt} onChange={endsAt => patch({ endsAt })} />
-        <CheckBox label="Важная задача" checked={!!action.important} onChange={event => patch({ important: event.target.checked })} />
-        <CheckBox label="Разрешить изменение крайнего срока" checked={!!action.allowDeadlineChange} onChange={event => patch({ allowDeadlineChange: event.target.checked })} />
-        <CheckBox label="Ожидать завершения задачи" checked={!!action.waitForTask} onChange={event => patch({ waitForTask: event.target.checked })} />
+        <TaskOptionCheckboxes flags={action} onChange={patch} />
         <div className="lab-field-grid"><EditorNumber size={fieldSize} label="Плановые часы" min={0} value={Math.floor((action.plannedMinutes ?? 0) / 60)} onChange={hours => patch({ plannedMinutes: (hours ?? 0) * 60 + (action.plannedMinutes ?? 0) % 60 })} /><EditorNumber size={fieldSize} label="Минуты" min={0} max={59} value={(action.plannedMinutes ?? 0) % 60} onChange={minutes => patch({ plannedMinutes: Math.floor((action.plannedMinutes ?? 0) / 60) * 60 + (minutes ?? 0) })} /></div>
-        <EditorInput size={fieldSize} label="Теги через запятую" value={(action.tags ?? []).join(', ')} onChange={event => patch({ tags: event.target.value.split(',').map(tag => tag.trim()).filter(Boolean) })} />
+        <TaskTagsField funnelId={funnelId} value={action.tags} onChange={tags => patch({ tags })} />
       </TaskSecondarySettings>
     </>}
   </>;

@@ -4,6 +4,7 @@ import { type EmploymentData } from '../../app/proto/lidy/crud-lidov/employment.
 import type { HrmState, Candidate, LeadRecord, FieldDefinition } from './model.ts';
 import { idForKey } from './field-registry.ts';
 import { candidateTemplateGroups, funnelFieldBindings } from './compat.ts';
+import { fieldRequirementStart } from './field-requirements.ts';
 export const valueOf = (candidate: Candidate | undefined, key: string) => candidate?.values[idForKey(key)]?.value;
 export function activeLead(state: HrmState, candidateId: number) { return Object.values(state.leads).find(l => l.candidateId === candidateId && l.active); }
 export function candidateRoot(state: HrmState, id: number): number { const seen = new Set<number>(); while (state.candidates[id]?.mergedInto && !seen.has(id)) { seen.add(id); id = state.candidates[id].mergedInto!; } return id; }
@@ -23,16 +24,17 @@ export function projectEmployment(s: HrmState, record: LeadRecord): EmploymentDa
 export const projectEmployments = (s: HrmState) => Object.fromEntries(Object.values(s.leads).filter(l => isEmploymentFunnel(s.funnels.find(f => f.id === l.funnelId))).map(l => [l.id, projectEmployment(s, l)!]));
 export function visibleFields(state: HrmState, lead: LeadRecord, includeStored = false, includeTemplate = true): { definition: FieldDefinition; required: boolean; value: unknown; readOnly: boolean }[] {
   const funnel = state.funnels.find(f => f.id === lead.funnelId)!; const definitions = lead.snapshot?.definitions ?? Object.values(state.definitions);
-  const bindings = [...(lead.snapshot?.bindings ?? (includeTemplate ? funnelFieldBindings(state, funnel) : funnel.bindings))];
-  if (!lead.snapshot) for (const def of definitions) if (def.source === 'custom' && def.scope === 'candidate' && !def.retired && !bindings.some(binding => binding.fieldId === def.id)) bindings.push({ fieldId: def.id, fromStageId: funnel.startStageId, enabled: true, required: !!def.required });
+  const bindings = lead.snapshot?.bindings ?? funnelFieldBindings(state, funnel, includeTemplate);
   const stageOrder = lead.snapshot?.stageOrder ?? Object.fromEntries(funnel.stages.map(stage => [stage.id, stage.order]));
   const stage = stageOrder[lead.stageId] ?? 0;
   return bindings.flatMap(binding => {
     const def = definitions.find(d => d.id === binding.fieldId); if (!def) return [];
     const ownerValues = def.scope === 'candidate' ? (lead.snapshot?.candidateValues ?? state.candidates[lead.candidateId].values) : lead.values; const stored = ownerValues[def.id]?.value;
-    const available = binding.enabled && (stageOrder[binding.fromStageId] ?? 0) <= stage;
+    const available = binding.enabled && (!lead.snapshot || (stageOrder[binding.fromStageId] ?? 0) <= stage);
     if (!available && (!includeStored || stored === undefined)) return [];
-    return [{ definition: def, required: available && binding.required, value: stored, readOnly: !lead.active || !available || !!def.retired || !!ownerValues[def.id]?.confirmed }];
+    const requiredAt = fieldRequirementStart(binding);
+    const required = available && !def.retired && requiredAt !== undefined && (stageOrder[requiredAt] ?? 0) <= stage;
+    return [{ definition: def, required, value: stored, readOnly: !lead.active || !available || !!def.retired || !!ownerValues[def.id]?.confirmed }];
   });
 }
 

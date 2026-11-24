@@ -8,6 +8,7 @@
 import { type Dispatch, type ReactNode, type SetStateAction, useEffect, useState } from 'react';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
+import { OptionsSelect } from '@/components/design-lab/filter-select';
 import { LAB_AUTOMATIONS, LAB_FUNNELS, LAB_LEADS, isBuilderRoute } from '@/components/design-lab/navigation';
 import {
   ChevronLeftIcon,
@@ -77,12 +78,11 @@ function AccountDivisionFields() {
         options={ROLE_OPTIONS}
         onValueChange={v => { if (v === 'base' || v === 'chief') setRole(v); }}
       />
-      <Select
+      <OptionsSelect
         label="Подразделение"
         size="sm"
         value={programId}
         clearable={false}
-        matchTriggerWidth
         options={programs.map(p => ({ value: p.id, label: p.title }))}
         onValueChange={v => { if (typeof v === 'string') setProgramId(v); }}
       />

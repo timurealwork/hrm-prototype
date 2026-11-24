@@ -191,7 +191,11 @@ export function saveEditor(state: HrmState, id: string, draft: EditorDraft, expe
   }
   // Resolve every reference before changing shared state.
   const leads = Object.values(state.leads).filter(lead => lead.funnelId === id).map(lead => ({ lead, stageId: destination(lead.stageId) }));
-  const bindings = current.bindings.map(binding => ({ ...binding, fromStageId: destination(binding.fromStageId) }));
+  const bindings = current.bindings.map(binding => ({
+    ...binding,
+    fromStageId: destination(binding.fromStageId),
+    ...(binding.requiredFromStageId && { requiredFromStageId: destination(binding.requiredFromStageId) }),
+  }));
   ensureProgramFunnels(state, current.programId);
   for (const tunnel of draft.graph.tunnels ?? []) {
     const target = funnelCatalog(state).find(item => item.id === tunnel.targetFunnelId)!;

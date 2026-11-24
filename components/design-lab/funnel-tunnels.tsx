@@ -2,7 +2,8 @@
 
 import { showNotification } from '@/components/hrm/show-notification';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Button, Color, IconButton, Modal, Select, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { OptionsSelect } from './filter-select';
+import { Button, Color, IconButton, Modal, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { ArrowDown, ArrowRightLeft, Trash2, X } from 'lucide-react';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { funnelCatalog } from '@/lib/hrm/funnels';
@@ -153,7 +154,7 @@ export function FunnelTunnels({ funnel, draft, onChange }: { funnel: FunnelConfi
         }} />
         <IconButton icon={Trash2} size={Size.Xs} type={Type.Flat} color={Color.Secondary} aria-label="Удалить туннель" title="Удалить туннель" onClick={() => update(tunnels.filter(item => item.id !== path.id))} />
       </div>)}
-      <div className="ft-add-row"><Select size={Size.Sm} label="Добавить воронку" placeholder="Выберите воронку" value={null} clearable={false}
+      <div className="ft-add-row"><OptionsSelect size={Size.Sm} label="Добавить воронку" placeholder="Выберите воронку" value={null} clearable={false}
         options={targets.filter(item => !rowIds.includes(item.id)).map(item => ({ value: item.id, label: `${HRM_PROGRAMS.find(program => program.id === item.programId)?.title} / ${item.title}` }))}
         onValueChange={id => { if (id) setShown([...shown, id]); }} /></div>
     </div></div>

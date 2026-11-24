@@ -335,13 +335,12 @@
   min-height: 100%;
 }
 .alabuga-lab .bp-node-inspector-footer {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--generic-spacing-2);
   margin-top: auto;
   width: 100%;
 }
-.alabuga-lab .bp-node-inspector-footer > button { flex: 1; }
-.alabuga-lab .bp-node-inspector-footer > button:last-child { flex: 1.4; }
 .alabuga-lab .bp-add-row {
   display: flex;
   flex-wrap: wrap;
@@ -438,3 +437,19 @@
   flex-direction: column;
   gap: var(--bp-gap-fields);
 }
+
+.alabuga-lab .bp-task-tags-list { padding: 0; border: 0; box-shadow: none; }
+.alabuga-lab .bp-task-tag-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--generic-spacing-2);
+  padding: var(--generic-spacing-4);
+}
+.alabuga-lab .bp-task-option {
+  display: flex;
+  align-items: center;
+  gap: var(--generic-spacing-3);
+}
+.alabuga-lab .bp-task-option > :first-child { flex: none; }
+.alabuga-lab .bp-task-option label[for] { cursor: pointer; }

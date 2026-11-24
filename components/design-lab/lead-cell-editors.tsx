@@ -1,7 +1,7 @@
 'use client';
 import { undoableTransaction, type UndoAction } from './undo-action';
 import { useRef, useState } from 'react';
-import { Button, Color, ListItem, Popover, Size, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, Color, ListItem, Popover, Size, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { Check } from 'lucide-react';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { outgoingStages } from '@/lib/hrm/stage-transitions';
@@ -9,6 +9,7 @@ import { showNotification } from '@/components/hrm/show-notification';
 import { owners, type Lead } from '@/app/proto/lidy/crud-lidov/data';
 import { applyLeadAction, archiveStatus, archiveStatusLabel } from './lead-model';
 import { ResponsiblePicker, ResponsibleProfile } from './responsible-picker';
+import { OptionPopoverList } from './option-popover-list';
 import { FilterSelect } from './filter-select';
 import { StageLabel, stageColor } from './stage-label';
 
@@ -41,7 +42,6 @@ export function LeadOwnerCell({ lead, onSaved, size = Size.Sm, asSelect = false 
 export function LeadStageCell({ lead, onSaved, onArchive, onReject }: CellProps & { onArchive: () => void; onReject: (stageId: string) => void }) {
   const { state, transact, getState } = useHrm();
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
   const openingArchive = useRef(false);
   const record = state.leads[lead.id];
   const funnel = state.funnels.find(item => item.id === record?.funnelId);
@@ -50,8 +50,6 @@ export function LeadStageCell({ lead, onSaved, onArchive, onReject }: CellProps 
   const editable = record?.active && !record.archived && !record.technical && !record.closureReason && funnel;
   const destinations = editable ? outgoingStages(funnel, record.stageId) : [];
   const items = [...(current ? [current] : []), ...destinations, { id: archiveStatus, title: archiveStatusLabel(funnel), color: 'danger' }];
-  const normalizedQuery = query.trim().toLocaleLowerCase('ru-RU').replace(/ё/g, 'е');
-  const matches = items.filter(item => item.title.toLocaleLowerCase('ru-RU').replace(/ё/g, 'е').includes(normalizedQuery));
   function select(stageId: string) {
     if (stageId === archiveStatus) {
       openingArchive.current = true;
@@ -72,25 +70,18 @@ export function LeadStageCell({ lead, onSaved, onArchive, onReject }: CellProps 
   }
   if (!editable) return <StageLabel stage={title} color={lead.archived ? Color.Danger : stageColor(title, current?.color)} />;
   return <span className="lab-stage-trigger" title={title || undefined} onClick={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}>
-    <Popover open={open} onOpenChange={next => { setOpen(next); if (next) { openingArchive.current = false; setQuery(''); } }}>
+    <Popover open={open} onOpenChange={next => { setOpen(next); if (next) openingArchive.current = false; }}>
       <Popover.Trigger><Button type={Type.Flat} size={Size.Xs} color={stageColor(title, current?.color)} scaling={false}
         className="lab-stage-button" aria-label={`Изменить этап: ${lead.name}. Сейчас: ${title || 'Без этапа'}`}>
         <span className="lab-stage-value">{title || '—'}</span>
       </Button></Popover.Trigger>
       <Popover.Content align="start" aria-label="Выбор этапа" className="lab-stage-popover"
         onCloseAutoFocus={event => { if (openingArchive.current) event.preventDefault(); }}>
-        <Popover.Surface search={{ value: query, onValueChange: setQuery, onClear: () => setQuery(''),
-          placeholder: 'Поиск этапа', 'aria-label': 'Поиск этапа', autoFocus: true,
-          emptyMessage: <Text role="status">Этапы не найдены</Text>, onKeyDown: event => {
-            if (event.key === 'Enter' && matches.length === 1) { event.preventDefault(); select(matches[0].id); }
-          } }}>
-          {matches.length > 0 && <Popover.ScrollArea maxHeight={320}>
-          {matches.map(item => <ListItem key={item.id} selected={item.id === record?.stageId}
+        <OptionPopoverList options={items} optionLabel={item => item.title} searchLabel="Поиск этапа"
+          renderOption={item => <ListItem key={item.id} size={Size.Xs} wrapText={false} aria-label={item.title} selected={item.id === record?.stageId}
             iconRight={item.id === record?.stageId ? Check : undefined} onClick={() => select(item.id)}>
             <StageLabel stage={item.title} color={stageColor(item.title, item.color)} />
-          </ListItem>)}
-          </Popover.ScrollArea>}
-        </Popover.Surface>
+          </ListItem>} />
       </Popover.Content>
     </Popover>
   </span>;

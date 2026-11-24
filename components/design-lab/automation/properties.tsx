@@ -1,13 +1,13 @@
 'use client';
 import { useRef, useState } from 'react';
 import { ConditionEditor } from './condition-editor';
-import { InsertFieldButton, LeadProperties, messageFieldChoices, TaskSecondarySettings, taskSecondaryOpen } from './lead-properties';
+import { InsertFieldButton, LeadProperties, messageFieldChoices, TaskOptionCheckboxes, TaskSecondarySettings, TaskTagsField, taskSecondaryOpen } from './lead-properties';
 import { availableTransferStages } from '@/lib/hrm/transfer';
 import { outgoingTunnels } from '@/lib/hrm/tunnels';
 import { AutomationProperties } from './automation-properties';
 import { RuleHint } from './rule-section';
 
-import { AccordionBlock, BlockVariant, Button, Card, CardVariant, CheckBox, Color, Modal, Size, TabsOverflow, Text, TextColor, TextShade, TextVariant, TextWeight, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { AccordionBlock, BlockVariant, Button, Card, CardVariant, Color, Modal, Size, TabsOverflow, Text, TextColor, TextShade, TextVariant, TextWeight, Type } from '@games-alabuga/ui-kit-dev-redesign';
 import { Plus, Trash2 } from 'lucide-react';
 import { addNodePort, canAddPort, canRemovePort, portLabel, type PortDirection } from '@/lib/automation/ports';
 import {
@@ -78,8 +78,7 @@ export function NodeProperties({
   onSave?: () => void;
 }) {
   const { state } = useHrm();
-  const [sectionState, setSectionState] = useState<{ id: string; section: 'about' | 'settings' | 'ports' }>({ id: node.id, section: 'settings' });
-  const section = sectionState.id === node.id ? sectionState.section : 'settings';
+  const [selectedSection, setSelectedSection] = useState<{ id: string; section: 'about' | 'settings' }>({ id: node.id, section: 'settings' });
   const savedTunnels = outgoingTunnels(state, funnelId);
   const config = node.config;
   const patch = (updates: Partial<BlockConfig>) => onChange({ ...node, config: { ...config, ...updates } });
@@ -90,10 +89,6 @@ export function NodeProperties({
   const showInputs = Boolean(onPortsChange) && (inputPorts(node).length > 0 || canAddPort(node, 'input'));
   const showOutputs = Boolean(onPortsChange) && (ports(node).length > 0 || canAddPort(node, 'output'));
   const showPorts = showInputs || showOutputs;
-  const settingsTabs = [
-    { value: 'about', label: 'Основное' },
-    { value: 'settings', label: 'Настройки' },
-  ];
   const standaloneCopy = node.kind === 'task' || node.kind === 'notify';
   const showActionFields = node.kind === 'action'
     || action === 'set-field'
@@ -102,6 +97,17 @@ export function NodeProperties({
     || node.kind === 'stage-transition'
     || action === 'stage-transition'
     || ((action === 'task' || action === 'notify') && !standaloneCopy);
+  const joinOptions = node.kind === 'parallel-split' ? process.nodes
+    .filter(item => item.kind === 'parallel-join')
+    .map(item => ({ value: item.id, label: item.title })) : [];
+  const showSplitSettings = node.kind === 'parallel-split' && (joinOptions.length > 0 || !!config.joinId);
+  const hasSettings = showActionFields || standaloneCopy || showSplitSettings
+    || ['lead', 'field-changed', 'stage-changed', 'wait-field', 'parallel-join', 'automation', 'trigger', 'condition', 'switch', 'wait', 'end'].includes(node.kind);
+  const section = !hasSettings ? 'about' : selectedSection.id === node.id ? selectedSection.section : 'settings';
+  const settingsTabs = [
+    { value: 'about' as const, label: 'Основное' },
+    ...(hasSettings ? [{ value: 'settings' as const, label: 'Настройки' }] : []),
+  ];
   const insertOptions = messageFieldChoices(processFields);
   const joinHelp = config.joinMode === 'or'
     ? 'Следующий шаг начнётся после первой ветки. Остальные запущенные задачи и действия продолжат выполняться. Поздние ветки не запустят продолжение повторно.'
@@ -117,7 +123,7 @@ export function NodeProperties({
         size={Size.Sm}
         items={settingsTabs}
         value={section}
-        onValueChange={value => setSectionState({ id: node.id, section: value as 'about' | 'settings' | 'ports' })}
+        onValueChange={value => setSelectedSection({ id: node.id, section: value })}
         moreLabel="Ещё"
       />
       {section === 'about' ? (
@@ -189,17 +195,16 @@ export function NodeProperties({
                   <EditorSelect label="Постановщик" value={config.creator || null} options={employeeOptions(state)} onValueChange={creator => patch({ creator: creator ?? '' })} />
                   <DateTimeField size={Size.Sm} label="Начало" value={config.startsAt} onChange={startsAt => patch({ startsAt: startsAt || undefined })} />
                   <DateTimeField size={Size.Sm} label="Окончание" value={config.endsAt} onChange={endsAt => patch({ endsAt: endsAt || undefined })} />
-                  <CheckBox label="Важная задача" checked={!!config.important} onChange={event => patch({ important: event.target.checked })} />
-                  <CheckBox label="Разрешить изменение крайнего срока" checked={!!config.allowDeadlineChange} onChange={event => patch({ allowDeadlineChange: event.target.checked })} />
-                  <CheckBox label="Ожидать завершения задачи" checked={!!config.waitForTask} onChange={event => patch({ waitForTask: event.target.checked })} />
+                  <TaskOptionCheckboxes flags={config} onChange={patch} />
                   <div className="lab-field-grid"><EditorNumber label="Плановые часы" min={0} value={Math.floor((config.plannedMinutes ?? 0) / 60)} onChange={hours => patch({ plannedMinutes: (hours ?? 0) * 60 + (config.plannedMinutes ?? 0) % 60 })} /><EditorNumber label="Минуты" min={0} max={59} value={(config.plannedMinutes ?? 0) % 60} onChange={minutes => patch({ plannedMinutes: Math.floor((config.plannedMinutes ?? 0) / 60) * 60 + (minutes ?? 0) })} /></div>
-                  <EditorInput label="Теги через запятую" value={(config.tags ?? []).join(',')} onChange={event => patch({ tags: event.target.value.split(',') })} />
+                  <TaskTagsField funnelId={funnelId} value={config.tags} onChange={tags => patch({ tags })} />
                 </TaskSecondarySettings>
               )}
             </section>
           )}
           {node.kind === 'automation' && (
             <AutomationProperties
+              funnelId={funnelId}
               config={config}
               stages={stages}
               fields={processFields}
@@ -425,14 +430,12 @@ export function NodeProperties({
               {config.finishMode === 'process' && <EditorChoice label="Целевой процесс" value={config.targetProcessId ?? ''} options={state.funnels.find(funnel => funnel.id === funnelId)?.automations?.filter(item => item.id !== process.id && item.published).map(item => ({ value: item.id, label: item.name })) ?? []} onChange={targetProcessId => patch({ targetProcessId })} />}
             </section>
           )}
-          {node.kind === 'parallel-split' && (
+          {showSplitSettings && (
             <section className="bp-stack bp-sidebar-section bp-rule-fields" aria-label="Параллельные ветки">
               <EditorChoice
                 label="Объединить ветки в блоке"
                 value={config.joinId ?? ''}
-                options={process.nodes
-                  .filter((item) => item.kind === 'parallel-join')
-                  .map((item) => ({ value: item.id, label: item.title }))}
+                options={joinOptions}
                 onChange={(joinId) => patch({ joinId })}
               />
             </section>

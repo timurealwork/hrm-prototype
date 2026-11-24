@@ -8,6 +8,8 @@ import { DEFAULT_ACCEPT, readFile, saveFile, validateUpload } from '@/lib/hrm/fi
 import { owners } from '@/app/proto/lidy/crud-lidov/data';
 import { HRM_USER } from '@/components/hrm/hrm-user';
 import { showNotification } from '@/components/hrm/show-notification';
+import { OptionsSelect } from './filter-select';
+import { visibleOptionLimit } from './option-popover-list';
 
 export function employeeOptions(state?: HrmState) {
   return [...new Set([HRM_USER.fullName, ...owners, ...Object.values(state?.leads ?? {}).map(lead => lead.owner)].filter(Boolean))].map(value => ({ value, label: value }));
@@ -88,14 +90,20 @@ export function FieldValueEditor({ definition: def, value, onChange, disabled = 
   const frame = (node: ReactNode) => externalLabel ? <FieldWrapper className="bp-editor-field" size={size} label={caption} hint={error ? undefined : def.hint} hintError={error || undefined} error={!!error}>{node}</FieldWrapper> : node;
   const string = String(value ?? '');
   if (def.type === 'boolean') return frame(<Select {...props} value={value === true ? 'true' : value === false ? 'false' : null} options={[{ value: 'true', label: 'Да' }, { value: 'false', label: 'Нет' }]} clearable placeholder="Не выбрано" onValueChange={next => onChange(next === null ? null : next === 'true')} />);
-  if (def.type === 'enum' || def.type === 'choice') return frame(def.multiple ? <MultiSelect {...props} value={Array.isArray(value) ? value : []} options={fieldOptions(def)} clearable onValueChange={next => onChange(next)} /> : <Select {...props} value={present(value) ? string : null} options={fieldOptions(def)} clearable placeholder="Не выбрано" onValueChange={onChange} />);
+  if (def.type === 'enum' || def.type === 'choice') {
+    const options = fieldOptions(def);
+    return frame(def.multiple ? <MultiSelect {...props} value={Array.isArray(value) ? value : []} options={options}
+      search={options.length > visibleOptionLimit} maxHeight={visibleOptionLimit * 36} contentClassName="lab-option-surface"
+      renderItem={option => <span className="block truncate">{option.label}</span>} clearable onValueChange={onChange} />
+      : <OptionsSelect {...props} value={present(value) ? string : null} options={options} clearable placeholder="Не выбрано" onValueChange={onChange} />);
+  }
   if (def.type === 'number') return frame(<InputNumber {...props} value={typeof value === 'number' ? value : undefined} min={def.settings?.min} max={def.settings?.max} step={def.settings?.integer ? 1 : 10 ** -(def.settings?.precision ?? 2)} onChange={next => onChange(next ?? null)} clearable />);
   if (def.type === 'money') { const money = value as MoneyValue | null; return frame(<div className="lab-field-grid"><InputNumber {...props} value={money?.amount} step={10 ** -(def.settings?.precision ?? 2)} onChange={amount => onChange(amount === undefined ? null : { amount, currency: money?.currency ?? def.settings?.currency ?? 'RUB' })} /><Select size={size} label={externalLabel ? undefined : 'Валюта'} aria-label="Валюта" disabled={disabled} value={money?.currency ?? def.settings?.currency ?? 'RUB'} options={['RUB', 'USD', 'EUR', 'CNY'].map(currency => ({ value: currency, label: currency }))} onValueChange={currency => onChange(money ? { ...money, currency } : null)} /></div>); }
   if (def.type === 'date') return frame(<DatePicker {...props} format="yyyy-MM-dd" value={string} onChangeDate={date => onChange(date ? calendarDay(date) : null)} onClear={() => onChange(null)} />);
   if (def.type === 'time') return frame(<TimeField size={size} label={externalLabel ? 'Время' : caption} value={string} disabled={disabled} onChange={next => onChange(next || null)} />);
   if (def.type === 'datetime') return <DateTimeField size={size} label={caption} value={string} disabled={disabled} onChange={next => onChange(next || null)} />;
-  if (def.type === 'employee') return frame(<Select {...props} value={string || null} options={employeeOptions(state)} clearable onValueChange={onChange} />);
-  if (def.type === 'entity') return frame(<Select {...props} value={value == null ? null : String(value)} options={Object.values(state?.candidates ?? {}).filter(candidate => !candidate.mergedInto).map(candidate => ({ value: String(candidate.id), label: String(candidate.values['system:name']?.value ?? 'Кандидат') + ` · ${candidate.id}` }))} clearable onValueChange={next => onChange(next == null ? null : Number(next))} />);
+  if (def.type === 'employee') return frame(<OptionsSelect {...props} value={string || null} options={employeeOptions(state)} clearable onValueChange={onChange} />);
+  if (def.type === 'entity') return frame(<OptionsSelect {...props} value={value == null ? null : String(value)} options={Object.values(state?.candidates ?? {}).filter(candidate => !candidate.mergedInto).map(candidate => ({ value: String(candidate.id), label: String(candidate.values['system:name']?.value ?? 'Кандидат') + ` · ${candidate.id}` }))} clearable onValueChange={next => onChange(next == null ? null : Number(next))} />);
   if (def.type === 'masked' && def.mask) return frame(<Input {...props} inputMode="numeric" placeholder={def.mask.replaceAll('X', '_')} value={string}
     onChange={event => onChange(maskedNumber(event.target.value, def.mask!))} />);
   if (def.type === 'repeat') {
@@ -103,7 +111,7 @@ export function FieldValueEditor({ definition: def, value, onChange, disabled = 
     return frame(<div className="lab-stack">
       {!externalLabel && <Text weight="bold">{caption}</Text>}
       {entries.map((item, index) => <div className="lab-actions" key={item.id}>
-        <Select size={size} label={`Документ об образовании ${index + 1}`} value={item.kind || null}
+        <OptionsSelect size={size} label={`Документ об образовании ${index + 1}`} value={item.kind || null}
           disabled={disabled} options={fieldOptions(def)} onValueChange={kind => onChange(entries.map(entry => entry.id === item.id ? { ...entry, kind: kind ?? '' } : entry))} />
         {!disabled && <Button size={Size.Xs} type={Type.Flat} color={Color.Danger}
           onClick={() => onChange(entries.filter(entry => entry.id !== item.id))}>Удалить</Button>}

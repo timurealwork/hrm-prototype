@@ -221,8 +221,16 @@
 .alabuga-lab :is(.lab-filter-tags-line, .lab-filter-tags-measure) { display: flex; align-items: center; gap: var(--generic-spacing-2); white-space: nowrap; }
 .alabuga-lab :is(.lab-filter-tags-line, .lab-filter-tags-measure) > * { flex-shrink: 0; }
 .alabuga-lab .lab-filter-tags-measure { position: absolute; inset-block-start: 0; inline-size: max-content; visibility: hidden; pointer-events: none; }
-.alabuga-lab .lab-filter-options { padding: 0; }
-.alabuga-lab .lab-filter-options-list { padding: var(--generic-spacing-2); }
+.alabuga-lab .lab-option-surface {
+  display: flex;
+  flex-direction: column;
+  max-block-size: var(--radix-popover-content-available-height, calc(100dvh - var(--generic-spacing-14) * 2));
+  overflow: hidden;
+}
+.alabuga-lab .lab-option-list { display: flex; flex-direction: column; min-block-size: 0; }
+.alabuga-lab .lab-option-scroll { overscroll-behavior: contain; }
+.alabuga-lab .lab-option-scroll > button { display: flex; inline-size: 100%; }
+.alabuga-lab .lab-option-empty { padding: var(--generic-spacing-5); }
 .alabuga-lab .lab-select-popover { width: var(--radix-popover-trigger-width); max-width: var(--radix-popover-content-available-width); }
 .alabuga-lab .lab-select-popover[data-width="condition"] { width: calc(var(--generic-spacing-20) * 3 + var(--generic-spacing-17)); }
 .alabuga-lab .lab-filter-badge { position: absolute; top: 6px; right: 6px; pointer-events: none; }
@@ -366,7 +374,6 @@
 .alabuga-lab .lab-leads-table tbody * { font-weight: var(--typography-body-b2-font-weight-regular); }
 .alabuga-lab .lab-responsible-field { display: flex; flex-direction: column; gap: var(--generic-spacing-1); min-width: 0; }
 .alabuga-lab .lab-responsible-popover { inline-size: calc(var(--generic-spacing-20) * 5); max-inline-size: calc(100vw - var(--generic-spacing-7) * 2); }
-.alabuga-lab .lab-responsible-options { max-block-size: calc(var(--generic-spacing-20) * 4); overflow-y: auto; overscroll-behavior: contain; }
 @media (max-width: 700px) {
   .alabuga-lab .lab-bulk-popover > div { flex-direction: column; align-items: start; }
   .alabuga-lab .lab-bulk-controls { grid-template-columns: minmax(0, calc(var(--generic-spacing-20) * 2.5)); }

@@ -1,7 +1,9 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Button, Color, Counter, CounterVariant, ListItem, Popover, Select, SelectTrigger, SelectValue, Size, Tag, Text, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Button, Color, Counter, CounterVariant, ListItem, Popover, Select, SelectTrigger, SelectValue, Size, Tag, Type } from '@games-alabuga/ui-kit-dev-redesign';
+
+import { OptionPopoverList } from './option-popover-list';
 
 function SelectedTags({ values, optionLabel }: { values: string[]; optionLabel: (value: string) => string }) {
   const container = useRef<HTMLSpanElement>(null);
@@ -48,21 +50,9 @@ export function FilterMultiSelect({ label, values, options, error, hintError, on
   label: string; values: string[]; options: string[]; error?: boolean; hintError?: string; onChange: (values: string[]) => void; renderOption?: (value: string) => ReactNode; optionLabel?: (value: string) => string; size?: Size; placeholder?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const list = useRef<HTMLDivElement>(null);
-  const normalized = query.trim().toLocaleLowerCase('ru-RU').replace(/ё/g, 'е');
-  const matches = options.filter(option => optionLabel(option).toLocaleLowerCase('ru-RU').replace(/ё/g, 'е').includes(normalized));
   const toggle = (value: string) => onChange(values.includes(value) ? values.filter(item => item !== value) : [...values, value]);
-  function move(event: KeyboardEvent) {
-    const buttons = Array.from(list.current?.querySelectorAll<HTMLButtonElement>('button') ?? []);
-    const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
-      : event.key === 'ArrowDown' ? (current + 1) % buttons.length : event.key === 'ArrowUp' ? (current - 1 + buttons.length) % buttons.length : null;
-    if (next === null || !buttons.length) return;
-    event.preventDefault(); buttons[next]?.focus();
-  }
   return <Select label={placeholder ? undefined : label} size={size} error={error} hintError={hintError} value={values.length ? '__selected' : null}
-    clearable={false} open={open} onOpenChange={next => { setOpen(next); setQuery(''); }}>
+    clearable={false} open={open} onOpenChange={setOpen}>
     <SelectTrigger size={size} error={error} isFilled={!!values.length}>
       {placeholder && <span className="sr-only">{label} </span>}
       <SelectValue placeholder={placeholder ?? 'Выберите значения'} isFilled={!!values.length}>
@@ -70,19 +60,10 @@ export function FilterMultiSelect({ label, values, options, error, hintError, on
       </SelectValue>
     </SelectTrigger>
     <Popover.Content align="start" sideOffset={4} matchTriggerWidth className="lab-select-popover" aria-label={`Выбор — ${label.toLocaleLowerCase('ru-RU')}`}>
-      <Popover.Surface search={{ value: query, onValueChange: setQuery, onClear: () => setQuery(''), placeholder: 'Поиск',
-        'aria-label': `Поиск — ${label.toLocaleLowerCase('ru-RU')}`, autoFocus: true,
-        onKeyDown: event => {
-          if (event.key === 'ArrowDown') { event.preventDefault(); list.current?.querySelector('button')?.focus(); }
-          if (event.key === 'Enter' && matches.length === 1) { event.preventDefault(); toggle(matches[0]); }
-        } }}>
-        <div ref={list} onKeyDown={move}>
-          {matches.length ? <Popover.ScrollArea maxHeight={240}>
-            {matches.map(option => <ListItem key={option} size={Size.Xs} checkbox selected={values.includes(option)} onClick={() => toggle(option)}>{renderOption?.(option) ?? optionLabel(option)}</ListItem>)}
-          </Popover.ScrollArea> : <Text role="status">{options.length ? 'Ничего не найдено' : 'Нет доступных вариантов'}</Text>}
-        </div>
-        <Button size={Size.Sm} type={Type.Flat} color={Color.Secondary} disabled={!values.length} onClick={() => onChange([])}>Сбросить все</Button>
-      </Popover.Surface>
+      <OptionPopoverList options={options} optionLabel={optionLabel} searchLabel={`Поиск — ${label.toLocaleLowerCase('ru-RU')}`}
+        renderOption={option => <ListItem key={option} size={Size.Xs} wrapText={false} aria-label={optionLabel(option)} checkbox
+          selected={values.includes(option)} onClick={() => toggle(option)}>{renderOption?.(option) ?? optionLabel(option)}</ListItem>}
+        footer={<Button size={Size.Sm} type={Type.Flat} color={Color.Secondary} disabled={!values.length} onClick={() => onChange([])}>Сбросить все</Button>} />
     </Popover.Content>
   </Select>;
 }

@@ -1,5 +1,5 @@
 import { definitionForLabel, idForKey } from './field-registry.ts';
-import type { CardFieldGroup, FunnelConfig, HrmState } from './model.ts';
+import type { CardFieldGroup, FieldBinding, FunnelConfig, HrmState } from './model.ts';
 import type { TemplateState } from '../../app/proto/kartochka-kandidata/vybor-protsessov-1s/data.ts';
 import type { CardField } from '../../app/proto/kartochka-kandidata/crud-kartochki-kandidata/hr/data.ts';
 export function normalizeTemplates(s: HrmState) {
@@ -51,10 +51,26 @@ export function candidateTemplateGroups(state: HrmState, funnel: FunnelConfig): 
   }));
 }
 
-export function funnelFieldBindings(state: HrmState, funnel: FunnelConfig) {
-  const explicit = new Set(funnel.bindings.map(binding => binding.fieldId));
-  const defaults = candidateTemplateGroups(state, funnel).flatMap(group => group.fieldIds
-    .filter(fieldId => !explicit.has(fieldId))
-    .map(fieldId => ({ fieldId, fromStageId: '', required: false, enabled: true })));
-  return [...funnel.bindings, ...defaults];
+export function funnelFieldBindings(state: HrmState, funnel: FunnelConfig, includeTemplate = true): FieldBinding[] {
+  const bindings = [...funnel.bindings];
+  const explicit = new Set(bindings.map(binding => binding.fieldId));
+  if (includeTemplate) for (const { fieldIds } of candidateTemplateGroups(state, funnel)) {
+    for (const fieldId of fieldIds) if (!explicit.has(fieldId)) {
+      bindings.push({ fieldId, fromStageId: '', required: false, enabled: true });
+      explicit.add(fieldId);
+    }
+  }
+  for (const def of Object.values(state.definitions)) {
+    if (def.source === 'custom' && def.scope === 'candidate' && !def.retired && !explicit.has(def.id)) {
+      bindings.push({ fieldId: def.id, fromStageId: funnel.startStageId, required: !!def.required, enabled: true });
+    }
+  }
+  return bindings;
+}
+
+export function funnelConfiguredFields(state: HrmState, funnel: FunnelConfig) {
+  return funnelFieldBindings(state, funnel).flatMap(binding => {
+    const definition = state.definitions[binding.fieldId];
+    return binding.enabled && definition && !definition.retired ? [{ binding, definition }] : [];
+  });
 }

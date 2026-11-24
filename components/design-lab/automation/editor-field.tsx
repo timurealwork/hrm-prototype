@@ -1,8 +1,8 @@
 'use client';
 import type { ComponentProps } from 'react';
-import { Input, InputNumber, Select, Size, TextArea } from '@games-alabuga/ui-kit-dev-redesign';
+import { Input, InputNumber, Size, TextArea } from '@games-alabuga/ui-kit-dev-redesign';
 import { fields as catalogFields, type ProcessField } from '@/lib/automation/model';
-import { FilterSelect } from '../filter-select';
+import { FilterSelect, OptionsSelect } from '../filter-select';
 
 const catalogLabels = new Map(catalogFields.map((field) => [field.value, field.label]));
 
@@ -98,7 +98,7 @@ export function EditorSelect({
   clearable?: boolean;
 }) {
   return (
-    <Select
+    <OptionsSelect
       label={label}
       size={size}
       options={options}

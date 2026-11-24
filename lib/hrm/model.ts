@@ -20,7 +20,7 @@ export type ProcessNode = { id: string; kind: 'stage'; stageId: string; x: numbe
 export type ProcessEdge = { id: string; source: string; target: string; title: string; lowerLane?: number };
 export type FunnelTunnel = { id: string; sourceFunnelId?: string; sourceStageId: string; targetFunnelId: string; targetStageId: string };
 export type ProcessGraph = { nodes: ProcessNode[]; edges: ProcessEdge[]; viewport: { x: number; y: number; zoom: number }; tunnels?: FunnelTunnel[] };
-export type FieldBinding = { fieldId: string; fromStageId: string; required: boolean; enabled: boolean; hrOnly?: boolean };
+export type FieldBinding = { fieldId: string; fromStageId: string; required: boolean; requiredFromStageId?: string; enabled: boolean; hrOnly?: boolean };
 export type FunnelConfig = {
   id: string; title: string; description?: string; programId: string; templateId: string;
   createdAt?: string; updatedAt?: string; draft?: boolean; archived?: boolean; kind?: 'employment';
