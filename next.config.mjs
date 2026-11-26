@@ -1,7 +1,7 @@
 import nextConstants from 'next/constants.js';
 
 export default phase => ({
-  distDir: [nextConstants.PHASE_PRODUCTION_BUILD, nextConstants.PHASE_PRODUCTION_SERVER].includes(phase)
+  distDir: process.env.VERCEL ? '.next' : [nextConstants.PHASE_PRODUCTION_BUILD, nextConstants.PHASE_PRODUCTION_SERVER].includes(phase)
     ? '.next/production'
     : process.env.HRM_MANAGED_SERVER === '1' ? '.next/managed' : '.next/dev-server',
   devIndicators: false,
