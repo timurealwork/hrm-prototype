@@ -1,6 +1,6 @@
 import { HrmPrototypeProvider } from '@/components/hrm/hrm-prototype-provider';
 import { ProtoUiKitProvider } from '@/components/hrm/proto-ui-kit-provider';
-import type { ReactNode } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import { Geist, Roboto_Flex } from 'next/font/google';
 import { ProtoShell } from '@/components/develop/proto-shell';
 import './proto-theme.css';
@@ -23,7 +23,7 @@ export default function ProtoLayout({ children }: { children: ReactNode }) {
       <style>{`.hrm{--font-hrm-sans:${hrmSans.style.fontFamily};--font-hrm-ds:${hrmDs.style.fontFamily}}`}</style>
       <ProtoUiKitProvider>
         <HrmPrototypeProvider>
-          <ProtoShell>{children}</ProtoShell>
+          <ProtoShell><Suspense>{children}</Suspense></ProtoShell>
         </HrmPrototypeProvider>
       </ProtoUiKitProvider>
     </div>

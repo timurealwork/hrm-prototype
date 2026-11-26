@@ -1,14 +1,15 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ChevronDown, ClipboardList, FilePlus2, Maximize2, Minus, Plus, UserRound, X } from 'lucide-react';
 import {
   Button, Card, CheckBox, Color, IconButton, Input, InputFiles, InputNumber, ListItem, Modal, ProgressBar, SearchAutocomplete,
   Segmented, Select, Size, Switcher, TextArea, TextColor, Type,
 } from '@games-alabuga/ui-kit-dev-redesign';
 
-import { LAB_PROFILE } from '@/components/design-lab/navigation';
+import { LAB_PROFILE, requestHref, vacancyHref } from '@/components/design-lab/navigation';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { demoVacancyFunnels, dropRetiredDemoVacancy } from '@/lib/requests/vacancy-links';
 import { isProfileLinked, useLinkedProfiles } from '@/lib/hrm/linked-profile';
@@ -471,21 +472,20 @@ function RequestDetails({ request }: { request: Submission }) {
 }
 
 export function RequestsScreen() {
-  const pathname = usePathname();
+  const pathname = usePathname().replace(/(.)\/$/, '$1');
+  const searchParams = useSearchParams();
   const router = useRouter();
   const templatesOpen = pathname === '/message-templates' || pathname === '/vacancies/templates';
   const vacanciesOpen = pathname.startsWith('/vacancies');
-  const vacancyPath = pathname.startsWith('/vacancies/') ? decodeURIComponent(pathname.slice('/vacancies/'.length).split('/')[0] ?? '') : '';
+  const vacancyPath = pathname === '/vacancies' ? searchParams.get('id') ?? '' : '';
   const vacancyId = templatesOpen ? 'templates' : vacancyPath;
   const view: RequestView = pathname.startsWith('/requests/list') ? 'list' : 'structure';
-  const listRequestId = pathname.startsWith('/requests/list/')
-    ? decodeURIComponent(pathname.slice('/requests/list/'.length).split('/')[0] ?? '') || null
-    : null;
+  const listRequestId = pathname === '/requests/list' ? searchParams.get('id') || null : null;
   function setView(next: RequestView) {
     router.push(next === 'list' ? '/requests/list' : '/requests');
   }
   function setListRequestId(id: string | null) {
-    router.push(id ? `/requests/list/${encodeURIComponent(id)}` : '/requests/list');
+    router.push(id ? requestHref(id) : '/requests/list');
   }
   const [unit, setUnit] = useState(demoStaff[0]);
   useEffect(() => {
@@ -1006,8 +1006,8 @@ export function RequestsScreen() {
       setBriefOpen(false);
       setSubmissions(next);
       setVacancyContext(null);
-      if (fromVacancies) router.push('/vacancies/' + submission.id);
-      else if (view === 'list' && kind === 'vacancy') router.push('/requests/list/' + submission.id);
+      if (fromVacancies) router.push(vacancyHref(submission.id));
+      else if (view === 'list' && kind === 'vacancy') router.push(requestHref(submission.id));
       setEditingVacancy(false);
       setSaveError('');
       revealInspector();
@@ -1190,9 +1190,9 @@ export function RequestsScreen() {
                     )}
 
                   </div>
-                  {activeRequest?.kind === 'vacancy' && <footer className="inspector-footer"><Button asChild type={Type.Fill} color={Color.Brand} size={Size.Sm} className="w-full"><a href={'/vacancies/' + activeRequest.id}>Открыть вакансию</a></Button></footer>}
+                  {activeRequest?.kind === 'vacancy' && <footer className="inspector-footer"><Button asChild type={Type.Fill} color={Color.Brand} size={Size.Sm} className="w-full"><Link href={vacancyHref(activeRequest.id)}>Открыть вакансию</Link></Button></footer>}
                   {!canCreateVacancy && priorRequest && <footer className="inspector-footer">{reviewButton}
-                    {slotRecord?.kind === 'vacancy' && <Button asChild type={Type.Fill} color={Color.Brand} size={Size.Sm} className="w-full"><a href={'/vacancies/' + slotRecord.id}>Открыть вакансию</a></Button>}
+                    {slotRecord?.kind === 'vacancy' && <Button asChild type={Type.Fill} color={Color.Brand} size={Size.Sm} className="w-full"><Link href={vacancyHref(slotRecord.id)}>Открыть вакансию</Link></Button>}
                     {recruitmentStatus(priorRequest) === 'Требования запрошены' && <Button type={Type.Flat} color={Color.Secondary} size={Size.Sm} className="w-full" onClick={requestRequirements}>Дослать запрос</Button>}</footer>}
                   {canCreateVacancy && (
                     <footer className="inspector-footer">
@@ -1356,7 +1356,7 @@ export function RequestsScreen() {
               disabled: !linkedProfiles[platform.id],
             }))}
             onValueChange={value => setPlacementChannel(typeof value === 'string' ? value : '')} />
-          {!(linkedProfiles.hh || linkedProfiles.avito) && <p>Для размещения привяжите профиль в <a href="/profile">настройках профиля</a>.</p>}
+          {!(linkedProfiles.hh || linkedProfiles.avito) && <p>Для размещения привяжите профиль в <Link href={LAB_PROFILE}>настройках профиля</Link>.</p>}
           <Input label="Города размещения" size={Size.Sm} clearable={false} value={placementCities ?? parameters.city ?? ''}
             placeholder="Елабуга, Набережные Челны" onChange={event => setPlacementCities(event.target.value)} />
         </section>}

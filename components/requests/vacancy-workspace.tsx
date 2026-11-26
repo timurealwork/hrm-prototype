@@ -10,7 +10,8 @@ import { parseResume } from '@/lib/requests/parse-resume';
 import { extraResponses, demoStages } from '@/lib/requests/demo-responses';
 import { cities, examplePlacements, placementExternalLink, publicationPlatforms, readSavedPlacements } from '@/lib/requests/placements';
 import { defaultMessageTemplates, messageTemplatesKey, readMessageTemplates, type MessageTemplate } from '@/lib/requests/message-templates';
-import { LAB_LEADS } from '@/components/design-lab/navigation';
+import Link from 'next/link';
+import { LAB_LEADS, LAB_PROFILE, LAB_VACANCIES, vacancyHref } from '@/components/design-lab/navigation';
 
 import { isProfileLinked, useLinkedProfiles } from '@/lib/hrm/linked-profile';
 
@@ -359,7 +360,7 @@ export function VacancyWorkspace({ vacancies, vacancyId, description, requests, 
   </div>;
 
   return <div className="vac-work">
-    {vacancy && <Button asChild className="vac-back" type={Type.Flat} color={Color.Secondary} size={Size.Sm}><a href="/vacancies"><ArrowLeft size={15} /> Все вакансии</a></Button>}
+    {vacancy && <Button asChild className="vac-back" type={Type.Flat} color={Color.Secondary} size={Size.Sm}><Link href={LAB_VACANCIES}><ArrowLeft size={15} /> Все вакансии</Link></Button>}
     <header className="vac-list-heading">
       <div>
         <h1>{vacancy?.request.position ?? 'Вакансии'}</h1>
@@ -381,14 +382,14 @@ export function VacancyWorkspace({ vacancies, vacancyId, description, requests, 
     {!vacancy ? (vacancies.length > 0 && <div className="vac-list"><div className="vac-list-labels"><span>Вакансия</span><span>Размещения</span><span>Отклики</span><span/></div>{vacancies.map(item => {
       const ads = [...examplePlacements.filter(ad => ad.vacancyId === item.id), ...readSavedPlacements(item.id)];
       const count = responses.filter(person => ads.some(ad => ad.id === person.placementId)).length;
-      return <a key={item.id} href={'/vacancies/' + item.id}>
+      return <Link key={item.id} href={vacancyHref(item.id)}>
         <div className="vac-row-title"><span className="vac-row-icon"><Briefcase size={17}/></span><div>
           <strong>{item.request.position}</strong><small>{item.request.team} · {new Date(item.createdAt).toLocaleDateString('ru-RU')}</small>
         </div></div>
         <span className="vac-row-count" aria-label={`Размещения: ${ads.length}`}>{ads.length}<small>Размещения</small></span>
         <span className="vac-row-count" aria-label={`Отклики: ${count}`}>{count}<small>Отклики</small></span>
         <ChevronRight size={16} aria-hidden="true"/>
-      </a>;
+      </Link>;
     })}</div>) : <>
       <TabsOverflow size="sm" value={tab} onValueChange={setTab} items={[
         { value: 'Заявка', label: 'Заявка' },
@@ -447,7 +448,7 @@ export function VacancyWorkspace({ vacancies, vacancyId, description, requests, 
               disabled: !linked[platform.id],
             }))}
             onValueChange={value => { if (typeof value === 'string') setChannel(value); }} />
-          {!hasLinkedProfile && <p>Для размещения привяжите профиль в <a href="/profile">настройках профиля</a>.</p>}
+          {!hasLinkedProfile && <p>Для размещения привяжите профиль в <Link href={LAB_PROFILE}>настройках профиля</Link>.</p>}
           <Input label="Города размещения" required size={Size.Sm} clearable={false} value={publicationCities} placeholder="Елабуга, Набережные Челны" onChange={event => setPublicationCities(event.target.value)} />
           <div className="lab-create-actions">
             <Button type={Type.Flat} color={Color.Secondary} size={Size.Sm} onClick={() => { setPublishing(false); setError(''); }}>Отмена</Button>

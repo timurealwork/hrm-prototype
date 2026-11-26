@@ -7,7 +7,7 @@
 
 import { type Dispatch, type ReactNode, type SetStateAction, useEffect, useState } from 'react';
 import Image from 'next/image';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { OptionsSelect } from '@/components/design-lab/filter-select';
 import { LAB_AUTOMATIONS, LAB_FUNNELS, LAB_LEADS, LAB_MESSAGE_TEMPLATES, LAB_PROFILE, LAB_REQUESTS, LAB_VACANCIES, isBuilderRoute } from '@/components/design-lab/navigation';
 import {
@@ -184,8 +184,9 @@ export function AppShellKit({
   const pathname = usePathname();
   const builder = isBuilderRoute(pathname);
   const { state } = useHrm();
-  const insideId = builder && pathname.match(/\/([^/]+)\/editor\/?$/)?.[1];
-  const insideFunnel = insideId ? funnelCatalog(state).find(funnel => funnel.id === decodeURIComponent(insideId)) : undefined;
+  const searchParams = useSearchParams();
+  const insideId = builder && searchParams.get('funnel');
+  const insideFunnel = insideId ? funnelCatalog(state).find(funnel => funnel.id === insideId) : undefined;
   const [insideBack, setInsideBack] = useState<(() => void) | null>(null);
   const navigation = [
     { id: LAB_LEADS, icon: UsersIcon, label: 'Лиды' },
@@ -199,7 +200,7 @@ export function AppShellKit({
     : pathname.startsWith(LAB_MESSAGE_TEMPLATES) ? LAB_MESSAGE_TEMPLATES
     : pathname.startsWith(LAB_VACANCIES) ? LAB_VACANCIES
     : pathname.startsWith(LAB_REQUESTS) ? LAB_REQUESTS
-    : pathname.startsWith(LAB_AUTOMATIONS) || pathname.endsWith('/automations') || pathname.startsWith(LAB_FUNNELS) || pathname.startsWith('/proto/voronki/') ? LAB_FUNNELS
+    : pathname.startsWith(LAB_AUTOMATIONS) || pathname.startsWith(LAB_FUNNELS) || pathname.startsWith('/proto/voronki/') ? LAB_FUNNELS
     : LAB_LEADS;
   const staffSection = pathname.startsWith(LAB_REQUESTS) || pathname.startsWith(LAB_VACANCIES) || pathname.startsWith(LAB_MESSAGE_TEMPLATES);
   const accountMenuProps = useHrmAccountMenuProps();
