@@ -2,7 +2,9 @@
 import { showNotification } from '@/components/hrm/show-notification';
 import { undoableTransaction, type UndoAction } from './undo-action';
 import { useRef, useState } from 'react';
+import { FileUp } from 'lucide-react';
 import { Button, CheckBox, Color, Input, InputPhone, Modal, Size, Text, TextColor, Type } from '@games-alabuga/ui-kit-dev-redesign';
+import { parseResume, resumeAccept } from '@/lib/requests/parse-resume';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { emptyDraft } from '@/lib/hrm/drafts';
 import { normalizeEmail, normalizePhone, normalizeTelegram } from '@/lib/hrm/contacts';
@@ -41,6 +43,11 @@ export function CreateLead({ funnelId, onClose, onCreated, onOpen }: { funnelId:
   const [separate, setSeparate] = useState(false);
   const [contactsChecked, setContactsChecked] = useState(false);
   const draftWriteError = useRef('');
+  const resumeInput = useRef<HTMLInputElement>(null);
+  const resumeRead = useRef(0);
+  const [resumeLoading, setResumeLoading] = useState(false);
+  const [resumeFile, setResumeFile] = useState('');
+  const [resumeError, setResumeError] = useState('');
   const contactsMissing = contactsChecked && !hasContact(draft);
   const contactHint = 'Укажите телефон, Telegram или email.';
   const issue = contactsChecked && !contactsMissing ? draftValidationIssue(draft) : null;
@@ -67,6 +74,33 @@ export function CreateLead({ funnelId, onClose, onCreated, onOpen }: { funnelId:
         draftWriteError.current = message;
         showNotification(message, 'error');
       }
+    }
+  }
+  async function importResume(file: File) {
+    const read = ++resumeRead.current;
+    setResumeLoading(true);
+    setResumeError('');
+    setResumeFile('');
+    try {
+      const resume = await parseResume(file);
+      if (read !== resumeRead.current) return;
+      const phone = normalizePhone(resume.phone);
+      const found = [resume.name, phone, resume.telegram, resume.email].filter(Boolean);
+      if (!found.length) throw new Error('В резюме не нашлись ФИО и контакты. Заполните поля вручную.');
+      if (resume.name) {
+        const [lastName = '', firstName = '', ...middleName] = resume.name.trim().split(/\s+/);
+        const parts = { lastName, firstName, middleName: middleName.join(' ') };
+        setNameParts(parts);
+        update('name', resume.name.trim(), parts);
+      }
+      if (phone) update('phone', '+' + phone);
+      if (resume.telegram) update('telegram', resume.telegram);
+      if (resume.email) update('email', resume.email);
+      setResumeFile(file.name);
+    } catch (cause) {
+      if (read === resumeRead.current) setResumeError(cause instanceof Error ? cause.message : 'Не удалось прочитать резюме.');
+    } finally {
+      if (read === resumeRead.current) setResumeLoading(false);
     }
   }
   function submit() {
@@ -110,6 +144,14 @@ export function CreateLead({ funnelId, onClose, onCreated, onOpen }: { funnelId:
         <Button type={Type.Flat} onClick={() => { setSelected(null); setCarry([]); setDiscard(false); }}>Назад к форме</Button>
       </> : <>
         <div className="lab-stack">
+          <input ref={resumeInput} type="file" accept={resumeAccept} hidden onChange={event => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (file) void importResume(file);
+          }} />
+          <Button size={Size.Sm} type={Type.Flat} color={Color.Secondary} iconLeft={FileUp} loading={resumeLoading} onClick={() => resumeInput.current?.click()}>Загрузить резюме</Button>
+          {resumeFile && !resumeLoading && <Text color={TextColor.Inverse}>{`Данные из «${resumeFile}» подставлены в форму. Проверьте их перед созданием.`}</Text>}
+          {resumeError && <Text color={TextColor.Danger} role="alert">{resumeError}</Text>}
           {([['lastName', 'Фамилия'], ['firstName', 'Имя'], ['middleName', 'Отчество']] as const).map(([key, label]) => <Input key={key} label={label} autoFocus={key === 'lastName'} value={nameParts[key]} maxLength={100}
             error={key === 'firstName' && !!hintFor('name')} hintError={key === 'firstName' ? hintFor('name') : undefined} onChange={e => {
             const next = { ...nameParts, [key]: e.target.value };

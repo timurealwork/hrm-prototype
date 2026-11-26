@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Заявка на подбор · Прототип HRM</title>
+<style>
+:root { color-scheme: light; font: 15px/1.5 system-ui, sans-serif; color: #1c2931; background: #f4f6f7; }
+* { box-sizing: border-box; } body { margin: 0; }
+button, input, textarea, select { font: inherit; } button { cursor: pointer; }
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid #176d62; outline-offset: 3px; }
+header { background: #172f32; color: white; } .bar, .layout { width: min(1180px, 100%); margin: auto; padding-inline: 24px; }
+.bar { min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.brand { font-size: 19px; font-weight: 750; } .brand span { margin-left: 12px; font-size: 14px; font-weight: 450; color: #bfd4d2; }
+.role { display: flex; gap: 8px; align-items: center; color: #ddeae8; font-size: 13px; }
+select { padding: 6px 10px; border: 1px solid #d4dddf; border-radius: 7px; color: #172f32; background: white; }
+.layout { display: grid; grid-template-columns: 204px minmax(0, 1fr); gap: 36px; padding-block: 32px 54px; }
+nav { display: grid; align-content: start; gap: 6px; } .nav-label { margin: 0 10px 4px; color: #58696f; font-size: 13px; }
+nav button { text-align: left; background: none; color: #35464d; border: 0; padding: 9px 12px; border-radius: 8px; } nav button[aria-current] { color: #10584f; background: #ddede9; font-weight: 700; }
+.breadcrumb { color: #54676e; font-size: 13px; margin: 0 0 9px; }
+h1 { font-size: clamp(25px, 4vw, 34px); line-height: 1.15; letter-spacing: -.025em; margin: 0; }
+h2 { margin: 0 0 13px; font-size: 17px; } h3 { margin: 0 0 5px; font-size: 14px; } p { margin: 0 0 10px; }
+.heading { display: flex; justify-content: space-between; align-items: start; gap: 12px; margin-bottom: 22px; }
+.panel { border: 1px solid #dbe3e4; background: white; padding: 22px; border-radius: 12px; margin-bottom: 14px; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } .full { grid-column: 1 / -1; }
+.field { display: grid; gap: 5px; font-weight: 650; font-size: 14px; align-content: start; }
+.field input, .field textarea { display: block; width: 100%; color: #1c2931; border: 1px solid #bacace; border-radius: 7px; padding: 9px 11px; font-weight: 400; min-height: 42px; }
+textarea { resize: vertical; } .hint { color: #58696f; font-size: 13px; font-weight: 400; }
+.actions { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; margin-top: 16px; }
+.button { border: 1px solid #bdcbce; border-radius: 8px; padding: 9px 13px; color: #26363c; background: white; font-weight: 650; }
+.primary { color: white; border-color: #14665c; background: #14665c; } .button:hover { filter: brightness(.95); }
+.tag { display: inline-block; white-space: nowrap; border-radius: 20px; padding: 4px 10px; font-size: 13px; font-weight: 680; color: #185e55; background: #e4f1ed; } .tag.attention { color: #783e15; background: #f9edda; }
+.list { list-style: none; margin: 0; padding: 0; } .list li + li { border-top: 1px solid #e1e8e8; }
+.row { width: 100%; padding: 12px 0; border: 0; background: transparent; text-align: left; display: flex; gap: 14px; justify-content: space-between; align-items: center; color: inherit; }
+.row strong { display: block; color: #145f55; } .row:hover strong { text-decoration: underline; }
+.notice { border-left: 3px solid #9b571e; background: #fff6e9; border-radius: 7px; padding: 14px; margin-bottom: 14px; white-space: pre-wrap; }
+.columns { display: grid; grid-template-columns: minmax(0, 2fr) minmax(205px, 1fr); gap: 14px; }
+dl { display: grid; gap: 13px; margin: 0; } dt { font-size: 13px; color: #53656c; } dd { margin: 2px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.road { padding-left: 20px; margin-block: 0; } .road li + li { margin-top: 12px; }
+a { color: #155e56; } .status { min-height: 20px; color: #155e56; margin: 8px 0; }
+@media (max-width: 800px) { .layout { display: block; padding-block: 18px; } nav { display: flex; flex-wrap: wrap; margin-bottom: 20px; } .nav-label { display: none; } }
+@media (max-width: 580px) { .bar, .layout { padding-inline: 14px; } .brand span { display: none; } .heading, .row { flex-wrap: wrap; } .grid, .columns { grid-template-columns: 1fr; } .panel { padding: 15px; } }
+</style>
+</head>
+<body>
+<header><div class="bar"><div class="brand">HRM <span>Прототип заявки</span></div><label class="role">Роль в прототипе <select id="role"><option value="manager">ЛПР · CORP</option><option value="hr">Курирующий HR · HRM</option></select></label></div></header>
+<div class="layout">
+<nav aria-label="Разделы"><p class="nav-label">Подбор</p><button type="button" id="nav-list" data-action="list">Мои заявки</button><button type="button" id="nav-form" data-action="new">Новая заявка</button><button type="button" id="nav-roadmap" data-action="roadmap">Порядок экранов</button></nav>
+<main id="screen"></main>
+</div>
+<script>
+const screen = document.querySelector('#screen');
+const role = document.querySelector('#role');
+const statuses = { draft: 'Черновик', sent: 'У HR на рассмотрении', changes: 'Нужно уточнение', vacancy: 'Создан черновик вакансии' };
+const fields = [
+  { key: 'title', label: 'Должность', required: true },
+  { key: 'team', label: 'Подразделение', required: true },
+  { key: 'count', label: 'Сколько человек нужно', required: true, type: 'number' },
+  { key: 'date', label: 'Желаемая дата выхода', type: 'date' },
+  { key: 'reason', label: 'Зачем нужен подбор', required: true, area: true },
+  { key: 'duties', label: 'Основные задачи', required: true, area: true },
+  { key: 'must', label: 'Обязательные требования', required: true, area: true },
+  { key: 'nice', label: 'Желательные требования', area: true },
+  { key: 'terms', label: 'Условия работы', area: true }
+];
+const sample = Object.freeze({ title: 'Бэкенд-разработчик', team: 'ССР · Команда разработки', count: '1', date: '', reason: 'Усилить команду для работы над внутренними сервисами.', duties: 'Разрабатывать API и поддерживать интеграции внутренних сервисов.', must: 'Опыт разработки на Python и работы с PostgreSQL.', nice: '', terms: '' });
+let requests = [{ id: 1, data: { ...sample }, status: 'sent', author: 'ЛПР', comment: '', history: ['ЛПР отправил заявку'] }];
+let nextId = 2;
+let current = { view: 'list' };
+const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+const isHR = () => role.value === 'hr';
+const button = (label, action, primary = false) => `<button type="button" class="button${primary ? ' primary' : ''}" data-action="${action}">${label}</button>`;
+const heading = (title, crumb, action = '') => `<p class="breadcrumb">${crumb}</p><div class="heading"><h1 tabindex="-1">${title}</h1>${action}</div>`;
+const tag = request => `<span class="tag${request.status === 'changes' ? ' attention' : ''}">${statuses[request.status]}</span>`;
+const requestLabel = request => esc(request.data.title || 'Заявка без названия');
+const requestNumber = request => `З-${String(request.id).padStart(3, '0')}`;
+function field({ key, label, type = 'text', required = false, area = false }, data) {
+  const value = esc(data[key]);
+  const control = area ? `<textarea name="${key}" rows="2" ${required ? 'required' : ''}>${value}</textarea>` : `<input name="${key}" type="${type}" value="${value}" ${required ? 'required' : ''} ${type === 'number' ? 'min="1" step="1"' : ''}>`;
+  return `<label class="field${area ? ' full' : ''}">${label}${required ? ' *' : ''}${control}</label>`;
+}
+function renderList() {
+  const title = isHR() ? 'Очередь заявок' : 'Мои заявки';
+  const visible = requests.filter(request => isHR() ? request.status !== 'draft' || request.author === 'HR' : request.author === 'ЛПР');
+  const rows = visible.map(request => `<li><button type="button" class="row" data-action="card" data-id="${request.id}"><span><strong>${requestLabel(request)}</strong><span class="hint">${requestNumber(request)} · ${esc(request.data.team || 'Подразделение не указано')}</span></span>${tag(request)}</button></li>`).join('');
+  return heading(title, isHR() ? 'HRM / Подбор' : 'CORP / Подбор', button('Новая заявка', 'new', true)) + `<section class="panel">${rows ? `<ul class="list">${rows}</ul>` : '<p>Заявок пока нет.</p>'}</section>`;
+}
+function renderForm(request) {
+  const data = request?.data ?? {};
+  const clarification = request?.status === 'changes' ? `<div class="notice"><h3>Комментарий HR</h3>${esc(request.comment)}</div>` : '';
+  const submit = request?.status === 'changes' ? 'Отправить повторно' : 'Отправить на рассмотрение';
+  return heading(request?.status === 'changes' ? 'Уточнить заявку' : 'Заявка на подбор', `${isHR() ? 'HRM' : 'CORP'} / Подбор`) + clarification + `<form id="request-form"><section class="panel"><h2>О подборе</h2><div class="grid">${fields.slice(0, 5).map(item => field(item, data)).join('')}</div></section><section class="panel"><h2>Техническое задание</h2><div class="grid">${fields.slice(5).map(item => field(item, data)).join('')}</div></section><p class="hint">* Обязательные поля для отправки</p><div class="actions"><button class="button primary" type="submit">${submit}</button>${request?.status !== 'changes' ? button('Сохранить черновик', 'save') : ''}${!request ? button('Заполнить примером', 'sample') : ''}${button('К списку заявок', 'list')}</div></form>`;
+}
+function renderCard(request) {
+  const data = request.data;
+  const details = fields.filter(item => data[item.key]).map(item => `<div><dt>${item.label}</dt><dd>${esc(item.key === 'date' ? data.date.split('-').reverse().join('.') : data[item.key])}</dd></div>`).join('');
+  const pending = request.status === 'sent' && isHR();
+  let actions = button('К списку заявок', 'list');
+  if (request.status === 'draft' || (request.status === 'changes' && (request.author === 'HR') === isHR())) actions = button('Редактировать заявку', 'edit', true) + actions;
+  if (pending) actions = button('Создать черновик вакансии', 'create-vacancy', true) + button('Запросить уточнение', 'clarify') + actions;
+  if (request.status === 'vacancy' && isHR()) actions = button('Открыть черновик вакансии', 'vacancy', true) + actions;
+  const clarification = request.comment ? `<div class="notice"><h3>${request.status === 'changes' ? 'Ожидается уточнение' : 'Предыдущее уточнение'}</h3>${esc(request.comment)}</div>` : '';
+  return heading(requestLabel(request), `${isHR() ? 'HRM' : 'CORP'} / Заявка ${requestNumber(request)}`, tag(request)) + clarification + `<div class="columns"><section class="panel"><h2>Техническое задание</h2><dl>${details}</dl></section><aside class="panel"><h2>Ход заявки</h2><dl><div><dt>Инициатор</dt><dd>${request.author}</dd></div><div><dt>Следующий шаг</dt><dd>${({draft:'Заполнить и отправить заявку',sent:'Курирующий HR проверяет ТЗ',changes:'Инициатор уточняет ТЗ',vacancy:'HR готовит вакансию'})[request.status]}</dd></div></dl><hr><ol class="road">${request.history.map(event => `<li>${event}</li>`).join('')}</ol></aside></div><div class="actions">${actions}</div>${current.clarifying ? '<form id="clarify-form" class="panel" style="margin-top:16px"><label class="field">Что нужно уточнить?<textarea name="comment" rows="3" required></textarea></label><div class="actions"><button type="submit" class="button primary">Вернуть на уточнение</button></div></form>' : ''}`;
+}
+function renderVacancy(request) {
+  return heading(requestLabel(request), `HRM / Вакансии / Черновик`) + `<section class="panel"><h2>Перенесено из заявки ${requestNumber(request)}</h2><dl>${fields.filter(item => request.data[item.key]).map(item => `<div><dt>${item.label}</dt><dd>${esc(request.data[item.key])}</dd></div>`).join('')}</dl></section>${button('Открыть исходную заявку', 'card')}`;
+}
+function renderRoadmap() {
+  return heading('Порядок экранов', 'Проектирование блока «Вакансии»') + `<section class="panel"><h2>Заявка на подбор</h2><ol class="road"><li><b>CORP · Новая заявка и мои заявки.</b> ЛПР описывает потребность, отправляет ТЗ и видит текущий шаг.</li><li><b>HRM · Очередь и карточка заявки.</b> HR проверяет ТЗ, запрашивает уточнение или создаёт черновик вакансии.</li><li><b>CORP · Карточка на уточнении.</b> ЛПР видит вопрос HR, исправляет ТЗ и отправляет его повторно.</li></ol></section><section class="panel"><h2>После заявки</h2><ol class="road" start="4"><li><b>Вакансии.</b> Список, создание, карточка и редактирование, смена статуса.</li><li><b>Публикации.</b> Выбор площадок и городов, запуск, статусы и ошибки по объявлениям.</li><li><b>Кандидаты.</b> Воронка по вакансии, карточка кандидата, решения ЛПР, переход к трудоустройству и сводка по набору.</li></ol></section><section class="panel"><h2>Что проверить перед детализацией</h2><ul><li>Когда требуется штатная позиция из 1С и можно ли начать подбор до привязки.</li><li>Кому направлять заявку по подразделению и нужен ли отдельный согласующий.</li><li>Что видит ЛПР в CORP после создания вакансии.</li><li>Для ПП — вход от HR, период и план найма с учётом ожидаемых выходов. Объём лидов рассчитывается на этапе привлечения.</li></ul><p class="hint">Маршрут, поля и статусы в прототипе предложены для проверки. Данные демонстрационные.</p><a href="https://www.figma.com/board/NE31gInz2Px2KtxT92JK2d/?node-id=2916-20052">Целевая модель заявки</a> · <a href="https://www.figma.com/board/NE31gInz2Px2KtxT92JK2d/?node-id=2805-3159">Процесс ССР</a> · <a href="https://www.figma.com/board/NE31gInz2Px2KtxT92JK2d/?node-id=2917-1683">Массовый набор ПП</a></section>`;
+}
+function show(view, id, clarifying = false) {
+  current = { view, id, clarifying };
+  const request = requests.find(item => item.id === id);
+  const render = { list: renderList, form: renderForm, card: renderCard, vacancy: renderVacancy, roadmap: renderRoadmap };
+  screen.innerHTML = render[view](request);
+  document.querySelector('#nav-list').textContent = isHR() ? 'Очередь заявок' : 'Мои заявки';
+  document.querySelectorAll('nav button').forEach(item => item.removeAttribute('aria-current'));
+  document.querySelector(`#nav-${['card', 'vacancy'].includes(view) ? 'list' : view}`).setAttribute('aria-current', 'page');
+  screen.querySelector('h1').focus();
+}
+function saveRequest(form, draft) {
+  const data = Object.fromEntries(Array.from(new FormData(form), ([key, value]) => [key, value.trim()]));
+  if (!draft) {
+    const missing = fields.find(item => item.required && !data[item.key]);
+    if (missing) {
+      const input = form.elements.namedItem(missing.key);
+      input.value = '';
+      input.reportValidity();
+      return;
+    }
+  }
+  let request = requests.find(item => item.id === current.id);
+  if (!request) {
+    request = { id: nextId++, author: isHR() ? 'HR' : 'ЛПР', comment: '', history: [] };
+    requests.push(request);
+  }
+  const resent = request.status === 'changes';
+  request.data = data;
+  request.status = draft ? 'draft' : 'sent';
+  request.history.push(draft ? 'Сохранён черновик' : resent ? 'Инициатор уточнил ТЗ и отправил заявку повторно' : `${request.author} отправил заявку`);
+  show('card', request.id);
+}
+role.addEventListener('change', () => show('list'));
+document.addEventListener('click', event => {
+  const control = event.target.closest('[data-action]');
+  if (!control) return;
+  const id = control.dataset.id ? Number(control.dataset.id) : current.id;
+  const request = requests.find(item => item.id === id);
+  switch (control.dataset.action) {
+    case 'list': show('list'); break;
+    case 'new': show('form'); break;
+    case 'roadmap': show('roadmap'); break;
+    case 'card': show('card', id); break;
+    case 'edit': show('form', id); break;
+    case 'save': saveRequest(document.querySelector('#request-form'), true); break;
+    case 'sample': Object.entries(sample).forEach(([key, value]) => { document.querySelector('#request-form').elements.namedItem(key).value = value; }); break;
+    case 'clarify': show('card', id, true); document.querySelector('[name="comment"]').focus(); break;
+    case 'create-vacancy': request.status = 'vacancy'; request.history.push('HR создал черновик вакансии'); show('card', id); break;
+    case 'vacancy': show('vacancy', id); break;
+  }
+});
+document.addEventListener('submit', event => {
+  event.preventDefault();
+  if (event.target.id === 'request-form') saveRequest(event.target, false);
+  if (event.target.id === 'clarify-form') {
+    const request = requests.find(item => item.id === current.id);
+    const input = event.target.elements.namedItem('comment');
+    const comment = input.value.trim();
+    if (!comment) { input.value = ''; input.reportValidity(); return; }
+    request.comment = comment;
+    request.status = 'changes';
+    request.history.push('HR вернул заявку на уточнение');
+    show('card', request.id);
+  }
+});
+show('form');
+</script>
+</body>
+</html>

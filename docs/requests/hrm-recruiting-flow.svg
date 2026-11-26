@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1480" height="770" viewBox="0 0 1480 770" role="img" aria-labelledby="title desc">
+<title id="title">HRM — от заявки до работы с кандидатом</title>
+<desc id="desc">Два раздела: заявки и вакансии. Вакансия создаётся на основе заявки. Внутри вакансии находятся размещения по городам и общий список кандидатов.</desc>
+<defs>
+  <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#526782"/></marker>
+</defs>
+<style>
+text{font-family:Arial,Helvetica,sans-serif;fill:#182945}
+.title{font-size:35px;font-weight:700}.subtitle{font-size:18px;fill:#4a5e78}
+.section{font-size:20px;font-weight:700}.node{font-size:16px;font-weight:700}.small{font-size:15px;fill:#4a5e78}
+.edge{fill:none;stroke:#526782;stroke-width:1.7;marker-end:url(#arrow);stroke-linejoin:round}
+</style>
+<rect width="1480" height="770" fill="#f8fafc"/>
+
+<text x="32" y="55" class="title" text-anchor="start">HRM — от заявки до работы с кандидатом</text>
+<text x="32" y="85" class="subtitle" text-anchor="start">Целевая схема для проектирования экранов</text>
+<rect x="32" y="137" width="374" height="544" rx="17" fill="#f0f4f8" stroke="#d3dde9"/>
+<rect x="426" y="137" width="1022" height="544" rx="17" fill="#f0f4f8" stroke="#d3dde9"/>
+<rect x="799" y="352" width="619" height="295" rx="14" fill="#eaf1fa" stroke="#a9bdd8"/>
+<text x="53" y="172" class="section" text-anchor="start">Заявки</text>
+<text x="450" y="172" class="section" text-anchor="start">Вакансии</text>
+<text x="823" y="385" class="section" text-anchor="start">Внутри карточки вакансии</text>
+<path d="M 160 241 H 187" class="edge"/>
+<path d="M 283 273 V 312" class="edge"/>
+<path d="M 193 369 H 122 V 448" class="edge"/>
+<path d="M 57 480 H 46 V 241 H 187" class="edge" stroke-dasharray="5 5"/>
+<path d="M 373 369 H 474" class="edge"/>
+<path d="M 664 369 H 706 V 269 H 748" class="edge"/>
+<path d="M 661 220 H 748" class="edge"/>
+<path d="M 535 252 V 291 H 371 V 273" class="edge" stroke-dasharray="5 5"/>
+<path d="M 831 300 V 333 H 899 V 411" class="edge"/>
+<path d="M 899 333 H 1148 V 411" class="edge"/>
+<path d="M 899 473 V 487 H 888 V 500" class="edge"/>
+<path d="M 899 487 H 1037 V 500" class="edge"/>
+<path d="M 1037 550 V 566 H 1148 V 473" class="edge"/>
+<path d="M 888 550 V 576 H 1163 V 473" class="edge"/>
+<path d="M 203 588 H 1200 V 473" class="edge"/>
+<path d="M 1236 442 H 1250" class="edge"/>
+<text x="148" y="354" class="small" text-anchor="start">Нет</text>
+<text x="421" y="355" class="small" text-anchor="middle">Да</text>
+<text x="447" y="282" class="small" text-anchor="start">Создать · выбрать заявку</text>
+<text x="1070" y="556" class="small" text-anchor="start">Отклики HH</text>
+<text x="219" y="615" class="small" text-anchor="start">HR добавляет кандидата в вакансию вручную</text>
+<rect x="53" y="209" width="107" height="64" rx="9" fill="#ffffff" stroke="#b3c0d2"/>
+<text x="106.5" y="246.0" class="node" text-anchor="middle">Список</text>
+<rect x="187" y="209" width="192" height="64" rx="9" fill="#e8f1ff" stroke="#88ace0"/>
+<text x="283.0" y="237.0" class="node" text-anchor="middle">Карточка заявки</text>
+<text x="283.0" y="258.0" class="small" text-anchor="middle">Кого и сколько нанять</text>
+<polygon points="283,312 373,369 283,426 193,369" fill="#ffffff" stroke="#b3c0d2"/>
+<text x="283" y="365" class="node" text-anchor="middle">Данных</text>
+<text x="283" y="385" class="node" text-anchor="middle">достаточно?</text>
+<rect x="57" y="448" width="130" height="64" rx="9" fill="#ffffff" stroke="#b3c0d2"/>
+<text x="122.0" y="485.0" class="node" text-anchor="middle">Уточнить</text>
+<rect x="474" y="337" width="190" height="64" rx="9" fill="#ffffff" stroke="#b3c0d2"/>
+<text x="569.0" y="365.0" class="node" text-anchor="middle">Создать вакансию</text>
+<text x="569.0" y="386.0" class="small" text-anchor="middle">По выбранной заявке</text>
+<rect x="450" y="189" width="211" height="63" rx="9" fill="#ffffff" stroke="#b3c0d2"/>
+<text x="555.5" y="225.5" class="node" text-anchor="middle">Список вакансий</text>
+<rect x="748" y="189" width="166" height="111" rx="9" fill="#e8f1ff" stroke="#88ace0"/>
+<text x="831.0" y="240.5" class="node" text-anchor="middle">Карточка вакансии</text>
+<text x="831.0" y="261.5" class="small" text-anchor="middle">Города и условия</text>
+<rect x="823" y="411" width="154" height="62" rx="9" fill="#ffffff" stroke="#b3c0d2"/>
+<text x="900.0" y="438.0" class="node" text-anchor="middle">Размещения</text>
+<text x="900.0" y="459.0" class="small" text-anchor="middle">Площадки и города</text>
+<rect x="823" y="500" width="130" height="50" rx="9" fill="#ffffff" stroke="#b3c0d2"/>
+<text x="888.0" y="530.0" class="node" text-anchor="middle">HH · Казань</text>
+<rect x="972" y="500" width="130" height="50" rx="9" fill="#ffffff" stroke="#b3c0d2"/>
+<text x="1037.0" y="530.0" class="node" text-anchor="middle">HH · Самара</text>
+<rect x="1060" y="411" width="176" height="62" rx="9" fill="#e8f1ff" stroke="#88ace0"/>
+<text x="1148.0" y="438.0" class="node" text-anchor="middle">Кандидаты</text>
+<text x="1148.0" y="459.0" class="small" text-anchor="middle">Общий список</text>
+<rect x="1250" y="411" width="148" height="62" rx="9" fill="#ffffff" stroke="#b3c0d2"/>
+<text x="1324.0" y="438.0" class="node" text-anchor="middle">Кандидат</text>
+<text x="1324.0" y="459.0" class="small" text-anchor="middle">Этап и история</text>
+<rect x="53" y="562" width="150" height="52" rx="9" fill="#ffffff" stroke="#b3c0d2"/>
+<text x="128.0" y="593.0" class="node" text-anchor="middle">Холодный поиск</text>
+<text x="32" y="727" class="subtitle" text-anchor="start">Одна вакансия HRM может объединять несколько объявлений HH. У каждого отклика сохраняются источник и город размещения.</text>
+</svg>

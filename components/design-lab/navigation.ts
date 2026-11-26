@@ -1,6 +1,10 @@
 export const LAB_LEADS = '/crud';
 export const LAB_FUNNELS = '/funnels';
 export const LAB_AUTOMATIONS = '/automation';
+export const LAB_REQUESTS = '/requests';
+export const LAB_VACANCIES = '/vacancies';
+export const LAB_MESSAGE_TEMPLATES = '/message-templates';
+export const LAB_PROFILE = '/profile';
 export const isBuilderRoute = (pathname: string) =>
   /^\/automation\/[^/]+\/?$/.test(pathname) ||
   /^\/(?:funnels|proto\/voronki\/crud-voronok\/hr)\/[^/]+\/(?:editor|automations)\/?$/.test(pathname);

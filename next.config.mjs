@@ -8,6 +8,7 @@ export default phase => ({
   allowedDevOrigins: ['127.0.0.1', '[::1]'],
   async redirects() {
     return [
+      { source: '/vacancies/templates', destination: '/message-templates', permanent: false },
       { source: '/funnels/:funnelId/automations', destination: '/automation/:funnelId', permanent: false },
       { source: '/proto/voronki/crud-voronok/hr/:funnelId/automations', destination: '/automation/:funnelId', permanent: false },
     ];

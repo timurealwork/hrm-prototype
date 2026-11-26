@@ -2,10 +2,10 @@
 import { undoableTransaction, type UndoAction } from './undo-action';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Button, Color, Counter, CounterVariant, DateRange, IconButton, ListItem, ListItemVariant, Popover as KitPopover, SearchAutocomplete, Separator, Size, Table, TabsOverflow, Text, Tooltip, Type, type ColumnDef, type DateRangeDateInput } from '@games-alabuga/ui-kit-dev-redesign';
+import { Button, ButtonDrop, Chips, Color, Counter, CounterVariant, DateRange, IconButton, ListItem, ListItemVariant, Popover as KitPopover, SearchAutocomplete, Separator, Size, Table, TabsOverflow, Text, Tooltip, Type, type ColumnDef, type DateRangeDateInput } from '@games-alabuga/ui-kit-dev-redesign';
 import { format, parseISO } from 'date-fns';
 import { Popover, Tooltip as RadixTooltip } from 'radix-ui';
-import { Columns3, EllipsisVertical, Pencil, Plus, Settings, SlidersHorizontal, Table2 } from 'lucide-react';
+import { Columns3, EllipsisVertical, Pencil, Plus, Settings, SlidersHorizontal, Table2, X } from 'lucide-react';
 import { useHrm } from '@/components/hrm/hrm-prototype-provider';
 import { useHrmProgram } from '@/components/hrm/hr-program';
 import { closeNotification, showNotification } from '@/components/hrm/show-notification';
@@ -31,7 +31,9 @@ import { StageLabel } from './stage-label';
 import { leadDisplayName } from './lead-display-name';
 import { ContactChip } from './contact-chip';
 import { CandidateDialog } from './candidate-dialog';
+import { LeadChat } from './lead-chat';
 import { LeadKanban } from './lead-kanban';
+import { readVacancyLinks, type VacancyLink } from '@/lib/requests/vacancy-links';
 
 type QuickFilters = Pick<Workspace, 'owner' | 'stage' | 'activity'>;
 const defaultFilters: QuickFilters = { owner: '', stage: '', activity: { mode: 'all' } };
@@ -71,12 +73,16 @@ function PresetTabActions({ label, onAction }: { label: string; onAction: (actio
   </KitPopover>;
 }
 
-export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: string; initialLead?: number }) {
+export function LeadsLab({ initialFunnel, initialLead, initialVacancyId }: { initialFunnel?: string; initialLead?: number; initialVacancyId?: string }) {
   const { state, transact, getState } = useHrm();
   const router = useRouter();
   const [program, setProgram] = useHrmProgram();
   const requested = state.funnels.find(f => f.id === initialFunnel);
   const [chosen, setChosen] = useState(initialFunnel ?? '');
+  const [vacancyLinks, setVacancyLinks] = useState<VacancyLink[]>([]);
+  const [vacancyId, setVacancyId] = useState(initialVacancyId ?? '');
+  const openedVacancyLeads = useRef(false);
+  useEffect(() => { setVacancyLinks(readVacancyLinks()); }, []);
   const programId = program;
   const demoProgram = HRM_PROGRAMS.some(item => item.id === programId && item.demo);
   useEffect(() => { if (!demoProgram && !state.funnels.some(f => f.programId === programId)) transact(s => ensureProgramWorkspace(s, programId)); }, [demoProgram, programId, state.funnels, transact]);
@@ -105,9 +111,15 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
     if (funnel) setSettings(previous => ({ ...previous, [funnel.id]: { ...initializeStagePresets(previous[funnel.id] ?? initialWorkspace(), funnel.stages), ...patch } }));
     if (['query', 'owner', 'active', 'stage', 'activity', 'presets'].some(key => key in patch)) setSelection({});
   };
-  const [filterDraft, setFilterDraft] = useState<QuickFilters | null>(null);
+  const [filterDraft, setFilterDraft] = useState<(QuickFilters & { vacancy: string }) | null>(null);
   const filterTrigger = useRef<HTMLButtonElement>(null);
-  const openFilters = () => setFilterDraft({ owner: config.owner, stage: config.stage, activity: config.activity });
+  const openFilters = () => setFilterDraft({ vacancy: vacancyId, owner: config.owner, stage: config.stage, activity: config.activity });
+  const [chats, setChats] = useState<{ id: number; name: string; activation: number }[]>([]);
+  function openChat({ id, name }: Lead) {
+    setChats(current => current.some(chat => chat.id === id)
+      ? current.map(chat => chat.id === id ? { id, name, activation: chat.activation + 1 } : chat)
+      : [...current, { id, name, activation: 0 }]);
+  }
   const [createOpen, setCreateOpen] = useState(false);
   const [mode, setMode] = useState<'table' | 'kanban'>('table');
   const modeTrigger = useRef<HTMLButtonElement>(null);
@@ -153,6 +165,25 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
     }
   }, [storageError]);
   useEffect(() => {
+    if (!initialVacancyId || !vacancyLinks.length) return;
+    const link = vacancyLinks.find(item => item.id === initialVacancyId);
+    if (!link) return;
+    setVacancyId(link.id);
+    const target = state.funnels.find(funnel => funnel.id === link.funnelId);
+    if (!target) return;
+    if (target.programId !== program) setProgram(target.programId);
+    if (chosen !== target.id) setChosen(target.id);
+  }, [initialVacancyId, vacancyLinks, state.funnels, program, chosen, setProgram]);
+  useEffect(() => {
+    if (initialFunnel || openedVacancyLeads.current || !initialVacancyId || !ready || !funnel) return;
+    const link = vacancyLinks.find(item => item.id === initialVacancyId);
+    if (!link?.funnelId || funnel.id !== link.funnelId) return;
+    openedVacancyLeads.current = true;
+    if (config.active || config.query || config.owner || config.stage || config.activity.mode !== 'all') {
+      update({ active: null, query: '', owner: '', stage: '', activity: { mode: 'all' } });
+    }
+  }, [initialFunnel, initialVacancyId, ready, funnel, vacancyLinks, config]);
+  useEffect(() => {
     if (!initialFunnel || requested) {
       missingFunnel.current = null;
     } else if (ready && funnelId && missingFunnel.current !== initialFunnel) {
@@ -196,9 +227,36 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
   );
   const activityError = invalidActivity(config.activity);
   const draftActivityError = filterDraft && invalidActivity(filterDraft.activity);
-  const filtered = !!(config.query || activePreset || config.owner || config.stage || config.activity.mode !== 'all');
-  const reset = () => update({ ...defaultFilters, query: '', active: null });
-  const quickFilterCount = Number(!!config.owner) + Number(!!config.stage) + Number(config.activity.mode !== 'all');
+  const filtered = !!(vacancyId || config.query || activePreset || config.owner || config.stage || config.activity.mode !== 'all');
+  function clearVacancy() {
+    setVacancyId('');
+    router.replace(funnelId ? `${LAB_LEADS}?funnel=${encodeURIComponent(funnelId)}` : LAB_LEADS);
+  }
+  function applyFilters() {
+    if (!filterDraft || !funnel) return;
+    const { vacancy, ...filters } = filterDraft;
+    const link = vacancyLinks.find(item => item.id === vacancy);
+    const target = vacancy ? state.funnels.find(item => item.id === link?.funnelId) : funnel;
+    if (!target) {
+      showNotification('У этой вакансии пока нет воронки.', 'warning');
+      return;
+    }
+    if (target.id !== funnel.id && filters.stage !== 'archive' && !target.stages.some(stage => stage.title === filters.stage)) filters.stage = '';
+    setSettings(previous => ({
+      ...previous,
+      [target.id]: { ...initializeStagePresets(previous[target.id] ?? initialWorkspace(), target.stages), ...filters },
+    }));
+    setSelection({});
+    setFilterDraft(null);
+    if (vacancy === vacancyId) return;
+    if (!vacancy) { clearVacancy(); return; }
+    router.replace(`${LAB_LEADS}?funnel=${encodeURIComponent(target.id)}&vacancy=${encodeURIComponent(vacancy)}`);
+  }
+  const reset = () => {
+    update({ ...defaultFilters, query: '', active: null });
+    if (vacancyId) clearVacancy();
+  };
+  const quickFilterCount = Number(!!vacancyId) + Number(!!config.owner) + Number(!!config.stage) + Number(config.activity.mode !== 'all');
   const stageDefinitions = funnel?.stages.slice().sort((a, b) => a.order - b.order) ?? [];
   const stages = stageDefinitions.map(stage => stage.title);
   function finishAction(result: ReturnType<typeof applyLeadAction>, undo?: UndoAction) {
@@ -289,6 +347,10 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
     {filterDraft && <Popover.Portal container={filterTrigger.current?.closest('.alabuga-lab')}>
       <Popover.Content align="start" sideOffset={6} aria-label="Фильтры лидов" className="lab-filter-panel">
         <div className="lab-filter-fields">
+        <FilterSelect size={Size.Xs} label="Вакансия" value={filterDraft.vacancy || '__all'} options={[
+          { value: '__all', label: 'Все вакансии' },
+          ...vacancyLinks.map(item => ({ value: item.id, label: item.title })),
+        ]} onChange={value => setFilterDraft({ ...filterDraft, vacancy: value === '__all' ? '' : value })} />
         <FilterSelect size={Size.Xs} label="Ответственный" value={filterDraft.owner || '__all'} options={[
           { value: '__all', label: 'Все ответственные', content: 'Все ответственные' },
           { value: '__unassigned', label: 'Не назначен', content: <ResponsibleProfile name="" /> },
@@ -313,8 +375,8 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
           } })} />}
         </div>
         <div className="lab-filter-actions">
-          <Button size={Size.Sm} type={Type.Flat} color={Color.Inverse} onClick={() => setFilterDraft(defaultFilters)}>Сбросить</Button>
-          <Button size={Size.Sm} disabled={!!draftActivityError} onClick={() => { update(filterDraft); setFilterDraft(null); }}>Применить</Button>
+          <Button size={Size.Sm} type={Type.Flat} color={Color.Inverse} onClick={() => setFilterDraft({ ...defaultFilters, vacancy: '' })}>Сбросить</Button>
+          <Button size={Size.Sm} disabled={!!draftActivityError} onClick={applyFilters}>Применить</Button>
         </div>
       </Popover.Content>
     </Popover.Portal>}
@@ -326,6 +388,14 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
   const availableColumns = columnOptions.map(column => column.id);
   const baseColumnIds = resolveLeadColumnIds(availableColumns, config.columns);
   const tableColumnIds = resolveLeadColumnIds(availableColumns, baseColumnIds, activePreset?.columns);
+  const chatColumn: ColumnDef<Lead> = {
+    id: 'hhChat', header: 'Чат', size: 120, enableSorting: false,
+    cell: ({ row }) => <div onClick={event => event.stopPropagation()}><ButtonDrop type={Type.Flat} color={Color.Secondary} size={Size.Xs} placeholder="Чат"
+      items={[{ value: 'hh', label: 'HeadHunter', onClick: () => openChat(row.original) }]} /></div>,
+  };
+  const visibleColumns = tableColumnIds.flatMap(id => allColumns.filter(column => column.id === id));
+  const nameIndex = visibleColumns.findIndex(column => column.id === 'name');
+  if (nameIndex >= 0) visibleColumns.splice(nameIndex + 1, 0, chatColumn);
   const filterError = activityError || invalidPreset;
   const displayedLeads = filterError ? [] : visible;
   const emptyState = <div className="lab-empty-actions">
@@ -394,6 +464,14 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
       </KitPopover.Surface>
     </KitPopover.Content>
   </KitPopover>;
+  const vacancyName = vacancyLinks.find(item => item.id === vacancyId)?.title;
+  const filterChips = [
+    { field: 'Вакансия', label: vacancyName, clear: clearVacancy },
+    { field: 'Ответственный', label: config.owner === '__unassigned' ? 'Не назначен' : config.owner, clear: () => update({ owner: '' }) },
+    { field: 'Этап', label: config.stage === 'archive' ? 'Архив' : config.stage, clear: () => update({ stage: '' }) },
+    { field: 'Период активности', label: config.activity.mode === 'range' ? `${config.activity.from} — ${config.activity.to}`
+        : config.activity.mode === 'recent' ? `За ${config.activity.days} дней` : '', clear: () => update({ activity: { mode: 'all' } }) },
+  ].filter(chip => chip.label);
   const toolbar = <div className="lab-workspace-toolbar">
       <div className="lab-leads-toolbar" role="region" aria-label="Панель лидов">
         <div ref={presetBar} className="lab-leads-toolbar-presets">
@@ -401,10 +479,14 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
           {tabs && <Separator className="lab-leads-preset-separator" aria-hidden="true" />}
           {settingsMenu}
         </div>
-        <div className="lab-leads-toolbar-main">
-          <div className="lab-leads-toolbar-search">
+        <div className="lab-leads-toolbar-main lab-funnels-toolbar-main">
+          <div className="lab-leads-toolbar-search lab-applied-filters">
             <div className="lab-search"><SearchAutocomplete className="lab-search-input" aria-label="Поиск лидов" placeholder="Телефон, Telegram, ФИО или ID" value={config.query} onValueChange={query => update({ query })} /></div>
             {quickFilters}
+            {filterChips.map(chip => <Chips key={chip.field} size={Size.Sm} iconRight={X} onClick={chip.clear}
+              aria-label={`Снять фильтр «${chip.field}»: ${chip.label}`} title={`${chip.field}: ${chip.label}`}>
+              <span className="block truncate">{chip.label}</span>
+            </Chips>)}
           </div>
           <div className="lab-leads-toolbar-actions">
             <RadixTooltip.Provider delayDuration={250}>
@@ -430,7 +512,7 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
       </div>;
   return (
     <div className={`lab-workspace${mode === 'kanban' ? ' lab-workspace-kanban' : ''}`}>
-      {mode === 'table' ? <Table toolbarSlot={toolbar} className="lab-leads-table" data={displayedLeads} columns={tableColumnIds.flatMap(id => allColumns.filter(column => column.id === id))} getRowId={lead => String(lead.id)} striped
+      {mode === 'table' ? <Table toolbarSlot={toolbar} className="lab-leads-table" data={displayedLeads} columns={visibleColumns} getRowId={lead => String(lead.id)} striped
         enableRowSelection={row => !row.original.technical && state.leads[row.original.id]?.closureReason !== 'transferred'} rowSelection={selection} onRowSelectionChange={setSelection}
         popoverAction={{
           className: 'lab-bulk-popover',
@@ -476,6 +558,10 @@ export function LeadsLab({ initialFunnel, initialLead }: { initialFunnel?: strin
           presetActionTrigger.current = null;
           settingsMenuAction.current = false;
         }} />}
+      {chats.length > 0 && <div className="hh-chat-dock" role="region" aria-label="Открытые чаты">
+        {chats.map(chat => <LeadChat key={chat.id} {...chat}
+          onClose={() => setChats(current => current.filter(item => item.id !== chat.id))} />)}
+      </div>}
       {viewed !== null && <CandidateDialog key={viewed} leadId={viewed} onClose={() => setViewed(null)} />}
     </div>
   );

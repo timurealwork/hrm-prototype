@@ -9,11 +9,15 @@ import { type Dispatch, type ReactNode, type SetStateAction, useEffect, useState
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import { OptionsSelect } from '@/components/design-lab/filter-select';
-import { LAB_AUTOMATIONS, LAB_FUNNELS, LAB_LEADS, isBuilderRoute } from '@/components/design-lab/navigation';
+import { LAB_AUTOMATIONS, LAB_FUNNELS, LAB_LEADS, LAB_MESSAGE_TEMPLATES, LAB_PROFILE, LAB_REQUESTS, LAB_VACANCIES, isBuilderRoute } from '@/components/design-lab/navigation';
 import {
+  BriefcaseIcon,
+  MessageSquareTextIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  ClipboardListIcon,
   FunnelIcon,
+  Link2Icon,
   MoonIcon,
   UserRoundCogIcon,
   UsersIcon,
@@ -92,6 +96,7 @@ function AccountDivisionFields() {
 
 /** Меню аккаунта по виду kit AccountMenu: роль/программа за «Сменить подразделение». */
 export function useHrmAccountMenuProps(): Omit<AccountMenuProps, 'trigger'> {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<'main' | 'role'>('main');
   const { theme, toggleTheme } = useTheme();
@@ -136,6 +141,15 @@ export function useHrmAccountMenuProps(): Omit<AccountMenuProps, 'trigger'> {
           onClick={() => setView('role')}
         />
         <ListItem
+          title="Привязать профили"
+          iconLeft={Link2Icon}
+          iconRight={ChevronRightIcon}
+          onClick={() => {
+            setIsOpen(false);
+            router.push(LAB_PROFILE);
+          }}
+        />
+        <ListItem
           title="Тёмная тема"
           iconLeft={MoonIcon}
           suffix={(
@@ -176,7 +190,18 @@ export function AppShellKit({
   const navigation = [
     { id: LAB_LEADS, icon: UsersIcon, label: 'Лиды' },
     { id: LAB_FUNNELS, icon: FunnelIcon, label: 'Воронки' },
+    { id: LAB_REQUESTS, icon: ClipboardListIcon, label: 'Заявки' },
+    { id: LAB_VACANCIES, icon: BriefcaseIcon, label: 'Вакансии' },
+    { id: LAB_MESSAGE_TEMPLATES, icon: MessageSquareTextIcon, label: 'Шаблоны сообщений' },
   ];
+  const profileSettings = pathname.startsWith(LAB_PROFILE);
+  const activeItemId = profileSettings ? undefined
+    : pathname.startsWith(LAB_MESSAGE_TEMPLATES) ? LAB_MESSAGE_TEMPLATES
+    : pathname.startsWith(LAB_VACANCIES) ? LAB_VACANCIES
+    : pathname.startsWith(LAB_REQUESTS) ? LAB_REQUESTS
+    : pathname.startsWith(LAB_AUTOMATIONS) || pathname.endsWith('/automations') || pathname.startsWith(LAB_FUNNELS) || pathname.startsWith('/proto/voronki/') ? LAB_FUNNELS
+    : LAB_LEADS;
+  const staffSection = pathname.startsWith(LAB_REQUESTS) || pathname.startsWith(LAB_VACANCIES) || pathname.startsWith(LAB_MESSAGE_TEMPLATES);
   const accountMenuProps = useHrmAccountMenuProps();
   const notifications = useNotifications();
 
@@ -217,16 +242,14 @@ export function AppShellKit({
             sidebar={!builder && (
               <Sidebar
                 items={navigation}
-                activeItemId={pathname.startsWith(LAB_AUTOMATIONS) || pathname.endsWith('/automations') ? LAB_FUNNELS
-                  : pathname.startsWith(LAB_FUNNELS) || pathname.startsWith('/proto/voronki/') ? LAB_FUNNELS
-                  : LAB_LEADS}
+                activeItemId={activeItemId}
                 defaultCollapsed={defaultCollapsed}
                 onItemClick={href => router.push(href)}
               />
             )}
           >
             <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden pr-[var(--spacing-5)]">
-              <ProtoPage>{children}</ProtoPage>
+              <ProtoPage pageKey={staffSection ? 'staff' : undefined}>{children}</ProtoPage>
             </div>
           </AppLayout>
         </InsidePageBackContext.Provider>

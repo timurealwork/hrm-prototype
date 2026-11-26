@@ -33,7 +33,9 @@
 .alabuga-lab .lab-funnels-toolbar-main { flex-wrap: wrap; }
 .alabuga-lab .lab-funnels-toolbar-main .lab-leads-toolbar-search { min-inline-size: min(200px, 100%); }
 .alabuga-lab .lab-search { flex: 0 1 400px; min-inline-size: 0; }
-.alabuga-lab .lab-search-input { --size-input-xs-height: var(--component-sm-height); }
+.alabuga-lab .lab-search-input { --size-input-xs-height: var(--size-btn-sm-h); }
+.alabuga-lab .lab-applied-filters { flex-wrap: wrap; }
+.alabuga-lab .lab-applied-filters > button { max-inline-size: 100%; }
 .alabuga-lab .lab-split-button { display: inline-flex; flex-shrink: 0; }
 .alabuga-lab .lab-split-button > button:first-child { border-start-end-radius: 0; border-end-end-radius: 0; }
 .alabuga-lab .lab-split-button > button + button { border-start-start-radius: 0; border-end-start-radius: 0; }
